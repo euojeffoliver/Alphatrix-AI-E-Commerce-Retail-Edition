@@ -1,0 +1,55 @@
+services:
+  akitem-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: akitem-ai-commerce
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "8000"
+      DATABASE_URL: "${DATABASE_URL:-sqlite:///./data/akitem.db}"
+    volumes:
+      # Persiste banco SQLite, PDFs enviados e indice vetorial FAISS entre reinicios
+      - ./data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # ---------------------------------------------------------------------------
+  # Perfis opcionais para evolucao horizontal (Postgres + Redis):
+  #   docker compose --profile scale up -d
+  # Basta atualizar DATABASE_URL no .env e plugar o adaptador Redis no SessionMemoryStore.
+  # ---------------------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: akitem-postgres
+    profiles: ["scale"]
+    environment:
+      POSTGRES_DB: "${POSTGRES_DB:-akitem}"
+      POSTGRES_USER: "${POSTGRES_USER:-akitem}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}"
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - akitem_pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: akitem-redis
+    profiles: ["scale"]
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?Defina REDIS_PASSWORD no arquivo .env}"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    restart: unless-stopped
+
+volumes:
+  akitem_pgdata:

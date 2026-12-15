@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Entrar na Conta — AKITEM{% endblock %}
+
+{% block content %}
+<div class="auth-shell">
+  <div class="auth-card panel">
+    <div class="auth-card-head">
+      <span class="auth-brand-pill">AKITEM</span>
+      <h1 id="auth-heading">Entrar na sua conta</h1>
+      <p id="auth-subtitle">Acesse para finalizar compras e acompanhar seus pedidos.</p>
+    </div>
+
+    <div id="auth-alert"></div>
+
+    <!-- Janela padrao: somente login -->
+    <div id="login-view">
+      <form id="customer-login-form" data-next="{{ next_url or '/' }}">
+        <div class="form-group">
+          <label for="login-email">E-mail</label>
+          <input type="email" id="login-email" required autocomplete="email" placeholder="seuemail@exemplo.com" />
+        </div>
+        <div class="form-group">
+          <label for="login-password">Senha</label>
+          <input type="password" id="login-password" required autocomplete="current-password" placeholder="Digite sua senha" />
+        </div>
+        <button type="submit" class="btn btn-primary auth-submit-btn">Entrar na Conta</button>
+      </form>
+
+      <div class="auth-switch-box">
+        <span>Ainda não tem conta?</span>
+        <button type="button" id="show-register-btn" class="btn btn-outline auth-switch-btn">
+          Clique aqui para criar sua conta
+        </button>
+      </div>
+    </div>
+
+    <!-- Janela de cadastro: exibida apenas quando o cliente clica em criar conta -->
+    <div id="register-view" hidden>
+      <form id="customer-register-form" data-next="{{ next_url or '/' }}">
+        <div class="form-group">
+          <label for="reg-name">Nome completo</label>
+          <input type="text" id="reg-name" required autocomplete="name" placeholder="Seu nome completo" />
+        </div>
+        <div class="form-group">
+          <label for="reg-email">E-mail</label>
+          <input type="email" id="reg-email" required autocomplete="email" placeholder="seuemail@exemplo.com" />
+        </div>
+        <div class="form-group">
+          <label for="reg-password">Senha (mín. 8 caracteres, letra e número)</label>
+          <input type="password" id="reg-password" minlength="8" required autocomplete="new-password" placeholder="Crie uma senha segura" />
+        </div>
+        <button type="submit" class="btn btn-primary auth-submit-btn">Criar Conta e Continuar</button>
+      </form>
+
+      <div class="auth-switch-box">
+        <span>Já possui uma conta?</span>
+        <button type="button" id="show-login-btn" class="btn btn-outline auth-switch-btn">
+          Voltar para entrar
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

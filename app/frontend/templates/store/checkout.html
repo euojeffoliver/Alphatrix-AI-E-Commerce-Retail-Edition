@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Finalizar Compra — AKITEM{% endblock %}
+
+{% block content %}
+<div class="container">
+  <h1 style="margin:28px 0 8px;color:var(--ak-blue);">Finalizar Compra</h1>
+  <p style="margin:0 0 22px;color:var(--ink-muted);">
+    Confirme seu endereço e escolha a forma de pagamento para concluir seu pedido na AKITEM.
+  </p>
+
+  {% if not current_user %}
+    <div class="panel" style="max-width:560px;margin-bottom:48px;">
+      <div class="alert alert-info">
+        Para concluir sua compra, entre na sua conta ou faça um cadastro rápido. Seus itens no carrinho ficam salvos!
+      </div>
+      <a href="/login?next=/checkout" class="btn btn-primary">Entrar ou Criar Conta para Finalizar</a>
+    </div>
+  {% else %}
+    <div id="checkout-feedback"></div>
+    <div class="two-col" id="checkout-root">
+      <form id="checkout-form" class="panel">
+        <h3 style="margin-top:0;color:var(--ak-blue);">Entrega e Pagamento</h3>
+        <div class="form-group">
+          <label for="shipping_address">Endereço completo de entrega</label>
+          <textarea
+            id="shipping_address"
+            name="shipping_address"
+            rows="3"
+            required
+            placeholder="Ex.: Av. Paulista, 1000, Apto 42, São Paulo - SP"
+          >{{ default_address or '' }}</textarea>
+        </div>
+
+        <div class="form-group">
+          <label for="payment_method">Forma de pagamento</label>
+          <select id="payment_method" name="payment_method">
+            <option value="simulated_pix">PIX (aprovação imediata — demonstração)</option>
+            <option value="simulated_credit_card">Cartão de Crédito (até 3x sem juros — demonstração)</option>
+            <option value="simulated_boleto">Boleto Bancário (demonstração)</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="notes">Observações para entrega (opcional)</label>
+          <input type="text" id="notes" name="notes" placeholder="Ex.: Portaria 24h, tocar interfone 42" />
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="width:100%;" id="checkout-submit-btn">
+          Confirmar Pedido
+        </button>
+      </form>
+
+      <aside class="panel">
+        <h3 style="margin-top:0;color:var(--ak-blue);">Resumo do Pedido</h3>
+        <div id="checkout-items-summary" style="font-size:0.9rem;margin-bottom:14px;">Carregando...</div>
+        <div class="summary-line"><span>Subtotal</span><strong id="checkout-subtotal">R$ 0,00</strong></div>
+        <div class="summary-line"><span>Frete</span><strong id="checkout-shipping">R$ 0,00</strong></div>
+        <div class="summary-line summary-total"><span>Total</span><span id="checkout-total">R$ 0,00</span></div>
+      </aside>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

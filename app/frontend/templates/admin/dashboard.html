@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="/static/images/favicon.svg" />
+  <title>Painel Administrativo — AKITEM</title>
+  <link rel="stylesheet" href="/static/css/admin.css?v=20261212-2" />
+</head>
+<body class="admin-body">
+  <header class="admin-header">
+    <div class="admin-header-inner">
+      <a href="/admin" class="admin-brand">
+        <span class="admin-brand-mark">AK</span>
+        <span class="admin-brand-name">AKITEM</span>
+        <span class="admin-badge">Painel Admin</span>
+      </a>
+
+      <div class="admin-header-actions">
+        <span class="admin-user-chip">{{ admin_user.full_name }}</span>
+        <a href="/" class="admin-btn admin-btn-ghost">Ver Loja</a>
+        <button type="button" id="admin-logout-btn" class="admin-btn admin-btn-danger">Sair</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="admin-container">
+    <!-- Navegacao por abas: Dashboard Comercial inicial e Base Vetorial secundaria -->
+    <div class="admin-topbar-row">
+      <nav class="admin-tabs-bar" role="tablist" aria-label="Seções do painel administrativo">
+        <button
+          type="button"
+          class="admin-tab-btn active"
+          role="tab"
+          id="tab-btn-dashboard"
+          aria-selected="true"
+          aria-controls="tab-panel-dashboard"
+          data-admin-tab="dashboard"
+        >
+          📊 Dashboard Comercial
+        </button>
+        <button
+          type="button"
+          class="admin-tab-btn"
+          role="tab"
+          id="tab-btn-vectors"
+          aria-selected="false"
+          aria-controls="tab-panel-vectors"
+          data-admin-tab="vectors"
+        >
+          🧩 Base Vetorial &amp; Documentos
+          <span class="admin-tab-count" id="tab-vectors-count">{{ rag_status.indexed_vectors }}</span>
+        </button>
+        <button
+          type="button"
+          class="admin-tab-btn"
+          role="tab"
+          id="tab-btn-operations"
+          aria-selected="false"
+          aria-controls="tab-panel-operations"
+          data-admin-tab="operations"
+        >
+          🗂️ Operações &amp; Talentos
+          <span class="admin-tab-count" id="tab-operations-count">0</span>
+        </button>
+      </nav>
+
+      <div class="live-status-pill" id="live-status-pill">
+        <span class="live-pulse"></span>
+        <span id="live-status-text">Sincronizado com o e-commerce</span>
+      </div>
+    </div>
+
+    <!-- ABA 1 (INICIAL): DASHBOARD COMERCIAL INTERATIVO -->
+    <div id="tab-panel-dashboard" class="admin-tab-panel" role="tabpanel" aria-labelledby="tab-btn-dashboard" data-tab-panel="dashboard">
+      <section class="admin-hero-bar dashboard-hero">
+        <div>
+          <span class="hero-demo-tag">Painel Executivo · Dados Reais</span>
+          <h1>Dashboard Comercial AKITEM</h1>
+          <p>Visualize faturamento, volume de vendas, clientes atendidos e giro de estoque com filtros interativos.</p>
+        </div>
+        <div class="hero-action-group">
+          <button type="button" id="dashboard-refresh-btn" class="admin-btn admin-btn-ghost">
+            ↻ Atualizar Dados
+          </button>
+          <button type="button" class="admin-btn admin-btn-primary" data-admin-tab="vectors">
+            Base Vetorial →
+          </button>
+        </div>
+      </section>
+
+      <!-- Barra de filtros dinamicos (Periodo + Canal) -->
+      <section class="filter-toolbar" aria-label="Filtros do dashboard">
+        <div class="filter-group">
+          <span class="filter-label">Período</span>
+          <div class="segmented-control" id="period-filters">
+            <button type="button" class="seg-btn" data-period="today">Hoje</button>
+            <button type="button" class="seg-btn active" data-period="7d">7 dias</button>
+            <button type="button" class="seg-btn" data-period="30d">30 dias</button>
+            <button type="button" class="seg-btn" data-period="all">Ano</button>
+          </div>
+        </div>
+
+        <div class="filter-group">
+          <span class="filter-label">Canal</span>
+          <div class="segmented-control" id="channel-filters">
+            <button type="button" class="seg-btn active" data-channel="all">Todos</button>
+            <button type="button" class="seg-btn" data-channel="whatsapp">WhatsApp</button>
+            <button type="button" class="seg-btn" data-channel="store">Loja Online</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4 KPI Cards personalizados com sparklines SVG e contadores animados -->
+      <section class="sales-kpi-grid">
+        <article class="sales-kpi-card kpi-accent-blue">
+          <div class="sales-kpi-top">
+            <span class="sales-kpi-label">Faturamento</span>
+            <span class="sales-kpi-icon">💰</span>
+          </div>
+          <div class="sales-kpi-value" id="metric-revenue">R$ 0,00</div>
+          <div class="sales-kpi-footer">
+            <span class="delta-badge neutral" id="metric-revenue-delta">Sem vendas no período</span>
+            <div class="kpi-sparkline" id="spark-revenue" aria-hidden="true"></div>
+          </div>
+        </article>
+
+        <article class="sales-kpi-card kpi-accent-gold">
+          <div class="sales-kpi-top">
+            <span class="sales-kpi-label">Vendas Realizadas</span>
+            <span class="sales-kpi-icon">🛍️</span>
+          </div>
+          <div class="sales-kpi-value" id="metric-orders">0</div>
+          <div class="sales-kpi-footer">
+            <span class="delta-badge neutral" id="metric-ticket">Ticket médio R$ 0,00</span>
+            <div class="kpi-sparkline" id="spark-orders" aria-hidden="true"></div>
+          </div>
+        </article>
+
+        <article class="sales-kpi-card kpi-accent-green">
+          <div class="sales-kpi-top">
+            <span class="sales-kpi-label">Clientes Atendidos</span>
+            <span class="sales-kpi-icon">👥</span>
+          </div>
+          <div class="sales-kpi-value" id="metric-customers">0</div>
+          <div class="sales-kpi-footer">
+            <span class="delta-badge neutral" id="metric-customers-delta">0 WhatsApp · 0 Loja</span>
+            <div class="kpi-sparkline" id="spark-customers" aria-hidden="true"></div>
+          </div>
+        </article>
+
+        <article class="sales-kpi-card kpi-accent-purple">
+          <div class="sales-kpi-top">
+            <span class="sales-kpi-label">Conversão &amp; CSAT</span>
+            <span class="sales-kpi-icon">🎯</span>
+          </div>
+          <div class="sales-kpi-value" id="metric-conversion">0,0%</div>
+          <div class="sales-kpi-footer">
+            <span class="delta-badge neutral" id="metric-satisfaction">Aguardando pedidos</span>
+            <div class="kpi-sparkline" id="spark-conversion" aria-hidden="true"></div>
+          </div>
+        </article>
+      </section>
+
+      <!-- Linha Principal de Graficos: Area/Linha Interativo + Donut de Canais -->
+      <section class="dashboard-analytics-grid">
+        <div class="admin-card chart-card">
+          <div class="card-head-row">
+            <div>
+              <h2 class="admin-card-title">Evolução Comercial</h2>
+              <p class="admin-card-sub" id="chart-subtitle" style="margin-bottom:0;">
+                Passe o cursor nos pontos para detalhar receita, pedidos e ticket médio.
+              </p>
+            </div>
+            <div class="segmented-control compact" id="chart-metric-toggle">
+              <button type="button" class="seg-btn active" data-chart-mode="revenue">Faturamento</button>
+              <button type="button" class="seg-btn" data-chart-mode="orders">Pedidos</button>
+            </div>
+          </div>
+
+          <div class="svg-chart-stage" id="revenue-svg-stage">
+            <div class="chart-tooltip" id="chart-tooltip" hidden></div>
+            <div id="revenue-svg-mount"></div>
+          </div>
+        </div>
+
+        <div class="admin-card chart-card">
+          <div class="card-head-row">
+            <div>
+              <h2 class="admin-card-title">Mix de Canais &amp; Categorias</h2>
+              <p class="admin-card-sub" style="margin-bottom:0;">Participação real entre WhatsApp e Loja Online.</p>
+            </div>
+          </div>
+
+          <div class="donut-layout">
+            <div class="donut-mount" id="channel-donut-mount"></div>
+            <div class="donut-legend" id="channel-legend"></div>
+          </div>
+
+          <div class="category-share-wrap">
+            <div class="sub-section-label">Participação por Categoria</div>
+            <div id="category-bars-mount" class="category-bars-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Linha Secundaria: Ranking Visual com Fotos Reais + Feed Interativo de Pedidos -->
+      <section class="dashboard-bottom-grid">
+        <div class="admin-card" style="margin-bottom:0;">
+          <div class="card-head-row">
+            <div>
+              <h2 class="admin-card-title">Produtos Mais Vendidos</h2>
+              <p class="admin-card-sub" style="margin-bottom:0;">Itens reais da vitrine AKITEM com maior saída no período.</p>
+            </div>
+            <span class="period-pill" id="top-products-period-pill">Últimos 7 dias</span>
+          </div>
+          <div id="top-products-mount" class="visual-ranking-list"></div>
+        </div>
+
+        <div class="admin-card" style="margin-bottom:0;">
+          <div class="card-head-row">
+            <div>
+              <h2 class="admin-card-title">Vendas &amp; Reservas Recentes</h2>
+              <p class="admin-card-sub" style="margin-bottom:0;">Filtre por status ou busque por cliente e produto.</p>
+            </div>
+          </div>
+
+          <div class="orders-toolbar">
+            <input
+              type="search"
+              id="orders-search-input"
+              class="admin-input orders-search"
+              placeholder="Buscar pedido, cliente ou produto..."
+            />
+            <div class="status-filter-pills" id="orders-status-filters">
+              <button type="button" class="pill-filter active" data-order-status="all">Todos</button>
+              <button type="button" class="pill-filter" data-order-status="approved">Aprovado</button>
+              <button type="button" class="pill-filter" data-order-status="packing">Separação</button>
+              <button type="button" class="pill-filter" data-order-status="pickup">Retirada</button>
+              <button type="button" class="pill-filter" data-order-status="delivered">Entregue</button>
+            </div>
+          </div>
+
+          <div id="recent-orders-feed" class="orders-feed"></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ABA 2 (SECUNDARIA): BASE VETORIAL E DOCUMENTOS -->
+    <div id="tab-panel-vectors" class="admin-tab-panel" role="tabpanel" aria-labelledby="tab-btn-vectors" data-tab-panel="vectors" hidden>
+      <!-- Cabecalho da base vetorial -->
+      <section class="admin-hero-bar">
+        <div>
+          <h1>Central de Documentos &amp; Base de Conhecimento</h1>
+          <p>Envie seus catálogos, manuais e regras em PDF — o sistema vetoriza e atualiza o índice automaticamente.</p>
+        </div>
+        <button type="button" id="admin-refresh-all" class="admin-btn admin-btn-primary">
+          ↻ Atualizar
+        </button>
+      </section>
+
+      <!-- Resumo da base documental -->
+      <section class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-icon">📄</div>
+          <div>
+            <small>Documentos Anexados</small>
+            <div class="kpi-value" id="kpi-docs">{{ rag_status.indexed_documents }} / {{ rag_status.total_documents }}</div>
+          </div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-icon">🧩</div>
+          <div>
+            <small>Vetores no Índice</small>
+            <div class="kpi-value" id="kpi-vectors">{{ rag_status.indexed_vectors }}</div>
+          </div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-icon">⚡</div>
+          <div>
+            <small>Status do Índice</small>
+            <div class="kpi-value" id="kpi-index-state" style="font-size:1.25rem;">
+              {% if rag_status.vector_store_exists %}Ativo ✓{% else %}Pronto para PDFs{% endif %}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div
+        id="rag-api-key-alert"
+        {% if rag_status.gemini_api_key_configured %}hidden{% endif %}
+        style="margin-bottom:18px;padding:14px 18px;border-radius:12px;border:1px solid #fecaca;background:#fef2f2;color:#991b1b;font-weight:700;font-size:0.92rem;"
+      >
+        Erro de API KEY: GOOGLE_API_KEY não está configurada no arquivo .env. A vetorização de PDFs, a busca no RAG e o chat IA exigem uma chave Gemini válida.
+      </div>
+
+      <!-- Area de upload de PDFs -->
+      <section class="admin-card">
+        <h2 class="admin-card-title">Enviar Novo Documento (PDF)</h2>
+        <p class="admin-card-sub">
+          Selecione ou arraste um arquivo PDF abaixo. A extração de texto, divisão em trechos e vetorização no índice acontecem automaticamente.
+        </p>
+
+        <form id="pdf-upload-form">
+          <input type="file" id="pdf-file" accept=".pdf,application/pdf" hidden required />
+
+          <div id="pdf-dropzone" class="upload-dropzone" role="button" tabindex="0" aria-label="Área para enviar documento PDF">
+            <div class="upload-dropzone-icon">📤</div>
+            <strong>Arraste seu arquivo PDF aqui ou clique para selecionar</strong>
+            <span>Aceita catálogos, tabelas de produtos, manuais e políticas da loja (PDF até 10 MB)</span>
+            <div id="pdf-selected-badge" style="display:none;" class="upload-selected-file"></div>
+          </div>
+
+          <div class="upload-controls-row">
+            <div class="upload-options">
+              <select id="pdf-category" class="admin-select" style="width:auto;min-width:220px;">
+                <option value="catalogo">Catálogo &amp; Produtos</option>
+                <option value="politicas">Políticas &amp; Trocas</option>
+                <option value="manuais">Manuais</option>
+                <option value="institucional">Institucional</option>
+                <option value="general">Geral</option>
+              </select>
+
+              <label style="display:inline-flex;align-items:center;gap:8px;font-size:0.84rem;color:var(--muted);cursor:pointer;">
+                <input type="checkbox" id="pdf-replace" />
+                Substituir se já existir arquivo igual
+              </label>
+            </div>
+
+            <button type="submit" class="admin-btn admin-btn-primary" id="pdf-upload-btn" style="padding:12px 24px;">
+              ⚡ Enviar e Vetorizar PDF
+            </button>
+          </div>
+
+          <div id="pdf-upload-feedback" style="margin-top:14px;font-size:0.88rem;font-weight:700;"></div>
+        </form>
+      </section>
+
+      <!-- Lista de documentos enviados -->
+      <section class="admin-card">
+        <h2 class="admin-card-title">Documentos Anexados no Banco</h2>
+        <p class="admin-card-sub">Acompanhe a quantidade de páginas, vetores gerados e gerencie os documentos indexados.</p>
+
+        <div style="overflow-x:auto;">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Documento</th>
+                <th>Categoria</th>
+                <th>Páginas / Vetores</th>
+                <th>Status</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody id="documents-tbody">
+              <tr><td colspan="5" style="color:var(--muted);">Carregando documentos...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Teste de busca nos documentos -->
+      <section class="admin-card">
+        <h2 class="admin-card-title">Consultar Base de Documentos</h2>
+        <p class="admin-card-sub">Faça uma pergunta para conferir quais informações e páginas dos seus PDFs estão sendo recuperadas.</p>
+
+        <form id="rag-test-form" style="display:flex;flex-direction:column;gap:12px;">
+          <textarea
+            id="rag-question"
+            rows="2"
+            class="admin-textarea"
+            placeholder="Ex.: Qual o prazo de troca ou garantia informado no manual?"
+            required
+          ></textarea>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;">
+            <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;">
+              <select id="rag-category-filter" class="admin-select" style="width:auto;min-width:190px;">
+                <option value="">Todas as categorias</option>
+                <option value="catalogo">Catálogo &amp; Produtos</option>
+                <option value="politicas">Políticas &amp; Trocas</option>
+                <option value="manuais">Manuais</option>
+                <option value="institucional">Institucional</option>
+                <option value="general">Geral</option>
+              </select>
+              <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.82rem;color:var(--muted);">
+                <input type="checkbox" id="rag-structured" />
+                Retornar JSON estruturado
+              </label>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button type="button" class="admin-btn admin-btn-ghost" id="rag-search-only-btn">Buscar Trechos</button>
+              <button type="submit" class="admin-btn admin-btn-primary" id="rag-query-btn">Perguntar aos Documentos</button>
+            </div>
+          </div>
+        </form>
+        <div id="rag-console-output"></div>
+      </section>
+
+      <!-- Solicitacoes encaminhadas para atendimento humano -->
+      <details class="admin-details">
+        <summary>
+          <span>💬 Atendimentos Encaminhados para a Equipe (<span id="handoffs-count-badge">{{ pending_handoffs }}</span> pendente(s))</span>
+          <span style="font-size:0.82rem;color:var(--muted);">Clique para expandir ▾</span>
+        </summary>
+        <p style="margin:10px 0 14px;font-size:0.86rem;color:var(--muted);">
+          Solicitações de troca ou conversas em que o cliente pediu atendimento humano.
+        </p>
+        <div style="overflow-x:auto;">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Prioridade</th>
+                <th>Motivo &amp; Resumo da Conversa</th>
+                <th>Status</th>
+                <th>Ação</th>
+              </tr>
+            </thead>
+            <tbody id="handoffs-tbody">
+              <tr><td colspan="5" style="color:var(--muted);">Carregando atendimentos...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </div>
+
+    <!-- ABA 3: OPERACOES DA LOJA (BANCO DE TALENTOS, RECEBIMENTOS, RESERVAS E TROCAS) -->
+    <div id="tab-panel-operations" class="admin-tab-panel" role="tabpanel" aria-labelledby="tab-btn-operations" data-tab-panel="operations" hidden>
+      <section class="admin-hero-bar">
+        <div>
+          <h1>Operações da Loja &amp; Banco de Talentos</h1>
+          <p>Acompanhe reservas enviadas ao estoque, agenda de recebimento de fornecedores (de 2 em 2h), trocas e candidatos pré-entrevistados.</p>
+        </div>
+        <button type="button" id="ops-refresh-btn" class="admin-btn admin-btn-primary">↻ Atualizar Operações</button>
+      </section>
+
+      <section class="admin-card">
+        <h2 class="admin-card-title">Banco de Talentos (DISC &amp; Eneagrama)</h2>
+        <p class="admin-card-sub">Candidatos pré-entrevistados pelo agente de recrutamento, prontos para consulta quando surgir vaga.</p>
+        <div style="overflow-x:auto;">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Candidato</th>
+                <th>Idade</th>
+                <th>Experiência (Estoque / Vendas)</th>
+                <th>DISC &amp; Eneagrama</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="ops-candidates-tbody">
+              <tr><td colspan="5" style="color:var(--muted);">Carregando banco de talentos...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-card">
+        <h2 class="admin-card-title">Agenda de Recebimento de Fornecedores (2 em 2 horas)</h2>
+        <p class="admin-card-sub">Entregas agendadas sem conflito de horário, com aviso encaminhado ao setor de compras.</p>
+        <div style="overflow-x:auto;">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Data</th>
+                <th>Janela Exclusiva</th>
+                <th>Empresa / Entregador / Observações</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="ops-deliveries-tbody">
+              <tr><td colspan="5" style="color:var(--muted);">Carregando agenda...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-card">
+        <h2 class="admin-card-title">Reservas para Retirada na Loja</h2>
+        <p class="admin-card-sub">Produtos separados pelo estoque para o cliente chegar, pagar e retirar.</p>
+        <div style="overflow-x:auto;">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Código</th>
+                <th>Produto</th>
+                <th>Qtd.</th>
+                <th>Cliente / Aviso ao Estoque</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="ops-reservations-tbody">
+              <tr><td colspan="5" style="color:var(--muted);">Carregando reservas...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-card">
+        <h2 class="admin-card-title">Solicitações de Troca</h2>
+        <p class="admin-card-sub">Trocas registradas com dados do pedido, pagamento e orientações de embalagem/Nota Fiscal.</p>
+        <div style="overflow-x:auto;">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Protocolo</th>
+                <th>Produto</th>
+                <th>Detalhes &amp; Aviso ao Estoque</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="ops-exchanges-tbody">
+              <tr><td colspan="4" style="color:var(--muted);">Carregando trocas...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script src="/static/js/admin.js?v=20261212-3" defer></script>
+</body>
+</html>

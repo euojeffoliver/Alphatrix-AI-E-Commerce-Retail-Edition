@@ -1,0 +1,466 @@
+{% extends "base.html" %}
+{% block title %}AKITEM — Super Ofertas e Queima de Estoque{% endblock %}
+
+{% block content %}
+<!-- Hero Showcase com imagens transparentes padronizadas (800x800) -->
+{% set fallback_png = '/static/images/favicon.svg' %}
+{% set slides = (hero_slides[:4] if hero_slides else []) %}
+{% if slides %}
+  {% set cur_idx = initial_slide_idx if initial_slide_idx < slides|length else 0 %}
+  {% set active_slide = slides[cur_idx] %}
+  {% set next_idx = (cur_idx + 1) % slides|length %}
+{% else %}
+  {% set cur_idx = 0 %}
+  {% set active_slide = none %}
+  {% set next_idx = 0 %}
+{% endif %}
+
+<section
+  class="fig-hero"
+  id="ak-hero"
+  role="region"
+  aria-roledescription="carousel"
+  aria-label="Super Ofertas em Destaque AKITEM"
+  data-initial-idx="{{ cur_idx }}"
+  data-total-slides="{{ slides|length }}"
+  tabindex="0"
+>
+  <div class="sr-only" id="ak-hero-live" aria-live="polite"></div>
+
+  <div class="container fig-hero-grid">
+    <!-- Coluna esquerda: lockup editorial centralizado + acoes + 4 cards miniatura glassmorphic -->
+    <div class="fig-hero-left">
+      <div class="fig-hero-topstrip">
+        <div class="hero-eyebrow">
+          <span class="hero-pulse-dot"></span>
+          <span>AKITEM · SUPER OFERTAS &amp; QUEIMA DE ESTOQUE</span>
+        </div>
+        <div class="hero-timer">
+          <span>🔥 Ofertas terminam em:</span>
+          <span class="hero-timer-clock" id="akitem-countdown">04:59:59</span>
+        </div>
+      </div>
+
+      <div class="fig-hero-lockup">
+        <span class="fig-kicker">SUPER OFERTAS PARA SUA CASA</span>
+        <h1 class="fig-display-heading">
+          AKITEM <span class="fig-display-accent">Ofertas</span>
+        </h1>
+        <p class="fig-hero-subtitle">
+          Tudo para sua casa com <span class="highlight-white">PREÇO DE OFERTA</span> e entrega rápida!
+        </p>
+      </div>
+
+      <!-- Painel dinamico do produto ativo sincronizado com as 4 miniaturas -->
+      <div class="fig-hero-active-meta">
+        {% for s in slides %}
+          {% set idx = loop.index0 %}
+          {% set is_cur = (idx == cur_idx) %}
+          <article
+            class="fig-hero-copy-item{% if is_cur %} is-active{% endif %}"
+            data-slide-idx="{{ idx }}"
+            aria-hidden="{{ 'false' if is_cur else 'true' }}"
+          >
+            <div class="fig-active-product-bar">
+              <div>
+                <span class="fig-active-sku">{{ s.category_name }} · REF {{ s.sku }}</span>
+                <h2 class="fig-active-name">{{ s.name }}</h2>
+              </div>
+              <div class="fig-active-price">
+                R$ {{ "%.2f"|format(s.price)|replace(".", ",") }}
+              </div>
+            </div>
+
+            <div class="fig-hero-cta-row">
+              <a
+                href="/produto/{{ s.slug }}"
+                class="btn btn-yellow js-transition-product"
+                tabindex="{{ '0' if is_cur else '-1' }}"
+              >
+                Ver Produto →
+              </a>
+              <a
+                href="#vitrine-ofertas"
+                class="btn btn-outline-light"
+                tabindex="{{ '0' if is_cur else '-1' }}"
+              >
+                Ver Super Ofertas ↓
+              </a>
+              <button
+                type="button"
+                class="btn btn-outline-light js-open-assistant"
+                tabindex="{{ '0' if is_cur else '-1' }}"
+                data-prompt="Olá! Gostaria de reservar ou saber mais sobre {{ s.name }} ({{ s.sku }})."
+              >
+                💬 Falar no WhatsApp
+              </button>
+            </div>
+          </article>
+        {% else %}
+          <div class="fig-hero-cta-row">
+            <a href="#vitrine-ofertas" class="btn btn-yellow">Ver Super Ofertas ↓</a>
+            <button
+              type="button"
+              class="btn btn-outline-light js-open-assistant"
+              data-prompt="Olá! Quais são os produtos em destaque hoje na AKITEM?"
+            >
+              💬 Falar no WhatsApp
+            </button>
+          </div>
+        {% endfor %}
+      </div>
+
+      <!-- 4 cards miniatura de seleção rápida -->
+      {% if slides %}
+      <div class="fig-thumb-strip" role="tablist" aria-label="Escolha um produto em destaque">
+        {% for s in slides %}
+          {% set idx = loop.index0 %}
+          {% set is_cur = (idx == cur_idx) %}
+          {% set thumb_src = s.image_url or fallback_png %}
+          {% set stage_src = thumb_src %}
+          <button
+            type="button"
+            class="fig-thumb-card{% if is_cur %} is-active{% endif %}"
+            role="tab"
+            aria-selected="{{ 'true' if is_cur else 'false' }}"
+            aria-label="Selecionar {{ s.name }} por R$ {{ '%.2f'|format(s.price)|replace('.', ',') }}"
+            data-slide-target="{{ idx }}"
+            data-stage-src="{{ stage_src }}"
+          >
+            <img src="{{ thumb_src }}" alt="{{ s.name }}" loading="eager" decoding="async" />
+            <span class="fig-thumb-price">R$ {{ "%.2f"|format(s.price)|replace(".", ",") }}</span>
+          </button>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Coluna direita: halo suave no fundo, sombra no chao e produto selecionado -->
+    <div class="fig-hero-right">
+      <div class="fig-stage-halo" aria-hidden="true"></div>
+      <div class="fig-stage-shadow" aria-hidden="true"></div>
+
+      {% if active_slide %}
+      <button
+        type="button"
+        class="ak-circle-btn fig-studio-trigger js-open-studio-media"
+        id="ak-hero-studio-btn"
+        aria-label="Ampliar {{ active_slide.name }} em tela cheia"
+        data-title="{{ active_slide.name }}"
+        data-sku="{{ active_slide.sku }}"
+        data-accent="{{ active_slide.category_slug }}"
+        data-img="{{ active_slide.image_url or fallback_png }}"
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <polyline points="15 3 21 3 21 9" />
+          <polyline points="9 21 3 21 3 15" />
+          <line x1="21" y1="3" x2="14" y2="10" />
+          <line x1="3" y1="21" x2="10" y2="14" />
+        </svg>
+      </button>
+      {% endif %}
+
+      <div class="fig-hero-stage-stack">
+        {% for s in slides %}
+          {% set idx = loop.index0 %}
+          {% set is_cur = (idx == cur_idx) %}
+          {% set is_next = (idx == next_idx) %}
+          {% set s_stage_src = s.image_url or fallback_png %}
+          <figure
+            class="fig-hero-stage-item{% if is_cur %} is-active{% endif %}"
+            data-slide-idx="{{ idx }}"
+            data-slug="{{ s.slug }}"
+            data-sku="{{ s.sku }}"
+            data-name="{{ s.name }}"
+            data-price="R$ {{ '%.2f'|format(s.price)|replace('.', ',') }}"
+            data-category="{{ s.category_name }}"
+            data-accent="{{ s.category_slug }}"
+            data-stage-src="{{ s_stage_src }}"
+            aria-hidden="{{ 'false' if is_cur else 'true' }}"
+          >
+            <a
+              href="/produto/{{ s.slug }}"
+              class="fig-hero-stage-link js-transition-product"
+              tabindex="{{ '0' if is_cur else '-1' }}"
+              aria-label="Ver detalhes de {{ s.name }}"
+            >
+              <img
+                src="{{ s_stage_src }}"
+                alt="{{ s.name }}"
+                loading="{{ 'eager' if (is_cur or is_next) else 'lazy' }}"
+                decoding="async"
+              />
+            </a>
+          </figure>
+        {% else %}
+          <div class="fig-hero-empty-stage" style="display:grid;place-items:center;text-align:center;padding:24px;color:rgba(255,255,255,0.88);">
+            <div>
+              <img src="{{ fallback_png }}" alt="AKITEM" width="76" height="76" style="opacity:0.9;margin-bottom:10px;" loading="eager" />
+              <p style="margin:0;font-weight:700;font-size:0.95rem;">Catálogo pronto para receber produtos</p>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Indicadores de paginacao na base do Hero -->
+  {% if slides|length > 1 %}
+  <div class="container fig-hero-dots-wrap">
+    <button type="button" class="fig-arrow-mini js-hero-prev" aria-label="Oferta anterior">‹</button>
+    <div class="fig-dots" aria-label="Indicadores do destaque">
+      {% for s in slides %}
+        {% set idx = loop.index0 %}
+        {% set is_cur = (idx == cur_idx) %}
+        <button
+          type="button"
+          class="fig-dot{% if is_cur %} is-active{% endif %}"
+          data-slide-target="{{ idx }}"
+          aria-label="Mostrar destaque {{ idx + 1 }}: {{ s.name }}"
+          aria-current="{{ 'true' if is_cur else 'false' }}"
+        ></button>
+      {% endfor %}
+    </div>
+    <button type="button" class="fig-arrow-mini js-hero-next" aria-label="Próxima oferta">›</button>
+  </div>
+  {% endif %}
+</section>
+
+<!-- Faixa de vantagens -->
+<section class="container benefits-strip">
+  <div class="benefits-grid">
+    <div class="benefit-card">
+      <div class="benefit-icon">🚚</div>
+      <div>
+        <strong>Frete Grátis</strong>
+        <small>Pedidos acima de R$ 299,90</small>
+      </div>
+    </div>
+    <div class="benefit-card">
+      <div class="benefit-icon">🔒</div>
+      <div>
+        <strong>Reserva por 24h</strong>
+        <small>Garanta sua oferta pelo WhatsApp</small>
+      </div>
+    </div>
+    <div class="benefit-card">
+      <div class="benefit-icon">🕒</div>
+      <div>
+        <strong>Entrega Agendada</strong>
+        <small>Escolha o melhor horário</small>
+      </div>
+    </div>
+    <div class="benefit-card">
+      <div class="benefit-icon">📷</div>
+      <div>
+        <strong>Busca por Foto ou Áudio</strong>
+        <small>Envie um print ou áudio no chat</small>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Departamentos unicos com produtos distintos dos destaques do Hero (sem repeticao) -->
+{% if department_cards %}
+<section class="fig-menu-section" aria-label="Departamentos em destaque AKITEM">
+  <div class="container">
+    <div class="fig-menu-header">
+      <span class="fig-menu-kicker">NAVEGUE POR CATEGORIA</span>
+      <h2 class="fig-menu-title">DEPARTAMENTOS</h2>
+    </div>
+
+    <div class="fig-dept-grid">
+      {% for card in department_cards %}
+        <a
+          href="{{ card.href }}"
+          class="fig-dept-card{% if active_category == card.slug %} is-highlight{% endif %}"
+        >
+          <div class="fig-dept-thumb">
+            <img src="{{ card.image_url }}" alt="{{ card.title }}" loading="lazy" decoding="async" />
+          </div>
+          <div class="fig-dept-meta">
+            <span class="fig-dept-label">{{ card.title }}</span>
+            <span class="fig-dept-sub">{{ card.subtitle }}</span>
+          </div>
+        </a>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endif %}
+
+<!-- Vitrine de ofertas -->
+<section id="vitrine-ofertas" class="container">
+  <div class="catalog-header">
+    <div>
+      <h2 class="catalog-title">⚡ Vitrine de Super Ofertas AKITEM</h2>
+      <p class="catalog-sub">
+        Ofertas selecionadas com pronta entrega e estoque atualizado na hora.
+      </p>
+    </div>
+  </div>
+
+  <div class="filters-bar">
+    <div class="category-pills">
+      <a href="/#vitrine-ofertas" class="pill {% if not active_category %}active{% endif %}">Todas as Ofertas ({{ total_all }})</a>
+      {% for cat in categories %}
+        {% if active_category == cat.slug %}
+          <a href="/#vitrine-ofertas" class="pill active">
+            {{ cat.name }} ({{ cat.product_count }}) ✕
+          </a>
+        {% endif %}
+      {% endfor %}
+    </div>
+
+    <div class="filter-controls-right">
+      {% if in_stock_only %}
+        <a href="/?{% if active_category %}category={{ active_category }}&{% endif %}{% if search_query %}q={{ search_query }}{% endif %}#vitrine-ofertas" class="pill active">
+          Em estoque ✓
+        </a>
+      {% else %}
+        <a href="/?in_stock_only=true{% if active_category %}&category={{ active_category }}{% endif %}{% if search_query %}&q={{ search_query }}{% endif %}#vitrine-ofertas" class="pill">
+          Só em estoque
+        </a>
+      {% endif %}
+
+      <select id="catalog-sort" class="sort-select" aria-label="Ordenar produtos">
+        <option value="featured">Ordenar: Destaques</option>
+        <option value="price-asc">Menor Preço</option>
+        <option value="price-desc">Maior Preço</option>
+      </select>
+    </div>
+  </div>
+
+  {% if products %}
+    <div class="product-grid" id="product-grid">
+      {% for p in products %}
+        <article
+          class="product-card reveal"
+          data-accent="{{ p.category_slug }}"
+          data-price="{{ p.price }}"
+          data-featured="{{ 1 if p.is_featured else 0 }}"
+          data-index="{{ loop.index0 }}"
+        >
+          <div class="product-thumb-wrap">
+            {% if not p.inventory.is_in_stock %}
+              <span class="card-ribbon ribbon-red">ESGOTADO</span>
+            {% elif p.inventory.sellable_quantity <= 3 %}
+              <span class="card-ribbon ribbon-red">ÚLTIMAS UNIDADES</span>
+            {% elif p.is_featured %}
+              <span class="card-ribbon ribbon-blue">SUPER OFERTA</span>
+            {% else %}
+              <span class="card-ribbon ribbon-orange">QUEIMA DE ESTOQUE</span>
+            {% endif %}
+
+            <a href="/produto/{{ p.slug }}" class="product-thumb">
+              <img src="{{ p.image_url or fallback_png }}" alt="{{ p.name }}" loading="lazy" decoding="async" />
+            </a>
+            <button
+              type="button"
+              class="quickview-trigger js-quickview"
+              data-product-id="{{ p.id }}"
+            >
+              👁 Espiar
+            </button>
+          </div>
+
+          <div class="product-body">
+            <div class="product-meta">
+              <span class="category-tag">{{ p.category_name }}</span>
+              {% if p.inventory.sellable_quantity <= 0 %}
+                <span class="stock-badge stock-out">Esgotado</span>
+              {% elif p.inventory.sellable_quantity <= 3 %}
+                <span class="stock-badge stock-low">Últimas {{ p.inventory.sellable_quantity }} un.</span>
+              {% else %}
+                <span class="stock-badge stock-ok">{{ p.inventory.sellable_quantity }} em estoque</span>
+              {% endif %}
+            </div>
+
+            <h3 class="product-title">
+              <a href="/produto/{{ p.slug }}">{{ p.name }}</a>
+            </h3>
+            <p class="product-desc">{{ p.description[:102] }}{% if p.description|length > 102 %}...{% endif %}</p>
+
+            <div class="price-block">
+              <span class="price-old">R$ {{ "%.2f"|format((p.price|float) * 1.18)|replace(".", ",") }}</span>
+              <span class="price">R$ {{ "%.2f"|format(p.price)|replace(".", ",") }}</span>
+              <span class="price-pix-note">à vista no PIX ou em até 3x sem juros</span>
+            </div>
+
+            <div class="product-footer">
+              {% if p.inventory.is_in_stock %}
+                <div class="product-cta-row">
+                  <button
+                    type="button"
+                    class="btn btn-primary js-add-to-cart"
+                    data-product-id="{{ p.id }}"
+                    data-product-name="{{ p.name }}"
+                  >
+                    🛒 Adicionar
+                  </button>
+                  <a href="/produto/{{ p.slug }}" class="btn btn-outline" style="flex:0 0 auto;">
+                    Detalhes
+                  </a>
+                </div>
+                <button
+                  type="button"
+                  class="reserve-link-btn js-reserve-via-ai"
+                  data-sku="{{ p.sku }}"
+                  data-name="{{ p.name }}"
+                >
+                  🔒 Reservar pelo WhatsApp
+                </button>
+              {% else %}
+                <button
+                  type="button"
+                  class="btn btn-yellow js-ask-downsell"
+                  data-sku="{{ p.sku }}"
+                  style="width:100%;"
+                >
+                  ✨ Ver produtos parecidos
+                </button>
+              {% endif %}
+            </div>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="panel" style="text-align:center;margin-bottom:48px;">
+      <h3>Nenhum produto encontrado</h3>
+      <p style="color:var(--ink-muted);">Tente outro termo de busca ou remova os filtros aplicados.</p>
+      <a href="/" class="btn btn-primary">Ver todas as ofertas AKITEM</a>
+    </div>
+  {% endif %}
+
+  <!-- Chamada para atendimento rapido -->
+  <section class="insta-promo-banner">
+    <div>
+      <h2>Viu um produto no <span>Instagram da AKITEM</span> e quer encontrar rápido?</h2>
+      <p>
+        Envie o print ou a foto direto no nosso WhatsApp! Nossa equipe localiza o produto na hora,
+        informa o valor e mostra opções parecidas disponíveis em loja.
+      </p>
+      <div class="insta-tags">
+        <span class="insta-tag">#SuperOfertasAKITEM</span>
+        <span class="insta-tag">#QueimaDeEstoque</span>
+        <span class="insta-tag">#GrupoFidelidade</span>
+        <span class="insta-tag">#ProntaEntrega</span>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px;">
+      <button
+        type="button"
+        class="btn btn-yellow js-open-assistant"
+        data-prompt="Olá! Vi um produto no Instagram e quero ajuda para encontrar."
+        style="width:100%;padding:14px 20px;font-size:1rem;"
+      >
+        📷 Enviar Foto pelo WhatsApp
+      </button>
+      <small style="color:#dbeafe;text-align:center;">
+        Atendimento rápido por texto, foto ou mensagem de voz.
+      </small>
+    </div>
+  </section>
+</section>
+{% endblock %}

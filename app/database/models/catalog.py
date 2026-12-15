@@ -1,0 +1,96 @@
+"""Modelos ORM de categorias, produtos e estoque operacional."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+from typing import TYPE_CHECKING, Any
+
+from sqlalchemy import JSON, Boolean, CheckConstraint, ForeignKey, Integer, Numeric, String, Text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.database.base import Base, TimestampMixin
+
+if TYPE_CHECKING:
+    from app.database.models.commerce import CartItem, OrderItem, Reservation
+    from app.database.models.operations import ExchangeRequest
+
+
+class Category(TimestampMixin, Base):
+    """Product category for storefront organization and semantic filtering."""
+
+    __tablename__ = "categories"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(120), unique=True, nullable=False)
+    slug: Mapped[str] = mapped_column(String(140), unique=True, index=True, nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+    products: Mapped[list["Product"]] = relationship(back_populates="category")
+
+
+class Product(TimestampMixin, Base):
+    """E-commerce product entry linked to category and operational inventory."""
+
+    __tablename__ = "products"
+    __table_args__ = (CheckConstraint("price >= 0", name="ck_products_price_non_negative"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    sku: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(200), index=True, nullable=False)
+    slug: Mapped[str] = mapped_column(String(220), unique=True, index=True, nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    specifications_json: Mapped[dict[str, Any]] = mapped_column(
+        JSON, default=dict, nullable=False
+    )
+    price: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    image_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    category_id: Mapped[int] = mapped_column(
+        ForeignKey("categories.id", ondelete="RESTRICT"), index=True, nullable=False
+    )
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    is_featured: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+    category: Mapped["Category"] = relationship(back_populates="products")
+    inventory: Mapped["Inventory | None"] = relationship(
+        back_populates="product", uselist=False, cascade="all, delete-orphan"
+    )
+    cart_items: Mapped[list["CartItem"]] = relationship(back_populates="product")
+    order_items: Mapped[list["OrderItem"]] = relationship(back_populates="product")
+    reservations: Mapped[list["Reservation"]] = relationship(back_populates="product")
+    exchange_requests: Mapped[list["ExchangeRequest"]] = relationship(back_populates="product")
+
+
+class Inventory(TimestampMixin, Base):
+    """Official operational source of truth for product availability and stock quantities."""
+
+    __tablename__ = "inventory"
+    __table_args__ = (
+        CheckConstraint("quantity_available >= 0", name="ck_inventory_available_non_negative"),
+        CheckConstraint("quantity_reserved >= 0", name="ck_inventory_reserved_non_negative"),
+        CheckConstraint(
+            "quantity_reserved <= quantity_available",
+            name="ck_inventory_reserved_lte_available",
+        ),
+        CheckConstraint("min_stock_level >= 0", name="ck_inventory_min_non_negative"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    product_id: Mapped[int] = mapped_column(
+        ForeignKey("products.id", ondelete="CASCADE"), unique=True, index=True, nullable=False
+    )
+    quantity_available: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    quantity_reserved: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    min_stock_level: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
+    warehouse_location: Mapped[str] = mapped_column(String(100), default="Matriz-Principal", nullable=False)
+
+    product: Mapped["Product"] = relationship(back_populates="inventory")
+
+    @property
+    def sellable_quantity(self) -> int:
+        """Net stock units currently available for immediate sale or reservation."""
+        return max(0, self.quantity_available - self.quantity_reserved)
+
+    @property
+    def is_in_stock(self) -> bool:
+        return self.sellable_quantity > 0

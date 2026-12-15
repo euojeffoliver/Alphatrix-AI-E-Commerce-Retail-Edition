@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="/static/images/favicon.svg" />
+  <title>{% block title %}AKITEM — Super Ofertas para Sua Casa{% endblock %}</title>
+  <link rel="stylesheet" href="/static/css/styles.css?v=20261213-3" />
+</head>
+<body>
+  <!-- Faixa promocional superior -->
+  <div class="promo-marquee" aria-label="Ofertas e benefícios AKITEM">
+    <div class="promo-marquee-track">
+      <span>⚡ <strong>SUPER OFERTAS AKITEM</strong> — Utilidades, Casa, Cozinha e Tecnologia</span>
+      <span>🔥 <strong>QUEIMA DE ESTOQUE</strong> — Reserve direto pelo WhatsApp 24h</span>
+      <span>🚚 <strong>FRETE GRÁTIS</strong> em pedidos acima de R$ 299,90</span>
+      <span>🕒 <strong>ENTREGA AGENDADA</strong> com hora marcada para você</span>
+      <span>🎁 <strong>GRUPO FIDELIDADE</strong> — Preço baixo e qualidade todo dia</span>
+      <span>⚡ <strong>SUPER OFERTAS AKITEM</strong> — Utilidades, Casa, Cozinha e Tecnologia</span>
+      <span>🔥 <strong>QUEIMA DE ESTOQUE</strong> — Reserve direto pelo WhatsApp 24h</span>
+      <span>🚚 <strong>FRETE GRÁTIS</strong> em pedidos acima de R$ 299,90</span>
+      <span>🕒 <strong>ENTREGA AGENDADA</strong> com hora marcada para você</span>
+      <span>🎁 <strong>GRUPO FIDELIDADE</strong> — Preço baixo e qualidade todo dia</span>
+    </div>
+  </div>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="/" class="brand-logo" aria-label="AKITEM Página Inicial">
+        <span class="brand-mark">AK</span>
+        <div>
+          <div class="brand-wordmark">AKITEM</div>
+        </div>
+        <span class="brand-sub">Super Ofertas</span>
+      </a>
+
+      <form action="/" method="get" class="header-search" role="search">
+        <input
+          type="search"
+          name="q"
+          value="{{ search_query or '' }}"
+          placeholder="O que você procura hoje na AKITEM? (Ex.: Cafeteira, Fone, Panelas...)"
+          aria-label="Buscar produtos"
+        />
+        <button type="submit" aria-label="Buscar">🔍</button>
+      </form>
+
+      <nav class="header-nav">
+        <a href="/" class="nav-link">Ofertas</a>
+        {% if current_user %}
+          <a href="/pedidos" class="nav-link">Meus Pedidos</a>
+          <button type="button" class="nav-link" id="logout-btn" style="background:none;border:none;cursor:pointer;">
+            Sair ({{ current_user.full_name.split()[0] }})
+          </button>
+        {% else %}
+          <a href="/login" class="nav-link">Entrar</a>
+        {% endif %}
+        <button
+          type="button"
+          id="open-cart-drawer-btn"
+          class="cart-pill"
+          aria-label="Abrir carrinho de compras"
+        >
+          <span>🛒 Carrinho</span>
+          <span class="cart-badge" id="header-cart-count">{{ cart_count or 0 }}</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>AKITEM</strong> · Grupo Fidelidade · Utilidades, Casa, Cozinha, Tecnologia e Presentes com preço de oferta todos os dias.
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+        <a href="/" class="nav-link" style="padding:4px 8px;">Ofertas</a>
+        <a href="/carrinho" class="nav-link" style="padding:4px 8px;">Carrinho</a>
+        <a href="/pedidos" class="nav-link" style="padding:4px 8px;">Meus Pedidos</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Gaveta lateral do carrinho -->
+  <div id="cart-drawer-backdrop" class="drawer-backdrop"></div>
+  <aside id="cart-drawer" class="cart-drawer" aria-label="Gaveta lateral do carrinho">
+    <div class="cart-drawer-header">
+      <h3>🛒 Seu Carrinho AKITEM</h3>
+      <button type="button" id="close-cart-drawer-btn" style="background:none;border:none;font-size:1.5rem;font-weight:900;color:var(--ak-blue);cursor:pointer;">&times;</button>
+    </div>
+    <div style="padding:12px 20px;background:var(--ak-yellow-soft);border-bottom:1px solid #fde68a;">
+      <div id="drawer-shipping-text" style="font-size:0.8rem;font-weight:800;color:var(--ak-blue);"></div>
+      <div class="shipping-progress-wrap">
+        <div id="drawer-shipping-bar" class="shipping-progress-fill"></div>
+      </div>
+    </div>
+    <div id="drawer-cart-items" class="cart-drawer-body">
+      <p style="color:var(--ink-muted);">Carregando carrinho...</p>
+    </div>
+    <div class="cart-drawer-footer">
+      <div class="summary-line"><span>Subtotal</span><strong id="drawer-subtotal">R$ 0,00</strong></div>
+      <div class="summary-line"><span>Frete</span><strong id="drawer-shipping">R$ 0,00</strong></div>
+      <div class="summary-line summary-total"><span>Total</span><span id="drawer-total">R$ 0,00</span></div>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">
+        <a href="/checkout" class="btn btn-primary" style="width:100%;">Finalizar Compra</a>
+        <a href="/carrinho" class="btn btn-outline" style="width:100%;">Ver Carrinho Completo</a>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Modal de visualizacao rapida -->
+  <div id="quickview-modal" class="modal-overlay" aria-label="Visualização rápida de produto">
+    <div class="modal-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <span class="category-tag" id="qv-category">AKITEM</span>
+        <button type="button" id="qv-close" style="background:none;border:none;font-size:1.5rem;font-weight:900;color:var(--ak-blue);cursor:pointer;">&times;</button>
+      </div>
+      <div id="qv-body">Carregando...</div>
+    </div>
+  </div>
+
+  <!-- Notificacao rapida (toast) -->
+  <div id="app-toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- Botao e janela de atendimento -->
+  <button
+    type="button"
+    id="wa-fab"
+    class="wa-fab"
+    aria-label="Abrir atendimento AKITEM no WhatsApp"
+  >
+    <span class="wa-dot"></span>
+    <span>Atendimento AKITEM</span>
+  </button>
+
+  <section
+    id="wa-drawer"
+    class="wa-drawer"
+    aria-label="Atendimento AKITEM estilo WhatsApp"
+  >
+    <div class="wa-header">
+      <div class="wa-header-title">
+        <div class="wa-avatar">AK</div>
+        <div>
+          <h4>Atendimento AKITEM</h4>
+          <small>Online agora · Tire dúvidas ou reserve seu produto</small>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button type="button" id="wa-reset-session" title="Nova conversa" style="background:rgba(255,214,0,0.22);border:1px solid rgba(255,214,0,0.5);color:#fff;border-radius:8px;padding:4px 8px;font-size:0.74rem;font-weight:700;cursor:pointer;">Nova</button>
+        <button type="button" id="wa-close" class="wa-close" aria-label="Fechar chat">&times;</button>
+      </div>
+    </div>
+
+    <div class="wa-quickbar" aria-label="Atalhos rápidos de atendimento">
+      <button type="button" class="wa-quick-chip" data-prompt="Quanto custa a Cafeteira Italiana AKI-001?">💰 Ver oferta</button>
+      <button type="button" class="wa-quick-chip" data-prompt="Quero reservar 1 unidade da Cafeteira Italiana AKI-001">🔒 Reservar</button>
+      <button type="button" class="wa-quick-chip" data-prompt="Sou entregador e quero agendar recebimento de mercadoria">📅 Recebimento</button>
+      <button type="button" class="wa-quick-chip" data-prompt="Quero solicitar uma troca de produto">🔄 Troca</button>
+      <button type="button" class="wa-quick-chip" data-prompt="Quero saber sobre proposta de emprego na loja">💼 Trabalhe conosco</button>
+    </div>
+
+    <div id="wa-messages" class="wa-messages"></div>
+
+    <div id="wa-media-preview" class="wa-media-preview">
+      <span id="wa-media-label">Arquivo anexado</span>
+      <button type="button" id="wa-media-clear" style="background:none;border:none;color:#dc2626;font-weight:700;cursor:pointer;">Remover</button>
+    </div>
+
+    <form id="wa-form" class="wa-input-bar">
+      <input type="file" id="wa-image-input" accept="image/png,image/jpeg,image/webp" hidden />
+      <input type="file" id="wa-audio-input" accept="audio/wav,audio/mpeg,audio/ogg,audio/webm,audio/mp4,.wav,.mp3,.ogg,.webm,.m4a" hidden />
+
+      <button type="button" id="wa-image-btn" class="wa-icon-btn" title="Enviar foto de um produto">📷</button>
+      <button type="button" id="wa-audio-btn" class="wa-icon-btn" title="Gravar mensagem de voz pelo microfone" aria-label="Gravar mensagem de voz">🎙️</button>
+
+      <input
+        type="text"
+        id="wa-text-input"
+        placeholder="Escreva sua mensagem..."
+        autocomplete="off"
+      />
+      <button type="submit" class="wa-send-btn" id="wa-send-btn">Enviar</button>
+    </form>
+  </section>
+
+  <!-- Cortina de transicao compartilhada entre vitrine e detalhe -->
+  <div class="ak-transition-veil" id="ak-transition-veil" aria-hidden="true"></div>
+
+  <!-- Modo estudio / midia em tela cheia -->
+  <div
+    class="ak-studio-modal"
+    id="studio-media-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="studio-media-title"
+    hidden
+  >
+    <div class="ak-studio-backdrop"></div>
+    <div class="ak-studio-header">
+      <div class="ak-studio-brand">AKITEM</div>
+      <button
+        type="button"
+        class="ak-studio-close"
+        id="studio-media-close"
+        aria-label="Fechar visualização em tela cheia"
+      >
+        <span aria-hidden="true">✕</span>
+      </button>
+    </div>
+
+    <div class="ak-studio-stage" data-cursor="Explorar">
+      <div class="ak-ring-loader" id="studio-media-loader" aria-hidden="true"></div>
+      <img id="studio-media-img" class="ak-studio-img" src="" alt="" />
+    </div>
+
+    <div class="ak-studio-footer">
+      <div class="ak-studio-meta">
+        <span class="ak-micro-label" id="studio-media-sku"></span>
+        <h2 id="studio-media-title" class="ak-studio-title"></h2>
+      </div>
+      <div class="ak-studio-controls">
+        <button type="button" class="ak-circle-btn" id="studio-zoom-toggle" aria-pressed="false" aria-label="Alternar zoom">
+          <span>+</span>
+        </button>
+        <button type="button" class="ak-circle-btn" id="studio-rotate-toggle" aria-pressed="false" aria-label="Girar produto">
+          <span>↻</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cursor customizado apenas para dispositivos com ponteiro fino -->
+  <div class="ak-cursor" id="ak-cursor" aria-hidden="true">
+    <span class="ak-cursor-ring"></span>
+    <span class="ak-cursor-pill"></span>
+  </div>
+
+  <script src="/static/js/store.js?v=20261213-3" defer></script>
+  <script src="/static/js/whatsapp_chat.js?v=20261213-3" defer></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="/static/images/favicon.svg" />
+  <title>Acesso Administrativo — AKITEM</title>
+  <link rel="stylesheet" href="/static/css/admin.css?v=20261212-2" />
+</head>
+<body class="admin-body">
+  <div class="admin-login-wrap">
+    <div class="admin-login-card">
+      <div class="admin-brand" style="margin-bottom:10px;">
+        <span class="admin-brand-mark">AK</span>
+        <span class="admin-brand-name">AKITEM</span>
+        <span class="admin-badge">Painel Admin</span>
+      </div>
+      <p style="color:var(--muted);font-size:0.9rem;margin:0 0 22px;">
+        {% if needs_admin_setup %}
+        Nenhum administrador cadastrado ainda. Crie o primeiro acesso administrativo para gerenciar a loja e a base vetorial.
+        {% else %}
+        Entre com sua conta administrativa para enviar documentos PDF e gerenciar a base de conhecimento da loja.
+        {% endif %}
+      </p>
+
+      <div id="admin-login-alert" style="margin-bottom:14px;font-size:0.86rem;font-weight:700;"></div>
+
+      {% if needs_admin_setup %}
+      <form id="admin-setup-form">
+        <div style="margin-bottom:14px;">
+          <label for="setup-name" style="display:block;font-size:0.84rem;font-weight:800;color:var(--ak-blue);margin-bottom:6px;">Nome completo</label>
+          <input type="text" id="setup-name" class="admin-input" required minlength="2" placeholder="Seu nome" />
+        </div>
+        <div style="margin-bottom:14px;">
+          <label for="setup-email" style="display:block;font-size:0.84rem;font-weight:800;color:var(--ak-blue);margin-bottom:6px;">E-mail administrativo</label>
+          <input type="email" id="setup-email" class="admin-input" required placeholder="seu@email.com" />
+        </div>
+        <div style="margin-bottom:20px;">
+          <label for="setup-password" style="display:block;font-size:0.84rem;font-weight:800;color:var(--ak-blue);margin-bottom:6px;">Senha (mín. 8 caracteres, letra e número)</label>
+          <input type="password" id="setup-password" class="admin-input" required minlength="8" placeholder="••••••••" />
+        </div>
+        <button type="submit" class="admin-btn admin-btn-primary" style="width:100%;padding:12px;">
+          Criar Administrador e Entrar
+        </button>
+      </form>
+      {% else %}
+      <form id="admin-login-form">
+        <div style="margin-bottom:14px;">
+          <label for="admin-email" style="display:block;font-size:0.84rem;font-weight:800;color:var(--ak-blue);margin-bottom:6px;">E-mail</label>
+          <input type="email" id="admin-email" class="admin-input" required placeholder="seu@email.com" />
+        </div>
+        <div style="margin-bottom:20px;">
+          <label for="admin-password" style="display:block;font-size:0.84rem;font-weight:800;color:var(--ak-blue);margin-bottom:6px;">Senha</label>
+          <input type="password" id="admin-password" class="admin-input" required placeholder="••••••••" />
+        </div>
+        <button type="submit" class="admin-btn admin-btn-primary" style="width:100%;padding:12px;">
+          Entrar no Painel
+        </button>
+      </form>
+      {% endif %}
+
+      <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;font-size:0.8rem;color:var(--muted);">
+        <span>Acesso restrito a administradores autorizados</span>
+        <a href="/" style="color:var(--ak-blue);font-weight:800;">← Loja</a>
+      </div>
+    </div>
+  </div>
+  <script src="/static/js/admin.js?v=20261212-2" defer></script>
+</body>
+</html>

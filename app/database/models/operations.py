@@ -1,0 +1,118 @@
+"""Modelos ORM operacionais: entregas, trocas, recrutamento e campanhas."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import TYPE_CHECKING, Any
+
+from sqlalchemy import JSON, Boolean, CheckConstraint, DateTime, ForeignKey, Index, String, Text, text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.database.base import Base, TimestampMixin
+
+if TYPE_CHECKING:
+    from app.database.models.catalog import Product
+    from app.database.models.commerce import Order
+    from app.database.models.users import Customer
+
+
+class Delivery(TimestampMixin, Base):
+    """Scheduled delivery window enforcing non-overlapping 2-hour operational slots."""
+
+    __tablename__ = "deliveries"
+    __table_args__ = (
+        CheckConstraint("scheduled_end > scheduled_start", name="ck_deliveries_end_after_start"),
+        Index("ix_deliveries_status_window", "status", "scheduled_start", "scheduled_end"),
+        Index(
+            "uq_deliveries_active_slot_start",
+            "scheduled_start",
+            unique=True,
+            sqlite_where=text("status IN ('scheduled', 'rescheduled', 'in_transit')"),
+            postgresql_where=text("status IN ('scheduled', 'rescheduled', 'in_transit')"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    order_id: Mapped[int | None] = mapped_column(
+        ForeignKey("orders.id", ondelete="SET NULL"), index=True, nullable=True
+    )
+    customer_id: Mapped[int | None] = mapped_column(
+        ForeignKey("customers.id", ondelete="SET NULL"), index=True, nullable=True
+    )
+    scheduled_start: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), index=True, nullable=False
+    )
+    scheduled_end: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), index=True, nullable=False
+    )
+    status: Mapped[str] = mapped_column(String(32), default="scheduled", index=True, nullable=False)
+    address: Mapped[str] = mapped_column(Text, nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    order: Mapped["Order | None"] = relationship(back_populates="deliveries")
+    customer: Mapped["Customer | None"] = relationship(back_populates="deliveries")
+
+
+class ExchangeRequest(TimestampMixin, Base):
+    """Structured product exchange / defect request routed to human review."""
+
+    __tablename__ = "exchange_requests"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    protocol: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    order_id: Mapped[int | None] = mapped_column(
+        ForeignKey("orders.id", ondelete="SET NULL"), index=True, nullable=True
+    )
+    product_id: Mapped[int | None] = mapped_column(
+        ForeignKey("products.id", ondelete="SET NULL"), index=True, nullable=True
+    )
+    customer_id: Mapped[int | None] = mapped_column(
+        ForeignKey("customers.id", ondelete="SET NULL"), index=True, nullable=True
+    )
+    product_description: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    reason: Mapped[str] = mapped_column(String(120), nullable=False)
+    defect_description: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="open", index=True, nullable=False)
+    requires_human_review: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    order: Mapped["Order | None"] = relationship(back_populates="exchange_requests")
+    product: Mapped["Product | None"] = relationship(back_populates="exchange_requests")
+    customer: Mapped["Customer | None"] = relationship(back_populates="exchange_requests")
+
+
+class Candidate(TimestampMixin, Base):
+    """Recruitment candidate record with preliminary DISC & Enneagram screening."""
+
+    __tablename__ = "candidates"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    full_name: Mapped[str] = mapped_column(String(150), nullable=False)
+    email: Mapped[str] = mapped_column(String(255), index=True, nullable=False)
+    phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    position_applied: Mapped[str] = mapped_column(String(120), nullable=False)
+    experience_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    interview_answers_json: Mapped[dict[str, Any]] = mapped_column(
+        JSON, default=dict, nullable=False
+    )
+    disc_profile: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    enneagram_profile: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    evaluation_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(
+        String(32), default="forwarded_to_hr", index=True, nullable=False
+    )
+
+
+class Campaign(TimestampMixin, Base):
+    """Campanha sazonal ou de relacionamento preparada e registrada para disparo futuro."""
+
+    __tablename__ = "campaigns"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    season_or_event: Mapped[str] = mapped_column(String(120), index=True, nullable=False)
+    target_segment: Mapped[str] = mapped_column(String(120), default="all_customers", nullable=False)
+    message_template: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="prepared", index=True, nullable=False)
+    scheduled_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)

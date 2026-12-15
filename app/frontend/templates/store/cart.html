@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Seu Carrinho — AKITEM{% endblock %}
+
+{% block content %}
+<div class="container">
+  <h1 style="margin:28px 0 6px;color:var(--ak-blue);">Seu Carrinho</h1>
+  <p style="margin:0 0 18px;color:var(--ink-muted);">
+    Revise seus itens, ajuste as quantidades e aproveite frete grátis acima de R$ 299,90.
+  </p>
+
+  <div class="two-col" id="cart-page-root">
+    <div class="panel" id="cart-items-container">
+      <p style="color:var(--ink-muted);">Carregando itens do carrinho...</p>
+    </div>
+
+    <aside class="panel" id="cart-summary-container">
+      <h3 style="margin-top:0;color:var(--ak-blue);">Resumo do Pedido</h3>
+      <div class="summary-line"><span>Subtotal</span><strong id="cart-subtotal">R$ 0,00</strong></div>
+      <div class="summary-line"><span>Frete</span><strong id="cart-shipping">R$ 0,00</strong></div>
+      <div class="summary-line summary-total"><span>Total</span><span id="cart-total">R$ 0,00</span></div>
+      <p id="free-shipping-note" style="font-size:0.84rem;color:var(--ak-blue);font-weight:700;margin:10px 0 18px;"></p>
+
+      <a href="/checkout" class="btn btn-primary" style="width:100%;margin-bottom:10px;" id="go-checkout-btn">
+        Finalizar Compra
+      </a>
+      <button type="button" class="btn btn-outline" style="width:100%;" id="clear-cart-btn">
+        Limpar Carrinho
+      </button>
+    </aside>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,302 @@
+{% extends "base.html" %}
+{% block title %}{{ product.name }} — AKITEM{% endblock %}
+
+{% block content %}
+{% set cutout_img = product.image_url or '/static/images/products/cafeteira-italiana-3-xicaras.png' %}
+{% set day_img = cutout_img %}
+{% set night_img = cutout_img %}
+
+<div class="container ak-detail-wrapper" data-accent="{{ product.category_slug }}">
+  <nav class="ak-detail-breadcrumb ak-micro-label" aria-label="Navegação estrutural">
+    <a href="/" class="js-transition-back">Ofertas</a>
+    <span aria-hidden="true">/</span>
+    <a href="/?category={{ product.category_slug }}">{{ product.category_name }}</a>
+    <span aria-hidden="true">/</span>
+    <strong>{{ product.sku }}</strong>
+  </nav>
+
+  <div
+    class="detail-grid ak-detail-grid"
+    id="ak-detail-shell"
+    data-accent="{{ product.category_slug }}"
+    data-day-night="day"
+  >
+    <!-- Painel esquerdo: palco colorido com dia/noite, ferramentas e alternancia entre itens -->
+    <div class="ak-detail-stage" id="ak-detail-stage" data-day-night="day" data-accent="{{ product.category_slug }}">
+      <div class="ak-stage-top">
+        <button
+          type="button"
+          class="ak-circle-btn js-share-product"
+          data-url="/produto/{{ product.slug }}"
+          data-title="{{ product.name }}"
+          aria-label="Compartilhar {{ product.name }}"
+          title="Compartilhar"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="18" cy="5" r="3" />
+            <circle cx="6" cy="12" r="3" />
+            <circle cx="18" cy="19" r="3" />
+            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+            <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+          </svg>
+        </button>
+
+        <a href="/" class="ak-stage-back js-transition-back" aria-label="Voltar para a vitrine de ofertas">
+          <span>← Voltar</span>
+        </a>
+      </div>
+
+      <div class="ak-stage-center-row fig-detail-center">
+        <div class="fig-stage-halo" aria-hidden="true"></div>
+        <figure class="ak-detail-media-wrap">
+          <div class="ak-floor-shadow" aria-hidden="true"></div>
+          <img
+            id="ak-detail-image"
+            class="ak-detail-image"
+            src="{{ day_img }}"
+            data-day-src="{{ day_img }}"
+            data-night-src="{{ night_img }}"
+            alt="{{ product.name }}"
+          />
+        </figure>
+      </div>
+
+      <div class="ak-stage-bottom">
+        <div class="fig-detail-tools">
+          <button
+            type="button"
+            class="ak-circle-btn js-open-studio-media"
+            data-title="{{ product.name }}"
+            data-sku="{{ product.sku }}"
+            data-accent="{{ product.category_slug }}"
+            data-img="{{ night_img }}"
+            aria-label="Visualizar em tela cheia"
+            title="Tela cheia"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <polyline points="15 3 21 3 21 9" />
+              <polyline points="9 21 3 21 3 15" />
+              <line x1="21" y1="3" x2="14" y2="10" />
+              <line x1="3" y1="21" x2="10" y2="14" />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            class="ak-circle-btn js-stage-zoom"
+            id="ak-stage-zoom-btn"
+            aria-pressed="false"
+            aria-label="Ampliar imagem do produto"
+            title="Zoom"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              <line x1="11" y1="8" x2="11" y2="14" />
+              <line x1="8" y1="11" x2="14" y2="11" />
+            </svg>
+          </button>
+
+          {% if prev_product and next_product %}
+            <div class="ak-nav-arrows">
+              <a
+                href="/produto/{{ prev_product.slug }}"
+                class="ak-nav-arrow js-transition-product"
+                data-accent="{{ prev_product.category_slug }}"
+                aria-label="Produto anterior: {{ prev_product.name }}"
+              >‹</a>
+              <span class="ak-vline" aria-hidden="true"></span>
+              <a
+                href="/produto/{{ next_product.slug }}"
+                class="ak-nav-arrow js-transition-product"
+                data-accent="{{ next_product.category_slug }}"
+                aria-label="Próximo produto: {{ next_product.name }}"
+              >›</a>
+            </div>
+          {% endif %}
+        </div>
+
+        <button
+          type="button"
+          class="ak-daynight-toggle js-daynight-toggle"
+          id="ak-daynight-toggle"
+          aria-pressed="false"
+          aria-label="Alternar palco entre Dia e Noite"
+        >
+          <span data-mode-icon="sun" aria-hidden="true">☀️</span>
+          <span class="ak-toggle-track" aria-hidden="true"><span class="ak-toggle-thumb"></span></span>
+          <span data-mode-icon="moon" aria-hidden="true">🌙</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="panel ak-detail-panel">
+      <div class="product-meta">
+        <span class="category-tag">{{ product.category_name }} · Cód. {{ product.sku }}</span>
+        {% if product.inventory.sellable_quantity <= 0 %}
+          <span class="stock-badge stock-out">Esgotado no momento</span>
+        {% elif product.inventory.sellable_quantity <= 3 %}
+          <span class="stock-badge stock-low">Últimas {{ product.inventory.sellable_quantity }} un.</span>
+        {% else %}
+          <span class="stock-badge stock-ok">{{ product.inventory.sellable_quantity }} un. em estoque</span>
+        {% endif %}
+      </div>
+
+      <h1 class="ak-display-title ak-detail-title">{{ product.name }}</h1>
+
+      <hr class="ak-hairline" />
+
+      <div class="ak-detail-sec-actions">
+        <button
+          type="button"
+          class="ak-sec-action js-fav-product"
+          data-sku="{{ product.sku }}"
+          data-name="{{ product.name }}"
+          aria-pressed="false"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+          </svg>
+          <span class="js-fav-label">Favoritar</span>
+        </button>
+
+        <button
+          type="button"
+          class="ak-sec-action js-share-product"
+          data-url="/produto/{{ product.slug }}"
+          data-title="{{ product.name }}"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="18" cy="5" r="3" />
+            <circle cx="6" cy="12" r="3" />
+            <circle cx="18" cy="19" r="3" />
+            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+            <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+          </svg>
+          <span>Compartilhar</span>
+        </button>
+      </div>
+
+      <hr class="ak-hairline" />
+
+      <div class="ak-detail-price-box">
+        <div>
+          <span class="price-old">R$ {{ "%.2f"|format((product.price|float) * 1.18)|replace(".", ",") }}</span>
+          <span class="price-pix-note">à vista no PIX ou em até 3x sem juros</span>
+        </div>
+        <div class="price ak-detail-price">
+          R$ {{ "%.2f"|format(product.price)|replace(".", ",") }}
+        </div>
+      </div>
+
+      <p style="color:var(--ink-muted);margin-bottom:20px;">{{ product.description }}</p>
+
+      {% if product.inventory.is_in_stock %}
+        <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:16px;">
+          <label for="detail-qty" style="font-weight:800;font-size:0.9rem;color:var(--ak-blue);">Qtd:</label>
+          <input
+            type="number"
+            id="detail-qty"
+            value="1"
+            min="1"
+            max="{{ product.inventory.sellable_quantity }}"
+            style="width:76px;padding:9px;border:1.5px solid var(--border);border-radius:10px;font-weight:800;"
+          />
+          <button
+            type="button"
+            class="btn ak-btn-accent-outline js-add-to-cart"
+            data-product-id="{{ product.id }}"
+            data-product-name="{{ product.name }}"
+            data-qty-input="detail-qty"
+          >
+            🛒 Adicionar ao Carrinho
+          </button>
+          <button
+            type="button"
+            class="btn btn-yellow js-reserve-via-ai"
+            data-sku="{{ product.sku }}"
+            data-name="{{ product.name }}"
+          >
+            🔒 Reservar pelo WhatsApp
+          </button>
+        </div>
+      {% else %}
+        <div class="alert alert-info">
+          Este item esgotou temporariamente. Veja opções parecidas disponíveis em estoque agora mesmo!
+        </div>
+        <button type="button" class="btn btn-yellow js-ask-downsell" data-sku="{{ product.sku }}">
+          ✨ Ver produtos parecidos
+        </button>
+      {% endif %}
+
+      <hr class="ak-hairline" />
+
+      <div class="ak-utility-links">
+        <a href="#detail-specs" class="ak-utility-link">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+            <polyline points="14 2 14 8 20 8" />
+            <line x1="16" y1="13" x2="8" y2="13" />
+            <line x1="16" y1="17" x2="8" y2="17" />
+          </svg>
+          <span>Ficha e Detalhes Técnicos</span>
+        </a>
+
+        <button
+          type="button"
+          class="ak-utility-link js-open-assistant"
+          data-prompt="Gostaria de confirmar o estoque disponível na loja física para {{ product.name }} ({{ product.sku }})."
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+          </svg>
+          <span>Consultar Estoque na Loja</span>
+        </button>
+
+        <button
+          type="button"
+          class="ak-utility-link js-open-assistant"
+          data-prompt="Como funciona o prazo de entrega ou retirada para {{ product.name }} ({{ product.sku }})?"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="1" y="3" width="15" height="13" />
+            <polygon points="16 8 20 8 23 11 23 16 16 16 16 8" />
+            <circle cx="5.5" cy="18.5" r="2.5" />
+            <circle cx="18.5" cy="18.5" r="2.5" />
+          </svg>
+          <span>Agendamento de Entrega e Retirada</span>
+        </button>
+
+        <button
+          type="button"
+          class="ak-utility-link js-open-assistant"
+          data-prompt="Qual o procedimento de troca e garantia para {{ product.name }} ({{ product.sku }})?"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <polyline points="23 4 23 10 17 10" />
+            <polyline points="1 20 1 14 7 14" />
+            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+          </svg>
+          <span>Política de Troca e Garantia</span>
+        </button>
+      </div>
+
+      <h3 id="detail-specs" style="margin:24px 0 8px;font-size:1rem;color:var(--ak-blue);">Detalhes do Produto</h3>
+      <table class="specs-table">
+        <tbody>
+          {% for key, val in product.specifications.items() %}
+            <tr>
+              <td>{{ key|replace("_", " ") }}</td>
+              <td>{{ val }}</td>
+            </tr>
+          {% endfor %}
+          <tr>
+            <td>Unidade / Estoque</td>
+            <td>{{ product.inventory.warehouse_location }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
