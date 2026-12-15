@@ -9,7 +9,11 @@ from sqlalchemy import select
 from app.agents.chat_service import ChatService
 from app.database.models import HumanHandoff, Reservation
 from app.multimodal.audio_tts import PortableWavFallbackTtsProvider
-from tests.seed_fixtures import ADMIN_LOGIN_PAYLOAD, CUSTOMER_LOGIN_PAYLOAD, seed_database
+from tests.seed_fixtures import (
+    login_admin_with_2fa,
+    login_customer_with_2fa,
+    seed_database,
+)
 from app.multimodal.vision import VisionAnalysisResult
 from app.rag.rag_service import RagService
 from app.services.multimodal_service import MultimodalService
@@ -124,14 +128,15 @@ class TestReadmeProcessAlignment:
             resp = client.post(
                 "/api/v1/chat/message",
                 json={
-                    "message": "Quero reservar 1 unidade da Cafeteira Italiana AKI-001, meu nome é João Silva"
+                    "message": "Quero reservar 1 unidade da Cafeteira Italiana AKI-001, meu nome é João Silva, telefone 11999990000, pagamento no PIX"
                 },
             )
             assert resp.status_code == 200
             body = resp.json()
             assert "RES-" in body["response"]
             assert "João Silva" in body["response"]
-            assert "estoque" in body["response"].lower()
+            assert "11999990000" in body["response"]
+            assert "vendas" in body["response"].lower()
             assert "**" not in body["response"]
 
             with test_app.state.db_manager.session_factory() as db:
@@ -164,12 +169,12 @@ class TestReadmeProcessAlignment:
             assert t2.json()["chat"]["assigned_agent"] == "exchange"
             assert "anexada" in t2.json()["chat"]["response"].lower()
 
-            # 3. Completa pedido, nome, pagamento e horario preferido
+            # 3. Completa pedido, nome, telefone, pagamento e horario preferido
             t3 = client.post(
                 "/api/v1/chat/message",
                 json={
                     "session_id": sid,
-                    "message": "Pedido 8841, meu nome é Maria Oliveira, paguei no PIX, posso ir dia 20/12 às 14h",
+                    "message": "Pedido 8841, meu nome é Maria Oliveira, telefone 11977776655, paguei no PIX, posso ir dia 20/12 às 14h",
                 },
             )
             assert t3.status_code == 200
@@ -219,17 +224,11 @@ class TestReadmeProcessAlignment:
 
             # RBAC: visitante (401) e cliente (403) bloqueados
             assert client.get("/api/v1/admin/operations").status_code == 401
-            client.post(
-                "/api/v1/auth/login",
-                json=CUSTOMER_LOGIN_PAYLOAD,
-            )
+            assert login_customer_with_2fa(client).status_code == 200
             assert client.get("/api/v1/admin/operations").status_code == 403
 
             # Admin acessa painel completo e ve Banco de Talentos + Agenda + HTML da aba
-            client.post(
-                "/api/v1/auth/login",
-                json=ADMIN_LOGIN_PAYLOAD,
-            )
+            assert login_admin_with_2fa(client).status_code == 200
             ops = client.get("/api/v1/admin/operations")
             assert ops.status_code == 200
             odata = ops.json()

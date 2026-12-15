@@ -19,7 +19,7 @@ from app.agents.graph import build_multi_agent_graph
 from app.agents.state import AgentRuntime, AgentState
 from app.database.models import Campaign, Candidate, Delivery, ExchangeRequest, HumanHandoff, Reservation
 from app.rag.rag_service import RagService
-from tests.seed_fixtures import ADMIN_LOGIN_PAYLOAD, seed_database
+from tests.seed_fixtures import login_admin_with_2fa, seed_database
 from app.tools.registry import (
     MANDATORY_TOOL_NAMES,
     ToolContext,
@@ -269,12 +269,22 @@ class TestAllSpecializedAgentsAndLangGraph:
         assert cart_get.status_code == 200
         assert cart_get.json()["total_items"] == 2
 
-        # 3. Create operational reservation via Sales Agent
-        resv_chat = multiagent_client.post(
+        # 3. Create operational reservation via Sales Agent (coletando nome, telefone e pagamento)
+        resv_ask = multiagent_client.post(
             "/api/v1/chat/message",
             json={
                 "session_id": session_id,
                 "message": "Quero reservar 1 unidade da garrafa AKI-005",
+            },
+        )
+        assert resv_ask.status_code == 200
+        assert "telefone" in resv_ask.json()["response"].lower()
+
+        resv_chat = multiagent_client.post(
+            "/api/v1/chat/message",
+            json={
+                "session_id": session_id,
+                "message": "Meu nome é João Silva, telefone 11999990000, pagamento no PIX",
             },
         )
         assert resv_chat.status_code == 200
@@ -286,10 +296,7 @@ class TestAllSpecializedAgentsAndLangGraph:
         self, multiagent_client: TestClient
     ) -> None:
         # Index a PDF into FAISS as admin so Inventory Agent retrieves documentary RAG + SQL stock
-        admin_login = multiagent_client.post(
-            "/api/v1/auth/login",
-            json=ADMIN_LOGIN_PAYLOAD,
-        )
+        admin_login = login_admin_with_2fa(multiagent_client)
         assert admin_login.status_code == 200
         pdf_bytes = build_minimal_pdf(
             [
@@ -394,7 +401,7 @@ class TestAllSpecializedAgentsAndLangGraph:
             "/api/v1/chat/message",
             json={
                 "session_id": ex_step1.json()["session_id"],
-                "message": "Pedido 4580, meu nome é Mariana Silva, paguei no PIX, cafeteira AKI-001 com defeito na alça.",
+                "message": "Pedido 4580, meu nome é Mariana Silva, telefone 11988887766, paguei no PIX, cafeteira AKI-001 com defeito na alça, posso ir dia 20/12 às 14h.",
             },
         )
         assert ex_resp.status_code == 200
@@ -482,10 +489,7 @@ class TestAllSpecializedAgentsAndLangGraph:
 
         # Admin RBAC on handoffs management
         assert multiagent_client.get("/api/v1/admin/handoffs").status_code == 401
-        multiagent_client.post(
-            "/api/v1/auth/login",
-            json=ADMIN_LOGIN_PAYLOAD,
-        )
+        assert login_admin_with_2fa(multiagent_client).status_code == 200
         list_h = multiagent_client.get("/api/v1/admin/handoffs")
         assert list_h.status_code == 200
         assert list_h.json()["total"] >= 2

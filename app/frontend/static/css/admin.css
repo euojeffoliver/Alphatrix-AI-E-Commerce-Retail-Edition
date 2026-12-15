@@ -1274,3 +1274,93 @@ a {
     padding: 10px 16px;
   }
 }
+
+/* Painel de Integracoes (Google Calendar, Wuzapi, Destinatarios e 2FA) */
+.integrations-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 18px;
+}
+
+.integration-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.integration-meta-box {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 0.84rem;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.integration-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.form-row-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.recipient-form-grid {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr auto;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.qr-pairing-box {
+  margin-top: 14px;
+  padding: 14px;
+  border: 1.5px dashed var(--ak-blue);
+  border-radius: 12px;
+  background: var(--surface-alt);
+  text-align: center;
+}
+
+.qr-pairing-box img {
+  max-width: 210px;
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+  background: #ffffff;
+  padding: 8px;
+}
+
+.wuzapi-test-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.recovery-codes-inline {
+  margin-top: 10px;
+  font-family: monospace;
+  font-size: 0.8rem;
+  color: var(--ak-blue);
+  word-break: break-word;
+}
+
+@media (max-width: 960px) {
+  .integrations-grid,
+  .form-row-2,
+  .recipient-form-grid {
+    grid-template-columns: 1fr;
+  }
+}

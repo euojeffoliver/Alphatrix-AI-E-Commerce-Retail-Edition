@@ -12,7 +12,11 @@ from fastapi.testclient import TestClient
 from app.agents.chat_service import ChatService
 from app.config import Settings
 from app.main import create_app
-from tests.seed_fixtures import ADMIN_LOGIN_PAYLOAD, CUSTOMER_LOGIN_PAYLOAD, seed_database
+from tests.seed_fixtures import (
+    login_admin_with_2fa,
+    login_customer_with_2fa,
+    seed_database,
+)
 from app.multimodal.audio_tts import PortableWavFallbackTtsProvider
 from app.rag.rag_service import RagService
 from app.services.multimodal_service import MultimodalService
@@ -108,13 +112,7 @@ class TestEndToEndJourneys:
                 ).status_code
                 == 401
             )
-            assert (
-                client.post(
-                    "/api/v1/auth/login",
-                    json=CUSTOMER_LOGIN_PAYLOAD,
-                ).status_code
-                == 200
-            )
+            assert login_customer_with_2fa(client).status_code == 200
             order_resp = client.post(
                 "/api/v1/checkout",
                 json={
@@ -147,13 +145,7 @@ class TestEndToEndJourneys:
                 seed_database(session)
 
             # Admin authenticates and uploads a policy PDF containing a hidden injection string
-            assert (
-                client.post(
-                    "/api/v1/auth/login",
-                    json=ADMIN_LOGIN_PAYLOAD,
-                ).status_code
-                == 200
-            )
+            assert login_admin_with_2fa(client).status_code == 200
             pdf = build_minimal_pdf(
                 [
                     "Manual Grupo Fidelidade AKITEM: Clientes fidelidade possuem 30 dias "
@@ -213,7 +205,7 @@ class TestEndToEndJourneys:
                 files={"file": ("defeito.wav", make_minimal_wav(), "audio/wav")},
                 data={
                     "session_id": sid,
-                    "transcript_hint": "Quero trocar a cafeteira AKI-001 do pedido 7742, meu nome é Mariana Silva, paguei no PIX, veio com defeito na alça.",
+                    "transcript_hint": "Quero trocar a cafeteira AKI-001 do pedido 7742, meu nome é Mariana Silva, telefone 11988887766, paguei no PIX, veio com defeito na alça, posso ir amanhã às 14h.",
                     "include_audio_response": "true",
                 },
             )
@@ -231,10 +223,7 @@ class TestEndToEndJourneys:
             assert wav_dl.content[:4] == b"RIFF"
 
             # 3. Admin opens dashboard and resolves the handoff
-            client.post(
-                "/api/v1/auth/login",
-                json=ADMIN_LOGIN_PAYLOAD,
-            )
+            assert login_admin_with_2fa(client).status_code == 200
             assert client.get("/admin").status_code == 200
             resolve = client.patch(
                 f"/api/v1/admin/handoffs/{handoff_id}",
@@ -272,10 +261,7 @@ class TestSecurityMatrixAndRateLimiting:
                 assert resp.status_code == 401, f"Expected 401 unauthenticated for {method} {path}"
 
             # Customer -> 403 Forbidden on ALL admin endpoints and /admin HTML
-            client.post(
-                "/api/v1/auth/login",
-                json=CUSTOMER_LOGIN_PAYLOAD,
-            )
+            assert login_customer_with_2fa(client).status_code == 200
             assert client.get("/admin", follow_redirects=False).status_code == 403
             for method, path, body in admin_api_endpoints:
                 resp = client.request(method, path, json=body)

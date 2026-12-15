@@ -650,18 +650,97 @@
     document.getElementById("show-register-btn")?.addEventListener("click", () => switchAuthView("register"));
     document.getElementById("show-login-btn")?.addEventListener("click", () => switchAuthView("login"));
 
+    const twoFaView = document.getElementById("auth-2fa-view");
+    const twoFaForm = document.getElementById("customer-2fa-form");
+    let pendingChallenge = null;
+
+    const showCustomer2FA = (res, nextUrl) => {
+      pendingChallenge = res.challenge_token;
+      if (loginView) loginView.hidden = true;
+      if (registerView) registerView.hidden = true;
+      if (twoFaView) twoFaView.hidden = false;
+      if (twoFaForm && nextUrl) twoFaForm.dataset.next = nextUrl;
+      if (heading) {
+        heading.textContent = res.enrollment_required
+          ? "Ative a Autenticação de 2 Fatores"
+          : "Verificação de Segurança (2FA)";
+      }
+      if (subtitle) {
+        subtitle.textContent = res.message || "Informe o código do aplicativo autenticador.";
+      }
+      const enrollBox = document.getElementById("auth-2fa-enroll-box");
+      if (enrollBox) enrollBox.hidden = !res.enrollment_required;
+      if (res.enrollment_required) {
+        const qrEl = document.getElementById("auth-2fa-qr");
+        const secEl = document.getElementById("auth-2fa-secret");
+        const recEl = document.getElementById("auth-2fa-recovery-list");
+        if (qrEl && res.totp_qr_data_uri) qrEl.src = res.totp_qr_data_uri;
+        if (secEl) secEl.textContent = res.totp_manual_secret || "";
+        if (recEl) {
+          recEl.textContent = "";
+          (res.recovery_codes || []).forEach((code) => {
+            const chip = document.createElement("code");
+            chip.style.padding = "4px 6px";
+            chip.style.background = "#fff";
+            chip.style.border = "1px solid #dbe2ee";
+            chip.style.borderRadius = "6px";
+            chip.textContent = code;
+            recEl.appendChild(chip);
+          });
+        }
+        const copyBtn = document.getElementById("auth-2fa-copy-codes-btn");
+        const dlBtn = document.getElementById("auth-2fa-download-codes-btn");
+        const codes = res.recovery_codes || [];
+        if (copyBtn) {
+          copyBtn.onclick = async () => {
+            try {
+              await navigator.clipboard.writeText(codes.join("\n"));
+              copyBtn.textContent = "Códigos copiados!";
+              setTimeout(() => { copyBtn.textContent = "Copiar códigos"; }, 2200);
+            } catch {
+              copyBtn.textContent = "Copie os códigos acima";
+            }
+          };
+        }
+        if (dlBtn) {
+          dlBtn.onclick = () => {
+            const content = [
+              "AKITEM AI Commerce - Códigos de recuperação 2FA (uso único)",
+              "Guarde em local seguro:",
+              ...codes,
+            ].join("\n");
+            const blob = new Blob([content + "\n"], { type: "text/plain;charset=utf-8" });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = "akitem-recovery-codes.txt";
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            URL.revokeObjectURL(url);
+          };
+        }
+      }
+      document.getElementById("customer-2fa-code")?.focus();
+    };
+
     const loginForm = document.getElementById("customer-login-form");
     if (loginForm) {
       loginForm.addEventListener("submit", async (e) => {
         e.preventDefault();
+        if (alertBox) alertBox.innerHTML = "";
         try {
-          await apiJson("/api/v1/auth/login", {
+          const res = await apiJson("/api/v1/auth/login", {
             method: "POST",
             body: JSON.stringify({
               email: document.getElementById("login-email").value,
               password: document.getElementById("login-password").value,
             }),
           });
+          if (res.requires_2fa) {
+            showCustomer2FA(res, loginForm.dataset.next || "/");
+            return;
+          }
           window.location.href = loginForm.dataset.next || "/";
         } catch (err) {
           showAuthError(err.message);
@@ -673,8 +752,9 @@
     if (regForm) {
       regForm.addEventListener("submit", async (e) => {
         e.preventDefault();
+        if (alertBox) alertBox.innerHTML = "";
         try {
-          await apiJson("/api/v1/auth/register", {
+          const res = await apiJson("/api/v1/auth/register", {
             method: "POST",
             body: JSON.stringify({
               full_name: document.getElementById("reg-name").value,
@@ -682,7 +762,30 @@
               password: document.getElementById("reg-password").value,
             }),
           });
+          if (res.requires_2fa) {
+            showCustomer2FA(res, regForm.dataset.next || "/");
+            return;
+          }
           window.location.href = regForm.dataset.next || "/";
+        } catch (err) {
+          showAuthError(err.message);
+        }
+      });
+    }
+
+    if (twoFaForm) {
+      twoFaForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (alertBox) alertBox.innerHTML = "";
+        try {
+          await apiJson("/api/v1/auth/2fa/verify", {
+            method: "POST",
+            body: JSON.stringify({
+              challenge_token: pendingChallenge,
+              code: document.getElementById("customer-2fa-code").value,
+            }),
+          });
+          window.location.href = twoFaForm.dataset.next || "/";
         } catch (err) {
           showAuthError(err.message);
         }

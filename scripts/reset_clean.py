@@ -1,4 +1,4 @@
-"""Limpa todos os dados locais (SQLite, PDFs, vetores FAISS e uploads) para iniciar zerado."""
+"""Limpa dados locais (SQLite, Wuzapi dbdata, PDFs, vetores FAISS e uploads) para iniciar zerado."""
 
 from __future__ import annotations
 
@@ -48,6 +48,7 @@ def reset_workspace_data() -> dict[str, int]:
         settings.resolved_vector_store_dir,
         settings.resolved_uploads_dir,
         settings.resolved_data_dir / "backups",
+        settings.resolved_data_dir / "wuzapi" / "dbdata",
     ):
         removed_files += _wipe_dir_contents(directory)
 

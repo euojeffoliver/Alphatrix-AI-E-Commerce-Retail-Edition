@@ -112,7 +112,34 @@ class DatabaseManager:
             if order_cols and "idempotency_key" not in order_cols:
                 conn.execute(text("ALTER TABLE orders ADD COLUMN idempotency_key VARCHAR(128)"))
 
+            user_cols = {
+                row[1] for row in conn.execute(text("PRAGMA table_info('users')")).fetchall()
+            }
+            if user_cols:
+                for col_ddl in (
+                    ("totp_secret_enc", "TEXT"),
+                    ("totp_verified", "BOOLEAN NOT NULL DEFAULT 0"),
+                    ("totp_last_step", "INTEGER"),
+                    ("totp_recovery_hashes_json", "JSON NOT NULL DEFAULT '[]'"),
+                ):
+                    if col_ddl[0] not in user_cols:
+                        conn.execute(text(f"ALTER TABLE users ADD COLUMN {col_ddl[0]} {col_ddl[1]}"))
+
+            delivery_cols = {
+                row[1] for row in conn.execute(text("PRAGMA table_info('deliveries')")).fetchall()
+            }
+            if delivery_cols:
+                for col_ddl in (
+                    ("supplier_email", "VARCHAR(255)"),
+                    ("google_event_id", "VARCHAR(255)"),
+                    ("google_event_link", "VARCHAR(500)"),
+                    ("google_sync_status", "VARCHAR(32) NOT NULL DEFAULT 'not_connected'"),
+                ):
+                    if col_ddl[0] not in delivery_cols:
+                        conn.execute(text(f"ALTER TABLE deliveries ADD COLUMN {col_ddl[0]} {col_ddl[1]}"))
+
             index_ddls = (
+                "CREATE INDEX IF NOT EXISTS ix_deliveries_google_event_id ON deliveries (google_event_id)",
                 "CREATE INDEX IF NOT EXISTS ix_orders_cart_id ON orders (cart_id)",
                 "CREATE INDEX IF NOT EXISTS ix_orders_idempotency_key ON orders (idempotency_key)",
                 "CREATE UNIQUE INDEX IF NOT EXISTS uq_orders_user_idempotency_key "

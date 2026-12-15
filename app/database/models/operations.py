@@ -48,6 +48,12 @@ class Delivery(TimestampMixin, Base):
     status: Mapped[str] = mapped_column(String(32), default="scheduled", index=True, nullable=False)
     address: Mapped[str] = mapped_column(Text, nullable=False)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    supplier_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    google_event_id: Mapped[str | None] = mapped_column(String(255), index=True, nullable=True)
+    google_event_link: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    google_sync_status: Mapped[str] = mapped_column(
+        String(32), default="not_connected", nullable=False
+    )
 
     order: Mapped["Order | None"] = relationship(back_populates="deliveries")
     customer: Mapped["Customer | None"] = relationship(back_populates="deliveries")

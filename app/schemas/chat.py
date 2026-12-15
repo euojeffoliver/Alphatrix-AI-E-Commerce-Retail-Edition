@@ -94,6 +94,7 @@ class ReceivingScheduleRequest(BaseModel):
     company_name: str = Field(..., min_length=2, max_length=150)
     driver_name: str = Field(..., min_length=2, max_length=150)
     item_quantity: str | None = Field(default=None, max_length=120)
+    supplier_email: str | None = Field(default=None, max_length=255)
     notes: str | None = Field(default=None, max_length=300)
 
 
@@ -108,6 +109,9 @@ class ReceivingScheduleResponse(BaseModel):
     company_name: str
     driver_name: str
     item_quantity: str | None = None
+    supplier_email: str | None = None
+    google_event_link: str | None = None
+    google_sync_status: str | None = None
     confirmation_message: str
 
 

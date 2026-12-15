@@ -173,6 +173,12 @@
     qtyInput.placeholder = "Quantidade de itens/caixas (opcional, ex.: 15 caixas)";
     qtyInput.value = draft.item_quantity || "";
 
+    const emailInput = document.createElement("input");
+    emailInput.type = "email";
+    emailInput.className = "wa-cal-input";
+    emailInput.placeholder = "E-mail para convite Google Calendar (opcional)";
+    emailInput.value = draft.supplier_email || "";
+
     const nfAlert = document.createElement("div");
     nfAlert.className = "wa-nf-alert";
     nfAlert.textContent = "Obrigatório trazer a Nota Fiscal. Sem a nota a loja não consegue receber os produtos.";
@@ -209,6 +215,7 @@
             company_name: companyInput.value.trim(),
             driver_name: driverInput.value.trim(),
             item_quantity: qtyInput.value.trim() || null,
+            supplier_email: emailInput.value.trim() || null,
           }),
         });
         const data = await resp.json();
@@ -218,6 +225,7 @@
         companyInput.disabled = true;
         driverInput.disabled = true;
         qtyInput.disabled = true;
+        emailInput.disabled = true;
         dateInput.disabled = true;
         slotGrid.querySelectorAll(".wa-slot-btn").forEach((b) => { b.disabled = true; });
 
@@ -233,7 +241,7 @@
       }
     });
 
-    card.append(companyInput, driverInput, qtyInput, nfAlert, feedback, submitBtn);
+    card.append(companyInput, driverInput, qtyInput, emailInput, nfAlert, feedback, submitBtn);
     messagesEl.appendChild(card);
     messagesEl.scrollTop = messagesEl.scrollHeight;
   }

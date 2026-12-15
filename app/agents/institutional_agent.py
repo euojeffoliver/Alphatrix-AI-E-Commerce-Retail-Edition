@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.agents.base import bump_iteration, next_trace, run_llm_tool_loop
+from app.agents.base import bump_iteration, humanize_agent_reply, next_trace, run_llm_tool_loop
 from app.agents.state import AgentRuntime, AgentState
+from app.timezone_utils import format_brasilia_clock_context
 from app.tools.registry import execute_authorized_tool
 
 INSTITUTIONAL_PROFILE = {
@@ -27,6 +28,7 @@ INSTITUTIONAL_SYSTEM_PROMPT = (
     f"- Endereço: {INSTITUTIONAL_PROFILE['address']}\n"
     f"- Horário de funcionamento: {INSTITUTIONAL_PROFILE['hours']}\n"
     f"- Grupo Fidelidade: {INSTITUTIONAL_PROFILE['grupo_fidelidade']}\n"
+    "- Quando perguntarem a hora atual, data de hoje ou se a loja está aberta agora, informe exatamente a hora oficial de Brasília fornecida no relógio do sistema.\n"
     "- Consulte search_knowledge_base quando houver dúvidas adicionais sobre políticas ou manuais em PDF."
 )
 
@@ -72,11 +74,22 @@ def make_institutional_node(runtime: AgentRuntime):
         existing_tools = list(state.get("tool_results") or [])
         existing_rag = list(state.get("rag_context") or [])
 
-        # Mensagens casuais ('Bom dia', 'Feliz Pascoa', 'Feliz Natal', figurinhas): responde naturalmente sem empurrar venda
+        # Mensagens casuais ('Bom dia', 'Feliz Pascoa', 'ok', figurinhas): responde naturalmente sem empurrar venda
         if state.get("intent") == "casual_greeting":
-            reply = _build_natural_greeting_reply(
+            fallback = _build_natural_greeting_reply(
                 state.get("current_message", ""),
                 state.get("media_context") or {},
+            )
+            reply = humanize_agent_reply(
+                agent_name="institutional",
+                role_instruction=(
+                    "Você é o atendente da loja AKITEM respondendo uma saudação casual, data festiva ou despedida/agradecimento. "
+                    "Responda de maneira leve, educada e natural, como um ser humano no chat da loja, "
+                    "sem tentar forçar ou empurrar venda."
+                ),
+                state=state,
+                runtime=runtime,
+                fallback_reply=fallback,
             )
             return {
                 "assigned_agent": "institutional",
@@ -133,6 +146,7 @@ def make_institutional_node(runtime: AgentRuntime):
 
         reply = (
             f"{INSTITUTIONAL_PROFILE['brand']}\n"
+            f"{format_brasilia_clock_context()}\n"
             f"Horário de funcionamento: {INSTITUTIONAL_PROFILE['hours']}\n"
             f"Endereço: {INSTITUTIONAL_PROFILE['address']}\n"
             f"Grupo Fidelidade: {INSTITUTIONAL_PROFILE['grupo_fidelidade']}\n"

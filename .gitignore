@@ -46,6 +46,8 @@ dump.rdb
 data/*.db*
 data/backups/*
 !data/backups/.gitkeep
+data/wuzapi/
+data/wuzapi/*
 
 # --- Base documental privada, indices FAISS/pickle e uploads de usuarios ---
 data/documents/*

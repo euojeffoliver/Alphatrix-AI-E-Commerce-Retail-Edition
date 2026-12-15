@@ -132,6 +132,18 @@ def classify_intent_deterministic(
         "falar com humano",
         "falar com atendente",
         "atendente humano",
+        "falar com alguem",
+        "falar com alguém",
+        "falar com uma pessoa",
+        "passa para um atendente",
+        "passar para atendente",
+        "transferir para atendente",
+        "atendimento humano",
+        "preciso de um atendente",
+        "chamar atendente",
+        "estou com um problema",
+        "estou com problema",
+        "tive um problema",
         "gerente",
         "reclamação",
         "reclamacao",
@@ -234,7 +246,10 @@ def classify_intent_deterministic(
         for kw in (
             "grupo fidelidade", "fidelidade", "endereço", "endereco", "onde fica",
             "horário de funcionamento", "horario de funcionamento", "que horas abre",
-            "que horas fecha", "institucional", "sobre a akitem", "telefone da loja",
+            "que horas fecha", "que horas são", "que horas sao", "que hora é", "que hora e",
+            "qual a data", "que dia é hoje", "que dia e hoje", "horário de brasília",
+            "horario de brasilia", "está aberto", "esta aberto", "abre hoje",
+            "institucional", "sobre a akitem", "telefone da loja",
         )
     ):
         return {
@@ -276,6 +291,17 @@ def classify_intent_deterministic(
             "intent": "product_analysis",
             "assigned_agent": "product",
             "confidence": 0.88,
+            "requires_human_handoff": False,
+            "handoff_reason": None,
+            "handoff_priority": "low",
+        }
+
+    # 8b. Explicit Store Pickup Reservation (fast path straight to sales reservation without extra roundtrip)
+    if any(kw in text for kw in ("reservar", "fazer reserva", "fazer uma reserva", "quero reserva")):
+        return {
+            "intent": "sales_reservation",
+            "assigned_agent": "sales",
+            "confidence": 0.94,
             "requires_human_handoff": False,
             "handoff_reason": None,
             "handoff_priority": "low",
@@ -335,6 +361,18 @@ def _is_closing_attempt(text: str) -> bool:
     return len(words) <= 6 and any(p in cleaned for p in _CLOSING_PHRASES)
 
 
+_CLOSING_ACKNOWLEDGEMENTS: Final[set[str]] = {
+    "ok", "ok obrigado", "ok obrigada", "blz", "beleza", "show", "valeu",
+    "obrigado", "obrigada", "perfeito", "certo", "entendi", "combinado",
+    "tudo bem", "tudo certo", "legal", "certinho", "agradecido", "agradecida",
+}
+
+
+def _is_closing_acknowledgement(text: str) -> bool:
+    cleaned = " ".join(text.lower().strip().rstrip("?!.,").split())
+    return cleaned in _CLOSING_ACKNOWLEDGEMENTS
+
+
 def _is_short_conversational_followup(text: str) -> bool:
     cleaned = text.lower().strip().rstrip("?!.")
     if not cleaned:
@@ -374,7 +412,7 @@ def make_orchestrator_node(runtime: AgentRuntime):
             message, modality=modality, media_context=media_context
         )
 
-        # Continuidade de coleta guiada multi-turno (troca, recebimento ou pre-entrevista)
+        # Continuidade de coleta guiada multi-turno (reserva, troca, recebimento ou pre-entrevista)
         recent_entities = working_memory.get("recent_entities") or {}
         lock_active_workflow = False
         if not decision["requires_human_handoff"]:
@@ -383,6 +421,14 @@ def make_orchestrator_node(runtime: AgentRuntime):
                     **decision,
                     "intent": "exchange_request",
                     "assigned_agent": "exchange",
+                    "confidence": 0.97,
+                }
+                lock_active_workflow = True
+            elif recent_entities.get("reservation_in_progress") and not _is_downsell_objection(message):
+                decision = {
+                    **decision,
+                    "intent": "sales_reservation",
+                    "assigned_agent": "sales",
                     "confidence": 0.97,
                 }
                 lock_active_workflow = True
@@ -406,8 +452,8 @@ def make_orchestrator_node(runtime: AgentRuntime):
         # Fluxos operacionais com regra fixa e saudacoes naturais nao devem ser desviados para venda forcada
         if (
             decision["assigned_agent"] in {"exchange", "delivery", "recruitment"}
-            and decision["confidence"] >= 0.92
-        ) or decision["intent"] == "casual_greeting":
+            or (decision["assigned_agent"] == "sales" and decision["intent"] == "sales_reservation")
+        ) and decision["confidence"] >= 0.92 or decision["intent"] == "casual_greeting":
             lock_active_workflow = True
 
         # Down-sell comercial: cliente recusou, achou caro ou tentou encerrar apos ver um produto
@@ -443,13 +489,34 @@ def make_orchestrator_node(runtime: AgentRuntime):
                     "requires_human_handoff": False,
                 }
 
+        # Se um fluxo de troca, recebimento, recrutamento ou venda acabou de concluir e o cliente respondeu apenas
+        # um agradecimento/confirmacao curta ('ok', 'obrigado', 'perfeito'), encerra com cordialidade sem reiniciar formulario
+        if (
+            not lock_active_workflow
+            and not decision["requires_human_handoff"]
+            and _is_closing_acknowledgement(message)
+            and (
+                last_agent in {"exchange", "delivery", "recruitment"}
+                or already_converted
+                or recent_entities.get("last_completed_workflow") in {"exchange", "delivery", "recruitment", "reservation"}
+            )
+        ):
+            decision = {
+                **decision,
+                "intent": "casual_greeting",
+                "assigned_agent": "institutional",
+                "confidence": 0.96,
+            }
+            lock_active_workflow = True
+            force_downsell = False
+
         # Preserve specialist continuity on short follow-ups inside the 10-minute memory window
         if (
             not lock_active_workflow
             and not force_downsell
             and not decision["requires_human_handoff"]
             and last_agent in VALID_AGENTS
-            and last_agent not in {"human_handoff"}
+            and last_agent not in {"human_handoff", "exchange", "delivery", "recruitment"}
             and decision["assigned_agent"] == "sales"
             and decision["confidence"] <= 0.85
             and _is_short_conversational_followup(message)

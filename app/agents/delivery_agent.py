@@ -9,11 +9,15 @@ from typing import Any
 from app.agents.base import (
     bump_iteration,
     extract_delivery_id,
+    extract_email,
     extract_iso_date,
     extract_iso_datetime,
+    extract_json_fields_with_llm,
+    humanize_agent_reply,
     next_trace,
 )
 from app.agents.state import AgentRuntime, AgentState
+from app.timezone_utils import now_brasilia, resolve_relative_iso_date_brasilia
 from app.tools.registry import execute_authorized_tool
 
 DELIVERY_SYSTEM_PROMPT = (
@@ -88,14 +92,19 @@ def format_receiving_confirmation(data: dict[str, Any]) -> str:
     date_label = data.get("date") or str(data.get("scheduled_start", ""))[:10]
     start_t = data.get("start_time") or str(data.get("scheduled_start", ""))[11:16]
     end_t = data.get("end_time") or str(data.get("scheduled_end", ""))[11:16]
+    g_link = (
+        f"Google Calendar: {data['google_event_link']}\n"
+        if data.get("google_event_link")
+        else ""
+    )
 
     return (
         f"Agendamento de recebimento #{data['delivery_id']} confirmado.\n\n"
         f"Data: {date_label}\n"
         f"Horário exclusivo (janela de 2 horas): {start_t} às {end_t}\n"
-        f"{company_line}{driver_line}{qty_line}"
+        f"{company_line}{driver_line}{qty_line}{g_link}"
         "Aviso obrigatório: não esqueça de trazer a Nota Fiscal. Sem a nota fiscal a loja não consegue efetuar o recebimento dos produtos.\n\n"
-        "Seu agendamento já foi encaminhado para o setor responsável pelo recebimento e os responsáveis de compras já foram avisados para preparar o estoque."
+        "Seu agendamento já foi encaminhado para o setor responsável pelo recebimento e o gestor de compras já foi notificado."
     )
 
 
@@ -113,8 +122,15 @@ def make_delivery_node(runtime: AgentRuntime):
 
         delivery_id = extract_delivery_id(message)
         iso_dt = extract_iso_datetime(message)
-        default_date = (datetime.now(timezone.utc) + timedelta(days=1)).strftime("%Y-%m-%d")
-        iso_date = extract_iso_date(message) or default_date
+        default_date = (now_brasilia() + timedelta(days=1)).strftime("%Y-%m-%d")
+        rel_date = resolve_relative_iso_date_brasilia(message)
+        iso_date = extract_iso_date(message) or rel_date or default_date
+        if not iso_dt and rel_date:
+            t_match = re.search(r"\b([01]?\d|2[0-3])\s*(?::|\bh\b)\s*([0-5]\d)?\b", message, re.IGNORECASE)
+            if t_match:
+                hr = int(t_match.group(1))
+                mn = int(t_match.group(2) or 0)
+                iso_dt = f"{rel_date}T{hr:02d}:{mn:02d}:00-03:00"
 
         # 1. Reagendamento de recebimento existente
         if any(kw in lower for kw in ("reagendar", "remarcar", "alterar entrega")) and delivery_id and iso_dt:
@@ -131,16 +147,37 @@ def make_delivery_node(runtime: AgentRuntime):
             new_tools.append(res)
             if res.get("ok"):
                 d = res["data"]
-                reply = (
+                fallback_resched = (
                     f"Recebimento #{d['delivery_id']} reagendado com sucesso para "
                     f"{d['scheduled_start']} até {d['scheduled_end']} (janela exclusiva de 2 horas). "
                     "O novo horário foi encaminhado ao setor responsável pelo recebimento. "
                     "Lembre-se de trazer a Nota Fiscal."
                 )
+                reply = humanize_agent_reply(
+                    agent_name="delivery",
+                    role_instruction=(
+                        "Você é o atendente do setor de recebimento de mercadorias da AKITEM confirmando um reagendamento.\n"
+                        "Confirme de forma clara e amigável o número do recebimento, a nova janela exclusiva de 2 horas "
+                        "e lembre da obrigatoriedade da Nota Fiscal."
+                    ),
+                    state=state,
+                    runtime=runtime,
+                    fallback_reply=fallback_resched,
+                    required_tokens=[f"#{d['delivery_id']}"],
+                )
             else:
                 avail = res.get("details", {}).get("available_slots_for_date", [])
                 alt_txt = f" Horários livres nesta data (de 2 em 2 horas): {', '.join(avail[:6])}." if avail else ""
-                reply = f"Não foi possível reagendar: {res.get('error')}{alt_txt}"
+                fallback_err = f"Não foi possível reagendar: {res.get('error')}{alt_txt}"
+                reply = humanize_agent_reply(
+                    agent_name="delivery",
+                    role_instruction=(
+                        "Explique gentilmente que não foi possível reagendar neste horário e sugira os horários livres informados."
+                    ),
+                    state=state,
+                    runtime=runtime,
+                    fallback_reply=fallback_err,
+                )
             return {
                 "assigned_agent": "delivery",
                 "agent_trace": next_trace(state, "delivery"),
@@ -156,6 +193,7 @@ def make_delivery_node(runtime: AgentRuntime):
         found_driver = _extract_driver(message)
         found_qty = _extract_item_quantity(message)
         found_address = _extract_address(message)
+        found_email = extract_email(message)
 
         if found_company:
             draft["company_name"] = found_company
@@ -165,8 +203,42 @@ def make_delivery_node(runtime: AgentRuntime):
             draft["item_quantity"] = found_qty
         if found_address:
             draft["address"] = found_address
+        if found_email:
+            draft["supplier_email"] = found_email
         if iso_dt:
             draft["scheduled_start"] = iso_dt
+
+        # Se faltar empresa, entregador ou data/hora, tenta extrair naturalmente com Gemini
+        if runtime.llm is not None and not (
+            draft.get("scheduled_start") and draft.get("company_name") and draft.get("driver_name")
+        ):
+            llm_fields = extract_json_fields_with_llm(
+                runtime=runtime,
+                extraction_goal=(
+                    "Extraia dados informados pelo fornecedor ou entregador para agendamento de recebimento de mercadorias."
+                ),
+                state=state,
+                schema_hint=(
+                    '{"company_name": "nome da empresa/transportadora ou null", '
+                    '"driver_name": "nome do entregador ou null", '
+                    '"item_quantity": "quantidade de caixas/itens ou null", '
+                    '"scheduled_start": "data e hora ISO UTC se informada ex. 2026-12-22T10:00:00Z ou null", '
+                    '"address": "endereco caso especificado ou null"}'
+                ),
+                include_history=bool(recent_entities.get("receiving_in_progress")),
+            )
+            if not draft.get("company_name") and llm_fields.get("company_name"):
+                draft["company_name"] = str(llm_fields["company_name"]).strip()[:80]
+            if not draft.get("driver_name") and llm_fields.get("driver_name"):
+                draft["driver_name"] = str(llm_fields["driver_name"]).strip()[:80]
+            if not draft.get("item_quantity") and llm_fields.get("item_quantity"):
+                draft["item_quantity"] = str(llm_fields["item_quantity"]).strip()[:60]
+            if not draft.get("scheduled_start") and llm_fields.get("scheduled_start"):
+                parsed_dt = extract_iso_datetime(str(llm_fields["scheduled_start"]))
+                if parsed_dt:
+                    draft["scheduled_start"] = parsed_dt
+            if not draft.get("address") and llm_fields.get("address"):
+                draft["address"] = str(llm_fields["address"]).strip()[:180]
 
         # 2. Agenda diretamente se ja temos data+hora e dados da empresa/entregador ou endereco
         can_book = bool(
@@ -186,6 +258,7 @@ def make_delivery_node(runtime: AgentRuntime):
                     "company_name": draft.get("company_name"),
                     "driver_name": draft.get("driver_name"),
                     "item_quantity": draft.get("item_quantity"),
+                    "supplier_email": draft.get("supplier_email"),
                     "notes": "Agendado via chat de recebimento",
                 },
                 ctx=runtime.tool_ctx,
@@ -196,7 +269,20 @@ def make_delivery_node(runtime: AgentRuntime):
                 d = res["data"]
                 extracted["receiving_in_progress"] = False
                 extracted["receiving_draft"] = {}
-                reply = format_receiving_confirmation(d)
+                extracted["last_completed_workflow"] = "delivery"
+                fallback_confirm = format_receiving_confirmation(d)
+                reply = humanize_agent_reply(
+                    agent_name="delivery",
+                    role_instruction=(
+                        "Você é o atendente do setor de recebimento de mercadorias da AKITEM confirmando um agendamento.\n"
+                        "Comunique de forma clara e amigável o número do agendamento, a data, a janela exclusiva de 2 horas "
+                        "e lembre da obrigatoriedade da Nota Fiscal para receber os produtos."
+                    ),
+                    state=state,
+                    runtime=runtime,
+                    fallback_reply=fallback_confirm,
+                    required_tokens=[f"#{d['delivery_id']}"],
+                )
                 return {
                     "assigned_agent": "delivery",
                     "agent_trace": next_trace(state, "delivery"),
@@ -221,11 +307,22 @@ def make_delivery_node(runtime: AgentRuntime):
             extracted["receiving_draft"] = {k: v for k, v in draft.items() if k != "scheduled_start"}
             extracted["ui_widget"] = "receiving_calendar"
             extracted["widget_data"] = {**sdata, "draft": extracted["receiving_draft"]}
-            reply = (
+            fallback_conflict = (
                 "Esse horário já está reservado para outro recebimento. Para manter a organização, "
                 "os agendamentos no mesmo dia funcionam de 2 em 2 horas sem sobreposição.\n\n"
                 f"Horários livres em {sdata.get('date', iso_date)}: {free_txt}.\n"
                 "Escolha outro horário disponível no calendário abaixo para concluir o agendamento."
+            )
+            reply = humanize_agent_reply(
+                agent_name="delivery",
+                role_instruction=(
+                    "Você é o atendente de recebimento da AKITEM explicando educadamente que o horário escolhido já está ocupado "
+                    "por outra entrega. Explique que trabalhamos com janelas exclusivas de 2 em 2 horas e convide o entregador "
+                    "a escolher um dos horários livres no calendário exibido logo abaixo."
+                ),
+                state=state,
+                runtime=runtime,
+                fallback_reply=fallback_conflict,
             )
             return {
                 "assigned_agent": "delivery",
@@ -254,7 +351,7 @@ def make_delivery_node(runtime: AgentRuntime):
         extracted["ui_widget"] = "receiving_calendar"
         extracted["widget_data"] = {**sdata, "draft": draft}
 
-        reply = (
+        fallback_calendar = (
             "Vou encaminhar seu agendamento para o setor de recebimento de mercadorias da AKITEM.\n\n"
             "Para manter a organização da loja, os recebimentos no mesmo dia acontecem de 2 em 2 horas "
             "(janelas exclusivas, sem sobrepor outra entrega já agendada).\n"
@@ -265,6 +362,18 @@ def make_delivery_node(runtime: AgentRuntime):
             "- Quantidade de produtos ou caixas (opcional)\n"
             "- Data e horário livre desejado\n\n"
             "Importante: não esqueça a Nota Fiscal. Sem a nota fiscal, a loja não consegue efetuar o recebimento."
+        )
+        reply = humanize_agent_reply(
+            agent_name="delivery",
+            role_instruction=(
+                "Você é o atendente do setor de recebimento de mercadorias da AKITEM orientando uma empresa ou entregador. "
+                "Explique de maneira natural que abriu o calendário logo abaixo, mencione a regra de horários de 2 em 2 horas, "
+                "peça apenas os dados ainda não informados (empresa, entregador, horário e opcionalmente quantidade de caixas) "
+                "e reforce com clareza que é obrigatório trazer a Nota Fiscal."
+            ),
+            state=state,
+            runtime=runtime,
+            fallback_reply=fallback_calendar,
         )
         return {
             "assigned_agent": "delivery",

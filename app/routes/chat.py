@@ -33,6 +33,7 @@ from app.schemas.chat import (
 )
 from app.agents.chat_service import ChatService, WebWhatsAppSimAdapter
 from app.services import operations_service
+from app.timezone_utils import now_brasilia
 
 router = APIRouter(prefix="/api/v1", tags=["Multi-Agent Chat & Handoffs"])
 
@@ -50,6 +51,7 @@ def get_chat_service(request: Request) -> ChatService:
     summary="Send a message to the AKITEM LangGraph multi-agent ecosystem",
 )
 def send_chat_message(
+    request: Request,
     payload: ChatMessageRequest,
     response: Response,
     db: Session = Depends(get_db),
@@ -64,6 +66,8 @@ def send_chat_message(
         envelope=envelope,
         user=current_user,
         cart_token=cart_token,
+        google_transport=getattr(request.app.state, "google_http_transport", None),
+        wuzapi_transport=getattr(request.app.state, "wuzapi_http_transport", None),
     )
 
     if result.cart_token:
@@ -104,15 +108,20 @@ def trigger_inactivity_downsell(
     summary="List available and occupied 2-hour receiving slots for a calendar date",
 )
 def get_receiving_calendar_slots(
+    request: Request,
     target_date: str | None = Query(default=None, alias="date", pattern=r"^20\d{2}-\d{2}-\d{2}$"),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     parsed = (
         date.fromisoformat(target_date)
         if target_date
-        else (datetime.now(timezone.utc) + timedelta(days=1)).date()
+        else (now_brasilia() + timedelta(days=1)).date()
     )
-    raw = operations_service.check_delivery_schedule_logic(db, target_date=parsed)
+    raw = operations_service.check_delivery_schedule_logic(
+        db,
+        target_date=parsed,
+        google_transport=getattr(request.app.state, "google_http_transport", None),
+    )
     # Remove dados operacionais/PII (`notes`, `delivery_id`) da resposta publica de agenda
     sanitized_occupied = [
         {
@@ -127,6 +136,7 @@ def get_receiving_calendar_slots(
     return {
         "date": raw["date"],
         "slot_duration_minutes": raw["slot_duration_minutes"],
+        "google_calendar_connected": raw["google_calendar_connected"],
         "available_slots": raw["available_slots"],
         "occupied_slots": sanitized_occupied,
         "all_slots": raw["all_slots"],
@@ -139,6 +149,7 @@ def get_receiving_calendar_slots(
     summary="Book a supplier receiving 2-hour window directly from the chat calendar",
 )
 def schedule_receiving_slot(
+    request: Request,
     payload: ReceivingScheduleRequest,
     db: Session = Depends(get_db),
     current_user: User | None = Depends(get_current_user_optional),
@@ -148,6 +159,8 @@ def schedule_receiving_slot(
         db,
         payload=payload,
         requesting_user=current_user,
+        google_transport=getattr(request.app.state, "google_http_transport", None),
+        wuzapi_transport=getattr(request.app.state, "wuzapi_http_transport", None),
     )
 
 

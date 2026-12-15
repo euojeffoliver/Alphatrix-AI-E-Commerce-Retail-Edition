@@ -201,6 +201,10 @@ def get_admin_operations(
                     else "-"
                 ),
                 "status": d.status,
+                "supplier_email": d.supplier_email,
+                "google_event_id": d.google_event_id,
+                "google_event_link": d.google_event_link,
+                "google_sync_status": d.google_sync_status,
                 "notes": d.notes or d.address,
             }
             for d in deliveries

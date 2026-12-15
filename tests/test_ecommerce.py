@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
-from tests.seed_fixtures import ADMIN_LOGIN_PAYLOAD, CUSTOMER_LOGIN_PAYLOAD
+from tests.seed_fixtures import (
+    login_admin_with_2fa,
+    login_customer_with_2fa,
+    register_customer_with_2fa,
+)
 
 
 class TestCatalogAndOperationalInventory:
@@ -151,10 +155,7 @@ class TestAnonymousCartAndAuthenticatedCheckout:
         assert unauth_checkout.status_code == 401
 
         # 3. Visitor logs in -> anonymous cart merges into customer account
-        login_resp = seeded_client.post(
-            "/api/v1/auth/login",
-            json=CUSTOMER_LOGIN_PAYLOAD,
-        )
+        login_resp = login_customer_with_2fa(seeded_client)
         assert login_resp.status_code == 200
 
         # Verify cart still holds the 2 items and is now associated with user
@@ -198,22 +199,20 @@ class TestAnonymousCartAndAuthenticatedCheckout:
 
         # 8. Another customer cannot inspect this order (403), while admin can (200)
         seeded_client.post("/api/v1/auth/logout")
-        other_reg = seeded_client.post(
-            "/api/v1/auth/register",
-            json={
+        other_reg, other_verify = register_customer_with_2fa(
+            seeded_client,
+            {
                 "email": "outro.usuario@example.com",
                 "password": "OutraSenha@123",
                 "full_name": "Outro Cliente",
             },
         )
         assert other_reg.status_code == 201
+        assert other_verify.status_code == 200
         forbidden_resp = seeded_client.get(f"/api/v1/orders/{order['order_number']}")
         assert forbidden_resp.status_code == 403
 
-        admin_login = seeded_client.post(
-            "/api/v1/auth/login",
-            json=ADMIN_LOGIN_PAYLOAD,
-        )
+        admin_login = login_admin_with_2fa(seeded_client)
         assert admin_login.status_code == 200
         admin_order_resp = seeded_client.get(f"/api/v1/orders/{order['order_number']}")
         assert admin_order_resp.status_code == 200

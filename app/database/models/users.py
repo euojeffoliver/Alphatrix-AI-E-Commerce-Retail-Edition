@@ -29,6 +29,10 @@ class User(TimestampMixin, Base):
     full_name: Mapped[str] = mapped_column(String(150), nullable=False)
     role: Mapped[str] = mapped_column(String(32), default="customer", nullable=False, index=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    totp_secret_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
+    totp_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    totp_last_step: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    totp_recovery_hashes_json: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
 
     customer: Mapped["Customer | None"] = relationship(
         back_populates="user", uselist=False, cascade="all, delete-orphan"

@@ -5,23 +5,32 @@ from __future__ import annotations
 from decimal import Decimal
 import logging
 import secrets
+import time
 from typing import Any
 
 from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.config import get_settings
+from app.config import Settings, get_settings
 from app.database.models import Category, Customer, Inventory, Product, User
-from app.services.security import hash_password
+from app.services.security import encrypt_secret, hash_password
+from app.services.totp_service import (
+    compute_totp,
+    generate_recovery_codes,
+    generate_totp_secret,
+)
 
 logger = logging.getLogger(__name__)
 
-# Credenciais efemeras geradas em tempo de execucao exclusivamente para os testes
+# Credenciais e segredos 2FA efemeros gerados em runtime exclusivamente para testes
 TEST_ADMIN_EMAIL = "admin-test@akitem.local"
 TEST_CUSTOMER_EMAIL = "customer-test@akitem.local"
 TEST_ADMIN_PASSWORD = f"Adm!{secrets.token_hex(6)}9"
 TEST_CUSTOMER_PASSWORD = f"Cli!{secrets.token_hex(6)}9"
+TEST_ADMIN_TOTP_SECRET = generate_totp_secret()
+TEST_CUSTOMER_TOTP_SECRET = generate_totp_secret()
+_LOGIN_STEP_OFFSETS: dict[tuple[int, str], int] = {}
 
 ADMIN_LOGIN_PAYLOAD: dict[str, str] = {
     "email": TEST_ADMIN_EMAIL,
@@ -31,6 +40,105 @@ CUSTOMER_LOGIN_PAYLOAD: dict[str, str] = {
     "email": TEST_CUSTOMER_EMAIL,
     "password": TEST_CUSTOMER_PASSWORD,
 }
+
+
+def get_totp_secret_for_email(email: str) -> str:
+    return TEST_ADMIN_TOTP_SECRET if email == TEST_ADMIN_EMAIL else TEST_CUSTOMER_TOTP_SECRET
+
+
+def get_admin_totp_code(*, step_offset: int = 0) -> str:
+    return compute_totp(TEST_ADMIN_TOTP_SECRET, for_time=int(time.time()) + (step_offset * 30))
+
+
+def get_customer_totp_code(*, step_offset: int = 0) -> str:
+    return compute_totp(TEST_CUSTOMER_TOTP_SECRET, for_time=int(time.time()) + (step_offset * 30))
+
+
+def login_with_2fa(
+    client: Any,
+    *,
+    email: str,
+    password: str,
+    totp_secret: str | None = None,
+    recovery_code: str | None = None,
+    step_offset: int | None = None,
+    headers: dict[str, str] | None = None,
+) -> Any:
+    """Executa login em 2 etapas (/login + /2fa/verify) compatível com replay protection TOTP."""
+    login_resp = client.post(
+        "/api/v1/auth/login",
+        json={"email": email, "password": password},
+        headers=headers,
+    )
+    if login_resp.status_code != 200:
+        return login_resp
+    body = login_resp.json()
+    if not body.get("requires_2fa"):
+        return login_resp
+
+    if recovery_code is not None:
+        code = recovery_code
+    else:
+        secret = body.get("totp_manual_secret") or totp_secret or get_totp_secret_for_email(email)
+        if step_offset is None:
+            key = (id(client), email)
+            offset = _LOGIN_STEP_OFFSETS.get(key, -1)
+            _LOGIN_STEP_OFFSETS[key] = offset + 1
+        else:
+            offset = step_offset
+        code = compute_totp(secret, for_time=int(time.time()) + (offset * 30))
+
+    return client.post(
+        "/api/v1/auth/2fa/verify",
+        json={"challenge_token": body["challenge_token"], "code": code},
+        headers=headers,
+    )
+
+
+def login_admin_with_2fa(client: Any, *, headers: dict[str, str] | None = None) -> Any:
+    return login_with_2fa(
+        client,
+        email=TEST_ADMIN_EMAIL,
+        password=TEST_ADMIN_PASSWORD,
+        totp_secret=TEST_ADMIN_TOTP_SECRET,
+        headers=headers,
+    )
+
+
+def login_customer_with_2fa(client: Any, *, headers: dict[str, str] | None = None) -> Any:
+    return login_with_2fa(
+        client,
+        email=TEST_CUSTOMER_EMAIL,
+        password=TEST_CUSTOMER_PASSWORD,
+        totp_secret=TEST_CUSTOMER_TOTP_SECRET,
+        headers=headers,
+    )
+
+
+def register_customer_with_2fa(client: Any, payload: dict[str, Any]) -> tuple[Any, Any]:
+    reg_resp = client.post("/api/v1/auth/register", json=payload)
+    if reg_resp.status_code != 201:
+        return reg_resp, reg_resp
+    body = reg_resp.json()
+    code = compute_totp(body["totp_manual_secret"])
+    verify_resp = client.post(
+        "/api/v1/auth/2fa/verify",
+        json={"challenge_token": body["challenge_token"], "code": code},
+    )
+    return reg_resp, verify_resp
+
+
+def setup_admin_with_2fa(client: Any, payload: dict[str, Any]) -> tuple[Any, Any]:
+    setup_resp = client.post("/api/v1/auth/setup-admin", json=payload)
+    if setup_resp.status_code != 201:
+        return setup_resp, setup_resp
+    body = setup_resp.json()
+    code = compute_totp(body["totp_manual_secret"])
+    verify_resp = client.post(
+        "/api/v1/auth/2fa/verify",
+        json={"challenge_token": body["challenge_token"], "code": code},
+    )
+    return setup_resp, verify_resp
 
 
 def get_configured_or_test_api_key() -> SecretStr:
@@ -272,8 +380,9 @@ TEST_PRODUCTS: list[dict[str, Any]] = [
 ]
 
 
-def seed_database(db: Session) -> dict[str, int]:
+def seed_database(db: Session, settings: Settings | None = None) -> dict[str, int]:
     """Popula dados isolados em memoria/SQLite apenas durante a suíte de testes."""
+    resolved_settings = settings or get_settings()
     created_users = 0
     created_categories = 0
     created_products = 0
@@ -281,12 +390,17 @@ def seed_database(db: Session) -> dict[str, int]:
     for user_data in TEST_USERS:
         existing_user = db.scalar(select(User).where(User.email == user_data["email"]))
         if existing_user is None:
+            totp_secret = get_totp_secret_for_email(user_data["email"])
+            _plain_codes, hashed_codes = generate_recovery_codes(count=8)
             user = User(
                 email=user_data["email"],
                 password_hash=hash_password(user_data["password"]),
                 full_name=user_data["full_name"],
                 role=user_data["role"],
                 is_active=True,
+                totp_secret_enc=encrypt_secret(totp_secret, resolved_settings),
+                totp_verified=True,
+                totp_recovery_hashes_json=hashed_codes,
             )
             db.add(user)
             db.flush()

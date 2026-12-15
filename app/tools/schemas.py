@@ -45,6 +45,9 @@ class GetCartInput(BaseModel):
 class CreateReservationInput(BaseModel):
     product_id: int = Field(..., gt=0, description="Product ID to reserve")
     quantity: int = Field(default=1, ge=1, le=20, description="Quantity to reserve")
+    customer_name: str | None = Field(default=None, max_length=150, description="Nome completo do cliente")
+    customer_phone: str | None = Field(default=None, max_length=32, description="Telefone/WhatsApp com DDD do cliente")
+    payment_method: str | None = Field(default=None, max_length=80, description="Forma de pagamento prevista (PIX, Cartao, Dinheiro)")
     notes: str | None = Field(default=None, max_length=300)
 
 
@@ -61,6 +64,7 @@ class ScheduleDeliveryInput(BaseModel):
     company_name: str | None = Field(default=None, max_length=150, description="Nome da empresa fornecedora")
     driver_name: str | None = Field(default=None, max_length=150, description="Nome do entregador")
     item_quantity: str | None = Field(default=None, max_length=120, description="Quantidade de caixas ou itens")
+    supplier_email: str | None = Field(default=None, max_length=255, description="E-mail opcional para convite no Google Calendar")
     order_id: int | None = Field(default=None, gt=0)
     notes: str | None = Field(default=None, max_length=300)
 
@@ -83,7 +87,10 @@ class RegisterExchangeRequestInput(BaseModel):
     )
     order_number: str | None = Field(default=None, max_length=64, description="Numero do pedido do cliente")
     customer_name: str | None = Field(default=None, max_length=150, description="Nome completo do cliente")
+    customer_phone: str | None = Field(default=None, max_length=32, description="Telefone/WhatsApp do cliente")
     payment_method: str | None = Field(default=None, max_length=80, description="Forma de pagamento utilizada")
+    preferred_schedule: str | None = Field(default=None, max_length=80, description="Data/horario preferido para levar o produto")
+    has_photo: bool = Field(default=False, description="Indica se o cliente anexou foto do produto")
     product_id: int | None = Field(default=None, gt=0)
     product_description: str | None = Field(default=None, max_length=255)
     order_id: int | None = Field(default=None, gt=0)
@@ -115,6 +122,11 @@ class CreateHumanHandoffInput(BaseModel):
         ..., min_length=5, max_length=2000, description="Preserved conversation context for human staff"
     )
     priority: Literal["low", "medium", "high", "urgent"] = Field(default="medium")
+    customer_phone: str | None = Field(default=None, max_length=32)
+    customer_name: str | None = Field(default=None, max_length=150)
+    last_message: str | None = Field(default=None, max_length=500)
+    channel: str | None = Field(default=None, max_length=64)
+    dispatch_whatsapp: bool = Field(default=True)
 
 
 class PrepareCampaignInput(BaseModel):

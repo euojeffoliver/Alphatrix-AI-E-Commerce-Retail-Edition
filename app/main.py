@@ -26,9 +26,11 @@ from app.routes import cart as cart_routes
 from app.routes import catalog as catalog_routes
 from app.routes import chat as chat_routes
 from app.routes import health as health_routes
+from app.routes import integrations as integrations_routes
 from app.routes import multimodal as multimodal_routes
 from app.routes import orders as order_routes
 from app.routes import web as web_routes
+from app.routes import webhooks as webhook_routes
 from app.agents.chat_service import ChatService
 from app.rag.rag_service import RagService
 from app.services.multimodal_service import MultimodalService
@@ -103,6 +105,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     _rate_limited_prefixes = (
         "/api/v1/auth/login",
         "/api/v1/auth/register",
+        "/api/v1/auth/setup-admin",
+        "/api/v1/auth/2fa",
         "/api/v1/cart/items",
         "/api/v1/checkout",
         "/api/v1/chat/",
@@ -221,6 +225,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(cart_routes.router)
     application.include_router(order_routes.router)
     application.include_router(admin_rag_routes.router)
+    application.include_router(integrations_routes.router)
+    application.include_router(webhook_routes.router)
     application.include_router(chat_routes.router)
     application.include_router(multimodal_routes.router)
     application.include_router(web_routes.router)

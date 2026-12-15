@@ -123,6 +123,8 @@ class ToolContext:
     user: User | None = None
     customer_id: int | None = None
     conversation_id: int | None = None
+    google_transport: Any = None
+    wuzapi_transport: Any = None
 
 
 def _parse_iso_date(raw: str) -> date:
@@ -261,7 +263,12 @@ def build_all_tools(ctx: ToolContext) -> dict[str, StructuredTool]:
         return json.dumps(result, ensure_ascii=False)
 
     def _create_reservation(
-        product_id: int, quantity: int = 1, notes: str | None = None
+        product_id: int,
+        quantity: int = 1,
+        customer_name: str | None = None,
+        customer_phone: str | None = None,
+        payment_method: str | None = None,
+        notes: str | None = None,
     ) -> str:
         result = _safe_tool_call(
             "create_reservation",
@@ -272,7 +279,11 @@ def build_all_tools(ctx: ToolContext) -> dict[str, StructuredTool]:
             customer_id=ctx.customer_id,
             user_id=ctx.user.id if ctx.user else None,
             session_id=ctx.session_id,
+            customer_name=customer_name,
+            customer_phone=customer_phone,
+            payment_method=payment_method,
             notes=notes,
+            wuzapi_transport=ctx.wuzapi_transport,
         )
         return json.dumps(result, ensure_ascii=False)
 
@@ -280,7 +291,9 @@ def build_all_tools(ctx: ToolContext) -> dict[str, StructuredTool]:
         result = _safe_tool_call(
             "check_delivery_schedule",
             lambda: operations_service.check_delivery_schedule_logic(
-                ctx.db, target_date=_parse_iso_date(target_date)
+                ctx.db,
+                target_date=_parse_iso_date(target_date),
+                google_transport=ctx.google_transport,
             ),
         )
         return json.dumps(result, ensure_ascii=False)
@@ -291,6 +304,7 @@ def build_all_tools(ctx: ToolContext) -> dict[str, StructuredTool]:
         company_name: str | None = None,
         driver_name: str | None = None,
         item_quantity: str | None = None,
+        supplier_email: str | None = None,
         order_id: int | None = None,
         notes: str | None = None,
     ) -> str:
@@ -303,9 +317,12 @@ def build_all_tools(ctx: ToolContext) -> dict[str, StructuredTool]:
                 company_name=company_name,
                 driver_name=driver_name,
                 item_quantity=item_quantity,
+                supplier_email=supplier_email,
                 order_id=order_id,
                 customer_id=ctx.customer_id,
                 notes=notes,
+                google_transport=ctx.google_transport,
+                wuzapi_transport=ctx.wuzapi_transport,
             ),
         )
         return json.dumps(result, ensure_ascii=False)
@@ -320,6 +337,8 @@ def build_all_tools(ctx: ToolContext) -> dict[str, StructuredTool]:
                 delivery_id=delivery_id,
                 new_scheduled_start=_parse_iso_datetime(new_scheduled_start),
                 notes=notes,
+                google_transport=ctx.google_transport,
+                wuzapi_transport=ctx.wuzapi_transport,
             ),
         )
         return json.dumps(result, ensure_ascii=False)
@@ -329,7 +348,10 @@ def build_all_tools(ctx: ToolContext) -> dict[str, StructuredTool]:
         defect_description: str = "Solicitação de troca para perícia presencial na loja",
         order_number: str | None = None,
         customer_name: str | None = None,
+        customer_phone: str | None = None,
         payment_method: str | None = None,
+        preferred_schedule: str | None = None,
+        has_photo: bool = False,
         product_id: int | None = None,
         product_description: str | None = None,
         order_id: int | None = None,
@@ -343,12 +365,16 @@ def build_all_tools(ctx: ToolContext) -> dict[str, StructuredTool]:
             defect_description=defect_description,
             order_number=order_number,
             customer_name=customer_name,
+            customer_phone=customer_phone,
             payment_method=payment_method,
+            preferred_schedule=preferred_schedule,
+            has_photo=has_photo,
             product_id=product_id,
             product_description=product_description,
             order_id=order_id,
             customer_id=ctx.customer_id,
             notes=notes,
+            wuzapi_transport=ctx.wuzapi_transport,
         )
         return json.dumps(result, ensure_ascii=False)
 
@@ -393,7 +419,14 @@ def build_all_tools(ctx: ToolContext) -> dict[str, StructuredTool]:
         return json.dumps(result, ensure_ascii=False)
 
     def _create_human_handoff(
-        reason: str, context_summary: str, priority: str = "medium"
+        reason: str,
+        context_summary: str,
+        priority: str = "medium",
+        customer_phone: str | None = None,
+        customer_name: str | None = None,
+        last_message: str | None = None,
+        channel: str | None = None,
+        dispatch_whatsapp: bool = True,
     ) -> str:
         result = _safe_tool_call(
             "create_human_handoff",
@@ -404,6 +437,12 @@ def build_all_tools(ctx: ToolContext) -> dict[str, StructuredTool]:
             priority=priority,
             conversation_id=ctx.conversation_id,
             customer_id=ctx.customer_id,
+            customer_phone=customer_phone,
+            customer_name=customer_name,
+            last_message=last_message,
+            channel=channel,
+            dispatch_whatsapp=dispatch_whatsapp,
+            wuzapi_transport=ctx.wuzapi_transport,
         )
         return json.dumps(result, ensure_ascii=False)
 

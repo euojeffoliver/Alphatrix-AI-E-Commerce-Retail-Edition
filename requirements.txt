@@ -27,3 +27,4 @@ faiss-cpu==1.12.0
 # --- Testing & HTTP Client ---
 pytest==9.2.0
 httpx==0.29.0
+segno==1.6.6

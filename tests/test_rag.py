@@ -22,9 +22,9 @@ from pydantic import SecretStr
 from app.config import Settings
 from app.exceptions import ConfigurationError, DomainValidationError
 from tests.seed_fixtures import (
-    ADMIN_LOGIN_PAYLOAD,
-    CUSTOMER_LOGIN_PAYLOAD,
     get_configured_or_test_api_key,
+    login_admin_with_2fa,
+    login_customer_with_2fa,
     seed_database,
 )
 from app.rag.document_loader import load_pdf_documents, validate_pdf_upload
@@ -191,10 +191,7 @@ def rag_admin_client(test_app: FastAPI) -> tuple[TestClient, SpyRagChatModel]:
     with TestClient(test_app) as client:
         with test_app.state.db_manager.session_factory() as session:
             seed_database(session)
-        login_resp = client.post(
-            "/api/v1/auth/login",
-            json=ADMIN_LOGIN_PAYLOAD,
-        )
+        login_resp = login_admin_with_2fa(client)
         assert login_resp.status_code == 200
         yield client, spy_llm
 
@@ -353,10 +350,7 @@ class TestAdminRagEndToEnd:
         assert seeded_client.get("/api/v1/admin/rag/status").status_code == 401
 
         # Authenticated customer -> 403 Forbidden
-        login_customer = seeded_client.post(
-            "/api/v1/auth/login",
-            json=CUSTOMER_LOGIN_PAYLOAD,
-        )
+        login_customer = login_customer_with_2fa(seeded_client)
         assert login_customer.status_code == 200
         assert seeded_client.get("/api/v1/admin/documents").status_code == 403
         assert seeded_client.get("/api/v1/admin/rag/status").status_code == 403

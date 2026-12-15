@@ -5,7 +5,13 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from app.agents.base import bump_iteration, extract_email, next_trace
+from app.agents.base import (
+    bump_iteration,
+    extract_email,
+    extract_json_fields_with_llm,
+    humanize_agent_reply,
+    next_trace,
+)
 from app.agents.state import AgentRuntime, AgentState
 from app.tools.registry import execute_authorized_tool
 
@@ -120,6 +126,47 @@ def make_recruitment_node(runtime: AgentRuntime):
         if pos_match:
             draft["position_applied"] = pos_match.group(1).strip().rstrip(".,;")
 
+        # Se faltar dados da pre-entrevista, extrai naturalmente da conversa via Gemini
+        if runtime.llm is not None and not (
+            (draft.get("full_name") or draft.get("email"))
+            and (draft.get("age") is not None or draft.get("email"))
+            and draft.get("stock_or_sales_experience")
+        ):
+            llm_fields = extract_json_fields_with_llm(
+                runtime=runtime,
+                extraction_goal=(
+                    "Extraia dados do candidato em pré-entrevista de emprego para a loja AKITEM."
+                ),
+                state=state,
+                schema_hint=(
+                    '{"full_name": "nome informado ou null", '
+                    '"age": "idade inteira entre 16 e 80 ou null", '
+                    '"email": "email valido ou null", '
+                    '"stock_or_sales_experience": "resumo da experiencia com estoque/vendas ou null", '
+                    '"position_applied": "cargo desejado ou null"}'
+                ),
+                include_history=bool(recent_entities.get("recruitment_in_progress")),
+            )
+            if not draft.get("full_name") and llm_fields.get("full_name"):
+                cand = str(llm_fields["full_name"]).strip()
+                if 2 <= len(cand) <= 80 and cand.lower() not in _NON_NAME_WORDS and not any(c.isdigit() for c in cand):
+                    draft["full_name"] = cand.title()
+            if draft.get("age") is None and llm_fields.get("age") is not None:
+                try:
+                    age_val = int(str(llm_fields["age"]).strip())
+                    if 16 <= age_val <= 80:
+                        draft["age"] = age_val
+                except ValueError:
+                    pass
+            if not draft.get("email") and llm_fields.get("email"):
+                parsed_em = extract_email(str(llm_fields["email"]))
+                if parsed_em:
+                    draft["email"] = parsed_em
+            if not draft.get("stock_or_sales_experience") and llm_fields.get("stock_or_sales_experience"):
+                draft["stock_or_sales_experience"] = str(llm_fields["stock_or_sales_experience"]).strip()[:260]
+            if not draft.get("position_applied") and llm_fields.get("position_applied"):
+                draft["position_applied"] = str(llm_fields["position_applied"]).strip()[:80]
+
         # Acumula todas as respostas da pre-entrevista para enriquecer a leitura DISC e Eneagrama
         answers_list: list[str] = list(draft.get("raw_answers") or [])
         if message:
@@ -149,7 +196,19 @@ def make_recruitment_node(runtime: AgentRuntime):
                 else "Obrigado pelas informações já enviadas. Para finalizar sua pré-entrevista e montar seu perfil, falta só informar:"
             )
             missing_block = "\n".join(f"- {item}" for item in missing)
-            reply = f"{intro}\n\nPor favor, me informe:\n{missing_block}"
+            fallback_ask = f"{intro}\n\nPor favor, me informe:\n{missing_block}"
+            reply = humanize_agent_reply(
+                agent_name="recruitment",
+                role_instruction=(
+                    "Você é o atendente de RH / recrutamento da loja AKITEM conduzindo uma pré-entrevista simpática.\n"
+                    f"Dados que AINDA FALTAM: {missing}.\n"
+                    "Converse naturalmente, reconheça brevemente o que a pessoa já contou e peça com cordialidade "
+                    "apenas as informações pendentes (nome, idade e se já atuou com estoque ou vendas)."
+                ),
+                state=state,
+                runtime=runtime,
+                fallback_reply=fallback_ask,
+            )
 
             extracted = dict(state.get("extracted_entities") or {})
             extracted["recruitment_in_progress"] = True
@@ -200,7 +259,7 @@ def make_recruitment_node(runtime: AgentRuntime):
         if reg_res.get("ok"):
             cdata = reg_res["data"]
             age_line = f"Idade: {cdata['age']} anos\n" if cdata.get("age") is not None else ""
-            reply = (
+            fallback_done = (
                 f"Muito obrigado pelo envio dos seus dados, {cdata['full_name']}.\n\n"
                 f"Cadastro registrado no sistema (#{cdata['candidate_id']}):\n"
                 f"{age_line}"
@@ -209,6 +268,20 @@ def make_recruitment_node(runtime: AgentRuntime):
                 "Suas respostas foram armazenadas no nosso sistema e encaminhadas para o responsável. "
                 "Neste momento não estamos precisando para contratação imediata, mas o seu perfil "
                 "ficará salvo no nosso banco de talentos para futuras oportunidades na AKITEM."
+            )
+            extracted["last_completed_workflow"] = "recruitment"
+            reply = humanize_agent_reply(
+                agent_name="recruitment",
+                role_instruction=(
+                    "Você é o atendente de RH da AKITEM agradecendo o candidato pela pré-entrevista.\n"
+                    "Apresente de forma humana e cordial a leitura comportamental preliminar (DISC e Eneagrama), "
+                    "agradeça pelo envio dos dados e diga com educação que neste momento não estamos precisando para contratação imediata, "
+                    "mas o perfil ficará salvo no banco de talentos e encaminhado ao responsável."
+                ),
+                state=state,
+                runtime=runtime,
+                fallback_reply=fallback_done,
+                required_tokens=["DISC", "Eneagrama", "banco de talentos"],
             )
         else:
             reply = f"Não foi possível concluir o registro da pré-entrevista: {reg_res.get('error')}."

@@ -18,9 +18,10 @@ from app.agents.chat_service import ChatService
 from app.multimodal.audio_tts import _clean_text_for_speech
 from app.rag.vector_store import FaissVectorStoreManager
 from tests.seed_fixtures import (
-    ADMIN_LOGIN_PAYLOAD,
-    CUSTOMER_LOGIN_PAYLOAD,
+    login_admin_with_2fa,
+    login_customer_with_2fa,
     make_redaction_test_token,
+    register_customer_with_2fa,
     seed_database,
 )
 from tests.test_rag import DeterministicTokenEmbeddings
@@ -108,10 +109,7 @@ class TestApiAuthBolaAndUploadSecurity:
     """Verify server-side token revocation, password complexity, BOLA on chat, and upload bounds."""
 
     def test_logout_revokes_bearer_token_server_side(self, seeded_client: TestClient) -> None:
-        login = seeded_client.post(
-            "/api/v1/auth/login",
-            json=CUSTOMER_LOGIN_PAYLOAD,
-        )
+        login = login_customer_with_2fa(seeded_client)
         assert login.status_code == 200
         bearer = login.json()["access_token"]
         headers = {"Authorization": f"Bearer {bearer}"}
@@ -150,10 +148,7 @@ class TestApiAuthBolaAndUploadSecurity:
                 seed_database(session)
 
             # Customer A logs in and starts a private conversation
-            login_a = client.post(
-                "/api/v1/auth/login",
-                json=CUSTOMER_LOGIN_PAYLOAD,
-            )
+            login_a = login_customer_with_2fa(client)
             token_a = login_a.json()["access_token"]
             msg_a = client.post(
                 "/api/v1/chat/message",
@@ -177,22 +172,20 @@ class TestApiAuthBolaAndUploadSecurity:
             )
 
             # Customer B registers and CANNOT read or post into Customer A's session (403)
-            reg_b = client.post(
-                "/api/v1/auth/register",
-                json={
+            reg_b, verify_b = register_customer_with_2fa(
+                client,
+                {
                     "email": "cliente.b@example.com",
                     "password": "SenhaForte99",
                     "full_name": "Cliente B",
                 },
             )
             assert reg_b.status_code == 201
+            assert verify_b.status_code == 200
             assert client.get(f"/api/v1/chat/sessions/{session_id_a}").status_code == 403
 
             # Admin CAN audit Customer A's session (200)
-            client.post(
-                "/api/v1/auth/login",
-                json=ADMIN_LOGIN_PAYLOAD,
-            )
+            assert login_admin_with_2fa(client).status_code == 200
             assert client.get(f"/api/v1/chat/sessions/{session_id_a}").status_code == 200
 
     def test_bounded_upload_rejects_oversized_payload(self, tmp_path: Path) -> None:
@@ -210,10 +203,7 @@ class TestApiAuthBolaAndUploadSecurity:
         with TestClient(app) as client:
             with app.state.db_manager.session_factory() as session:
                 seed_database(session)
-            client.post(
-                "/api/v1/auth/login",
-                json=ADMIN_LOGIN_PAYLOAD,
-            )
+            assert login_admin_with_2fa(client).status_code == 200
             oversized = b"%PDF-1.4\n" + (b"A" * (1024 * 1024 + 128))
             resp = client.post(
                 "/api/v1/admin/documents/upload",

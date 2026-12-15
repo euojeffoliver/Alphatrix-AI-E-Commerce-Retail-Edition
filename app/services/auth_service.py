@@ -2,18 +2,108 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.config import Settings
+from app.config import Settings, get_settings
 from app.database.models import Customer, User
 from app.exceptions import AuthenticationError, AuthorizationError, DomainValidationError
 from app.schemas.auth import AdminSetupRequest, UserRegisterRequest
-from app.services.security import hash_password, verify_password
+from app.services.security import (
+    decrypt_secret,
+    encrypt_secret,
+    hash_password,
+    verify_password,
+)
+from app.services.totp_service import (
+    build_otpauth_uri,
+    consume_recovery_code,
+    generate_qr_svg_data_uri,
+    generate_recovery_codes,
+    generate_totp_secret,
+    verify_totp_code,
+)
 
 
-def register_customer(db: Session, payload: UserRegisterRequest) -> User:
+def prepare_totp_enrollment(
+    db: Session,
+    *,
+    user: User,
+    settings: Settings,
+    force_new_secret: bool = True,
+) -> dict[str, Any]:
+    """Configura segredo TOTP criptografado e codigos de recuperacao para ativacao do 2FA."""
+    if force_new_secret or not user.totp_secret_enc:
+        secret = generate_totp_secret()
+        plain_codes, hashed_codes = generate_recovery_codes(count=8)
+        user.totp_secret_enc = encrypt_secret(secret, settings)
+        user.totp_verified = False
+        user.totp_last_step = None
+        user.totp_recovery_hashes_json = hashed_codes
+        db.commit()
+        db.refresh(user)
+    else:
+        secret = decrypt_secret(user.totp_secret_enc, settings)
+        plain_codes, hashed_codes = generate_recovery_codes(count=8)
+        user.totp_recovery_hashes_json = hashed_codes
+        db.commit()
+        db.refresh(user)
+
+    otpauth_uri = build_otpauth_uri(
+        secret=secret,
+        account_email=user.email,
+        issuer=settings.totp_issuer_name,
+    )
+    qr_data_uri = generate_qr_svg_data_uri(otpauth_uri)
+    return {
+        "manual_secret": secret,
+        "otpauth_uri": otpauth_uri,
+        "qr_data_uri": qr_data_uri,
+        "recovery_codes": plain_codes,
+    }
+
+
+def verify_user_second_factor(
+    db: Session,
+    *,
+    user: User,
+    code: str,
+    settings: Settings,
+) -> bool:
+    """Valida codigo TOTP (6 digitos) ou codigo de recuperacao unico."""
+    secret = decrypt_secret(user.totp_secret_enc, settings)
+    if secret:
+        ok, matched_step = verify_totp_code(
+            secret,
+            code,
+            last_used_step=user.totp_last_step,
+            valid_window=1,
+        )
+        if ok:
+            user.totp_last_step = matched_step
+            user.totp_verified = True
+            db.commit()
+            db.refresh(user)
+            return True
+
+    stored_hashes = list(user.totp_recovery_hashes_json or [])
+    rec_ok, remaining = consume_recovery_code(code, stored_hashes)
+    if rec_ok:
+        user.totp_recovery_hashes_json = remaining
+        user.totp_verified = True
+        db.commit()
+        db.refresh(user)
+        return True
+
+    return False
+
+
+def register_customer(
+    db: Session, payload: UserRegisterRequest, settings: Settings | None = None
+) -> User:
     """Register a new customer user along with their linked Customer profile."""
     existing = db.scalar(select(User).where(User.email == payload.email))
     if existing is not None:
@@ -22,12 +112,15 @@ def register_customer(db: Session, payload: UserRegisterRequest) -> User:
             details={"field": "email"},
         )
 
+    resolved_settings = settings or get_settings()
     user = User(
         email=payload.email,
         password_hash=hash_password(payload.password),
         full_name=payload.full_name,
         role="customer",
         is_active=True,
+        totp_secret_enc=encrypt_secret(generate_totp_secret(), resolved_settings),
+        totp_verified=False,
     )
     try:
         db.add(user)
@@ -81,7 +174,9 @@ def has_admin_user(db: Session) -> bool:
     return int(db.scalar(select(func.count(User.id)).where(User.role == "admin")) or 0) > 0
 
 
-def setup_initial_admin(db: Session, payload: AdminSetupRequest) -> User:
+def setup_initial_admin(
+    db: Session, payload: AdminSetupRequest, settings: Settings | None = None
+) -> User:
     """Create the first administrator account; blocked permanently once an admin exists."""
     if has_admin_user(db):
         raise AuthorizationError(
@@ -95,12 +190,15 @@ def setup_initial_admin(db: Session, payload: AdminSetupRequest) -> User:
             details={"field": "email"},
         )
 
+    resolved_settings = settings or get_settings()
     admin_user = User(
         email=payload.email,
         password_hash=hash_password(payload.password),
         full_name=payload.full_name,
         role="admin",
         is_active=True,
+        totp_secret_enc=encrypt_secret(generate_totp_secret(), resolved_settings),
+        totp_verified=False,
     )
     try:
         db.add(admin_user)
@@ -136,4 +234,4 @@ def bootstrap_initial_admin(db: Session, settings: Settings) -> User | None:
         password=password,
         full_name="Administrador AKITEM",
     )
-    return setup_initial_admin(db, payload)
+    return setup_initial_admin(db, payload, settings=settings)

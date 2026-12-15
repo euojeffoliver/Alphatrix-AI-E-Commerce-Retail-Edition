@@ -53,11 +53,32 @@ def _normalize_optional_secret(raw: Any) -> str | None:
 
 
 # Limpa variaveis vazias no shell para nao mascarar valores definidos no .env
-for _env_key in ("GOOGLE_API_KEY", "SECRET_KEY", "APP_ENV", "ADMIN_EMAIL", "ADMIN_PASSWORD"):
+for _env_key in (
+    "GOOGLE_API_KEY",
+    "SECRET_KEY",
+    "APP_ENV",
+    "ADMIN_EMAIL",
+    "ADMIN_PASSWORD",
+    "GOOGLE_OAUTH_CLIENT_ID",
+    "GOOGLE_OAUTH_CLIENT_SECRET",
+    "WUZAPI_BASE_URL",
+    "WUZAPI_USER_TOKEN",
+    "WUZAPI_WEBHOOK_SECRET",
+    "WUZAPI_ADMIN_TOKEN",
+):
     _shell_val = os.environ.get(_env_key)
     if _shell_val is not None and (
         not _shell_val.strip()
-        or (_env_key == "GOOGLE_API_KEY" and _normalize_optional_secret(_shell_val) is None)
+        or (
+            _env_key
+            in {
+                "GOOGLE_API_KEY",
+                "GOOGLE_OAUTH_CLIENT_SECRET",
+                "WUZAPI_USER_TOKEN",
+                "WUZAPI_ADMIN_TOKEN",
+            }
+            and _normalize_optional_secret(_shell_val) is None
+        )
     ):
         os.environ.pop(_env_key, None)
 
@@ -167,6 +188,25 @@ class Settings(BaseSettings):
 
     admin_email: str | None = Field(default=None)
     admin_password: SecretStr | None = Field(default=None)
+
+    # Autenticacao 2FA (TOTP), Google Calendar OAuth2 e WhatsApp Wuzapi
+    totp_issuer_name: str = Field(default="AKITEM AI Commerce")
+    google_oauth_client_id: str | None = Field(default=None)
+    google_oauth_client_secret: SecretStr | None = Field(default=None)
+    google_oauth_redirect_uri: str | None = Field(default=None)
+    google_calendar_timezone: str = Field(default="America/Sao_Paulo")
+    wuzapi_base_url: str | None = Field(default=None)
+    wuzapi_user_token: SecretStr | None = Field(default=None)
+    wuzapi_webhook_secret: SecretStr | None = Field(default=None)
+    wuzapi_admin_token: SecretStr | None = Field(default=None)
+
+    @property
+    def is_google_oauth_configured(self) -> bool:
+        return bool(
+            (self.google_oauth_client_id or "").strip()
+            and self.google_oauth_client_secret is not None
+            and self.google_oauth_client_secret.get_secret_value().strip()
+        )
 
     @field_validator("google_api_key", mode="before")
     @classmethod

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
-from tests.seed_fixtures import ADMIN_LOGIN_PAYLOAD, CUSTOMER_LOGIN_PAYLOAD
+from tests.seed_fixtures import login_admin_with_2fa, login_customer_with_2fa
 
 
 class TestPublicStorefrontAndWhatsAppUI:
@@ -62,10 +62,7 @@ class TestPublicStorefrontAndWhatsAppUI:
         assert "/login" in unauth_orders.headers["location"]
 
         # After customer login, checkout & orders render full customer views
-        seeded_client.post(
-            "/api/v1/auth/login",
-            json=CUSTOMER_LOGIN_PAYLOAD,
-        )
+        assert login_customer_with_2fa(seeded_client).status_code == 200
         auth_checkout = seeded_client.get("/checkout")
         assert auth_checkout.status_code == 200
         assert 'id="checkout-form"' in auth_checkout.text
@@ -113,18 +110,12 @@ class TestIndependentPrivateAdminPanel:
         assert unauth.headers["location"] == "/admin/login"
 
         # 3. Authenticated customer gets HTTP 403 Forbidden (backend RBAC)
-        seeded_client.post(
-            "/api/v1/auth/login",
-            json=CUSTOMER_LOGIN_PAYLOAD,
-        )
+        assert login_customer_with_2fa(seeded_client).status_code == 200
         customer_attempt = seeded_client.get("/admin", follow_redirects=False)
         assert customer_attempt.status_code == 403
 
         # 4. Authenticated admin accesses full RAG & Operations dashboard
-        seeded_client.post(
-            "/api/v1/auth/login",
-            json=ADMIN_LOGIN_PAYLOAD,
-        )
+        assert login_admin_with_2fa(seeded_client).status_code == 200
         admin_page = seeded_client.get("/admin")
         assert admin_page.status_code == 200
         assert "Dashboard Comercial AKITEM" in admin_page.text

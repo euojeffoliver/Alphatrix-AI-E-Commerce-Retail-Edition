@@ -59,12 +59,53 @@
       </form>
       {% endif %}
 
+      <div id="admin-2fa-panel" hidden>
+        <div id="admin-2fa-enroll-box" hidden style="margin-bottom:16px;padding:14px;border:1px solid var(--border);border-radius:12px;background:#f8fafc;">
+          <p style="margin:0 0 10px;font-size:0.86rem;font-weight:800;color:var(--ak-blue);">
+            Configurar Autenticação de 2 Fatores (TOTP)
+          </p>
+          <p style="margin:0 0 10px;font-size:0.82rem;color:var(--muted);">
+            Escaneie o QR Code no Google Authenticator / Authy ou copie a chave manual abaixo:
+          </p>
+          <div style="text-align:center;margin-bottom:10px;">
+            <img id="admin-2fa-qr" alt="QR Code 2FA" style="width:168px;height:168px;border-radius:8px;border:1px solid var(--border);background:#fff;padding:6px;" />
+          </div>
+          <div style="font-size:0.78rem;background:#fff;border:1px dashed var(--border);border-radius:8px;padding:8px;word-break:break-all;margin-bottom:10px;">
+            <strong>Chave manual:</strong> <code id="admin-2fa-secret"></code>
+          </div>
+          <div id="admin-2fa-recovery-wrap" style="font-size:0.78rem;color:var(--ink);">
+            <strong>Códigos de recuperação (guarde em local seguro, uso único):</strong>
+            <div id="admin-2fa-recovery-list" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px;"></div>
+            <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+              <button type="button" id="admin-2fa-copy-codes-btn" class="admin-btn" style="padding:6px 10px;font-size:0.75rem;">
+                Copiar códigos
+              </button>
+              <button type="button" id="admin-2fa-download-codes-btn" class="admin-btn" style="padding:6px 10px;font-size:0.75rem;">
+                Baixar .txt
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <form id="admin-2fa-form">
+          <div style="margin-bottom:16px;">
+            <label for="admin-2fa-code" style="display:block;font-size:0.84rem;font-weight:800;color:var(--ak-blue);margin-bottom:6px;">
+              Código 2FA (6 dígitos ou código de recuperação)
+            </label>
+            <input type="text" id="admin-2fa-code" class="admin-input" required autocomplete="one-time-code" placeholder="000000" />
+          </div>
+          <button type="submit" class="admin-btn admin-btn-primary" style="width:100%;padding:12px;">
+            Verificar 2FA e Entrar
+          </button>
+        </form>
+      </div>
+
       <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;font-size:0.8rem;color:var(--muted);">
         <span>Acesso restrito a administradores autorizados</span>
         <a href="/" style="color:var(--ak-blue);font-weight:800;">← Loja</a>
       </div>
     </div>
   </div>
-  <script src="/static/js/admin.js?v=20261212-2" defer></script>
+  <script src="/static/js/admin.js?v=20261215-2" defer></script>
 </body>
 </html>

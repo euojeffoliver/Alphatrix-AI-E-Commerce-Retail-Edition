@@ -5,7 +5,12 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 
 from app.config import Settings
-from tests.seed_fixtures import ADMIN_LOGIN_PAYLOAD, CUSTOMER_LOGIN_PAYLOAD, TEST_CUSTOMER_EMAIL
+from tests.seed_fixtures import (
+    TEST_CUSTOMER_EMAIL,
+    login_admin_with_2fa,
+    login_customer_with_2fa,
+    register_customer_with_2fa,
+)
 from app.services.security import (
     create_session_token,
     hash_password,
@@ -41,10 +46,10 @@ class TestAuthAndAuthorizationEndpoints:
     """Validate register, login, logout, /me, and backend RBAC enforcement."""
 
     def test_register_login_me_and_logout_flow(self, seeded_client: TestClient) -> None:
-        # Register a brand-new customer
-        reg_resp = seeded_client.post(
-            "/api/v1/auth/register",
-            json={
+        # Register a brand-new customer (requires mandatory 2FA TOTP enrollment)
+        reg_resp, verify_resp = register_customer_with_2fa(
+            seeded_client,
+            {
                 "email": "novo.cliente@example.com",
                 "password": "NovaSenha@123",
                 "full_name": "Carlos Pereira",
@@ -55,7 +60,14 @@ class TestAuthAndAuthorizationEndpoints:
         reg_body = reg_resp.json()
         assert reg_body["user"]["email"] == "novo.cliente@example.com"
         assert reg_body["user"]["role"] == "customer"
+        assert reg_body["requires_2fa"] is True
+        assert reg_body["enrollment_required"] is True
+        assert reg_body["access_token"] is None
+        assert len(reg_body["recovery_codes"]) == 8
         assert "password_hash" not in reg_body["user"]
+        assert verify_resp.status_code == 200
+        assert verify_resp.json()["requires_2fa"] is False
+        assert verify_resp.json()["access_token"]
 
         # Duplicate registration rejected
         dup_resp = seeded_client.post(
@@ -91,18 +103,12 @@ class TestAuthAndAuthorizationEndpoints:
         assert seeded_client.get("/api/v1/auth/admin-check").status_code == 401
 
         # Customer login -> 403 Forbidden
-        login_customer = seeded_client.post(
-            "/api/v1/auth/login",
-            json=CUSTOMER_LOGIN_PAYLOAD,
-        )
+        login_customer = login_customer_with_2fa(seeded_client)
         assert login_customer.status_code == 200
         assert seeded_client.get("/api/v1/auth/admin-check").status_code == 403
 
         # Admin login -> 200 OK
-        login_admin = seeded_client.post(
-            "/api/v1/auth/login",
-            json=ADMIN_LOGIN_PAYLOAD,
-        )
+        login_admin = login_admin_with_2fa(seeded_client)
         assert login_admin.status_code == 200
         admin_check = seeded_client.get("/api/v1/auth/admin-check")
         assert admin_check.status_code == 200

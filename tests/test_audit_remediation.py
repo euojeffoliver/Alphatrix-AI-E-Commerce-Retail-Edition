@@ -16,10 +16,11 @@ from app.services import operations_service
 from app.services.security import get_token_revocation_store
 from scripts.backup_sqlite import create_wal_safe_backup, verify_backup_restore
 from tests.seed_fixtures import (
-    ADMIN_LOGIN_PAYLOAD,
-    CUSTOMER_LOGIN_PAYLOAD,
     TEST_ADMIN_EMAIL,
     TEST_ADMIN_PASSWORD,
+    login_admin_with_2fa,
+    login_customer_with_2fa,
+    register_customer_with_2fa,
     seed_database,
 )
 
@@ -33,10 +34,7 @@ class TestConcurrencyAndIdempotencyRemediation:
         cafeteira = seeded_client.get("/api/v1/products/AKI-001").json()
         initial_stock = cafeteira["inventory"]["quantity_available"]
 
-        seeded_client.post(
-            "/api/v1/auth/login",
-            json=CUSTOMER_LOGIN_PAYLOAD,
-        )
+        assert login_customer_with_2fa(seeded_client).status_code == 200
         seeded_client.post(
             "/api/v1/cart/items",
             json={"product_id": cafeteira["id"], "quantity": 2},
@@ -68,16 +66,17 @@ class TestConcurrencyAndIdempotencyRemediation:
             tokens: list[str] = []
             for idx in range(2):
                 email = f"comprador{idx}@example.com"
-                reg = setup_client.post(
-                    "/api/v1/auth/register",
-                    json={
+                reg, reg_verify = register_customer_with_2fa(
+                    setup_client,
+                    {
                         "email": email,
                         "password": "SenhaForte99",
                         "full_name": f"Comprador {idx}",
                     },
                 )
                 assert reg.status_code == 201
-                token = reg.json()["access_token"]
+                assert reg_verify.status_code == 200
+                token = reg_verify.json()["access_token"]
                 tokens.append(token)
                 add = setup_client.post(
                     "/api/v1/cart/items",
@@ -204,10 +203,7 @@ class TestClientTrustPiiBolaAndPersistenceRemediation:
                 assert "delivery_id" not in occ
 
             # Cliente autenticado inicia conversa privada
-            login = client.post(
-                "/api/v1/auth/login",
-                json=CUSTOMER_LOGIN_PAYLOAD,
-            )
+            login = login_customer_with_2fa(client)
             bearer = login.json()["access_token"]
             msg = client.post(
                 "/api/v1/chat/message",
@@ -231,10 +227,7 @@ class TestClientTrustPiiBolaAndPersistenceRemediation:
             assert bola.status_code == 403
 
             # Admin (sem Customer vinculado) tambem tem sessao protegida em /inactivity-downsell
-            admin_login = client.post(
-                "/api/v1/auth/login",
-                json=ADMIN_LOGIN_PAYLOAD,
-            )
+            admin_login = login_admin_with_2fa(client)
             admin_token = admin_login.json()["access_token"]
             admin_chat = client.post(
                 "/api/v1/chat/message",
@@ -295,10 +288,7 @@ class TestClientTrustPiiBolaAndPersistenceRemediation:
     def test_token_revocation_persists_in_sql_after_memory_cache_clear(
         self, seeded_client: TestClient
     ) -> None:
-        login = seeded_client.post(
-            "/api/v1/auth/login",
-            json=CUSTOMER_LOGIN_PAYLOAD,
-        )
+        login = login_customer_with_2fa(seeded_client)
         bearer = login.json()["access_token"]
         headers = {"Authorization": f"Bearer {bearer}"}
 

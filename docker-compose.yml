@@ -51,5 +51,17 @@ services:
       - "127.0.0.1:6379:6379"
     restart: unless-stopped
 
+  wuzapi:
+    image: asternic/wuzapi:latest
+    container_name: akitem-wuzapi
+    profiles: ["whatsapp"]
+    environment:
+      WUZAPI_ADMIN_TOKEN: "${WUZAPI_ADMIN_TOKEN:-akitem-wuzapi-admin}"
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./data/wuzapi:/app/dbdata
+    restart: unless-stopped
+
 volumes:
   akitem_pgdata:

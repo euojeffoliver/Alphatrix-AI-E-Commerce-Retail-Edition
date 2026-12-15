@@ -63,6 +63,18 @@
           🗂️ Operações &amp; Talentos
           <span class="admin-tab-count" id="tab-operations-count">0</span>
         </button>
+        <button
+          type="button"
+          class="admin-tab-btn"
+          role="tab"
+          id="tab-btn-integrations"
+          aria-selected="false"
+          aria-controls="tab-panel-integrations"
+          data-admin-tab="integrations"
+        >
+          🔌 Integrações &amp; WhatsApp
+          <span class="admin-tab-count" id="tab-integrations-count">0</span>
+        </button>
       </nav>
 
       <div class="live-status-pill" id="live-status-pill">
@@ -459,7 +471,7 @@
 
       <section class="admin-card">
         <h2 class="admin-card-title">Agenda de Recebimento de Fornecedores (2 em 2 horas)</h2>
-        <p class="admin-card-sub">Entregas agendadas sem conflito de horário, com aviso encaminhado ao setor de compras.</p>
+        <p class="admin-card-sub">Entregas agendadas sem conflito de horário, sincronizadas com Google Calendar e notificadas ao gestor.</p>
         <div style="overflow-x:auto;">
           <table class="admin-table">
             <thead>
@@ -469,10 +481,11 @@
                 <th>Janela Exclusiva</th>
                 <th>Empresa / Entregador / Observações</th>
                 <th>Status</th>
+                <th>Google Calendar &amp; Ações</th>
               </tr>
             </thead>
             <tbody id="ops-deliveries-tbody">
-              <tr><td colspan="5" style="color:var(--muted);">Carregando agenda...</td></tr>
+              <tr><td colspan="6" style="color:var(--muted);">Carregando agenda...</td></tr>
             </tbody>
           </table>
         </div>
@@ -519,7 +532,192 @@
         </div>
       </section>
     </div>
+
+    <!-- ABA 4: INTEGRACOES (GOOGLE CALENDAR, WHATSAPP WUZAPI, DESTINATARIOS E 2FA) -->
+    <div id="tab-panel-integrations" class="admin-tab-panel" role="tabpanel" aria-labelledby="tab-btn-integrations" data-tab-panel="integrations" hidden>
+      <section class="admin-hero-bar">
+        <div>
+          <span class="hero-demo-tag">Notificações WhatsApp dos Agentes</span>
+          <h1>WhatsApp da Loja &amp; Responsáveis</h1>
+          <p>Pareie o WhatsApp oficial via Wuzapi e defina quem recebe os avisos de Vendas/Reservas, Trocas, Gestor de Entregas e Atendimento Humano.</p>
+        </div>
+        <button type="button" id="integrations-refresh-btn" class="admin-btn admin-btn-primary">↻ Atualizar Conexões</button>
+      </section>
+
+      <div class="integrations-grid">
+        <!-- WHATSAPP WUZAPI -->
+        <section class="admin-card">
+          <div class="integration-head">
+            <div>
+              <h2 class="admin-card-title">WhatsApp da Loja (Wuzapi)</h2>
+              <p class="admin-card-sub">Clique no botão abaixo para gerar o QR Code e escanear com o WhatsApp que vai atender clientes e enviar avisos.</p>
+            </div>
+            <span class="status-pill pickup" id="wuzapi-status-pill">Não configurado</span>
+          </div>
+
+          <div class="integration-actions-row">
+            <button type="button" id="wuzapi-connect-btn" class="admin-btn admin-btn-primary">📱 Conectar WhatsApp &amp; Gerar QR</button>
+            <button type="button" id="wuzapi-status-btn" class="admin-btn admin-btn-ghost">Atualizar Status</button>
+            <button type="button" id="wuzapi-disconnect-btn" class="admin-btn admin-btn-danger" hidden>Desconectar</button>
+          </div>
+
+          <div id="wuzapi-feedback" style="margin-top:10px;font-size:0.86rem;font-weight:700;"></div>
+
+          <div id="wuzapi-qr-box" class="qr-pairing-box" hidden>
+            <img id="wuzapi-qr-img" alt="QR Code WhatsApp Wuzapi" />
+            <p class="admin-card-sub" style="margin:6px 0 0;">Abra o WhatsApp no celular da loja &gt; Dispositivos conectados &gt; Conectar dispositivo e leia o QR Code (atualiza automaticamente).</p>
+          </div>
+
+          <details class="admin-details" id="wuzapi-advanced-details" style="margin-top:14px;">
+            <summary>
+              <span>⚙️ Configurações avançadas do servidor Wuzapi (opcional)</span>
+              <span style="font-size:0.8rem;color:var(--muted);">Expandir ▾</span>
+            </summary>
+            <form id="wuzapi-config-form" class="integration-form" style="margin-top:12px;">
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label class="admin-label" for="wuzapi-base-url">URL do servidor Wuzapi</label>
+                  <input type="url" id="wuzapi-base-url" class="admin-input" placeholder="http://127.0.0.1:8080" />
+                </div>
+                <div class="form-group">
+                  <label class="admin-label" for="wuzapi-admin-token">Admin Token (para criar instância automático)</label>
+                  <input type="password" id="wuzapi-admin-token" class="admin-input" placeholder="Opcional se já estiver no .env" autocomplete="off" />
+                </div>
+              </div>
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label class="admin-label" for="wuzapi-user-token">User Token (API)</label>
+                  <input type="password" id="wuzapi-user-token" class="admin-input" placeholder="Gerado automaticamente ou informe o seu" autocomplete="off" />
+                </div>
+                <div class="form-group">
+                  <label class="admin-label" for="wuzapi-webhook-secret">Webhook Secret (segredo compartilhado)</label>
+                  <input type="password" id="wuzapi-webhook-secret" class="admin-input" placeholder="Gerado automaticamente se vazio" autocomplete="off" />
+                </div>
+              </div>
+              <div class="form-group" style="margin-bottom:10px;">
+                <label class="admin-label" for="wuzapi-webhook-url">Endpoint de Webhook (configurado automaticamente no Wuzapi)</label>
+                <input type="text" id="wuzapi-webhook-url" class="admin-input" readonly value="/api/v1/webhooks/wuzapi" />
+              </div>
+              <button type="submit" class="admin-btn admin-btn-ghost">Salvar Configuração Manual</button>
+            </form>
+          </details>
+
+          <form id="wuzapi-test-form" class="wuzapi-test-row">
+            <input type="text" id="wuzapi-test-phone" class="admin-input" placeholder="WhatsApp para teste (ex.: 11999998888)" />
+            <button type="submit" class="admin-btn admin-btn-ghost">Enviar Teste</button>
+          </form>
+        </section>
+
+        <!-- GOOGLE CALENDAR (OPCIONAL - DESATIVADO NO FLUXO ATUAL) -->
+        <section class="admin-card">
+          <div class="integration-head">
+            <div>
+              <h2 class="admin-card-title">Google Calendar <span style="font-size:0.78rem;font-weight:700;color:var(--muted);">(Opcional — não necessário para reservas)</span></h2>
+              <p class="admin-card-sub">As reservas e os agendamentos de entrega já funcionam via WhatsApp sem depender do Google Calendar.</p>
+            </div>
+            <span class="status-pill pickup" id="google-status-pill">Desconectado</span>
+          </div>
+          <details style="margin-top:8px;">
+            <summary style="cursor:pointer;font-size:0.84rem;font-weight:700;color:var(--muted);">Configuração opcional do Google Calendar</summary>
+            <div class="integration-meta-box" style="margin-top:10px;">
+              <div><strong>Conta conectada:</strong> <span id="google-connected-email">Nenhuma conta conectada</span></div>
+              <div><strong>Agenda / Fuso:</strong> <span id="google-cal-meta">primary</span></div>
+              <div><strong>Última sincronização:</strong> <span id="google-last-sync">-</span></div>
+            </div>
+            <div id="google-feedback" style="margin:10px 0;font-size:0.86rem;font-weight:700;"></div>
+            <div class="integration-actions-row">
+              <button type="button" id="google-connect-btn" class="admin-btn admin-btn-ghost">Conectar Conta Google</button>
+              <button type="button" id="google-sync-btn" class="admin-btn admin-btn-ghost">Sincronizar Agenda</button>
+              <button type="button" id="google-disconnect-btn" class="admin-btn admin-btn-danger" hidden>Desconectar</button>
+            </div>
+          </details>
+        </section>
+      </div>
+
+      <!-- CONFIGURACAO DE QUEM RECEBE AS MENSAGENS DOS AGENTES -->
+      <section class="admin-card">
+        <h2 class="admin-card-title">Quem Recebe as Mensagens dos Agentes no WhatsApp</h2>
+        <p class="admin-card-sub">Defina o responsável de Vendas (reservas com nome, telefone, pagamento e produto), o responsável de Trocas, o Gestor de Agendamentos e o Atendimento Humano.</p>
+
+        <div id="recipients-warning-banner" hidden style="display:none;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-radius:10px;border:1px solid #f59e0b;background:rgba(245,158,11,0.10);margin-bottom:14px;">
+          <div id="recipients-warning-text" style="font-size:0.86rem;font-weight:700;color:#b45309;"></div>
+          <button type="button" id="recipients-autofill-btn" class="admin-btn admin-btn-primary" hidden style="padding:7px 12px;font-size:0.82rem;">Usar WhatsApp conectado nos setores sem número</button>
+        </div>
+
+        <form id="recipient-add-form" class="recipient-form-grid">
+          <select id="recipient-event-type" class="admin-select" required>
+            <option value="sales_reservation">Responsável de Vendas (Reservas e Fechamentos)</option>
+            <option value="exchange">Responsável de Trocas (Solicitações e Perícia)</option>
+            <option value="delivery_manager">Gestor (Agendamento de Recebimento/Entregas)</option>
+            <option value="human_handoff">Atendimento Humano / Gerência</option>
+          </select>
+          <input type="text" id="recipient-name" class="admin-input" placeholder="Nome do responsável (ex.: Carlos - Estoque)" required />
+          <input type="text" id="recipient-phone" class="admin-input" placeholder="WhatsApp DDI+DDD (ex.: 5511999998888)" required />
+          <button type="submit" class="admin-btn admin-btn-primary">+ Adicionar Responsável</button>
+        </form>
+
+        <div id="recipient-feedback" style="margin:10px 0;font-size:0.86rem;font-weight:700;"></div>
+
+        <div style="overflow-x:auto;">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Evento / Setor</th>
+                <th>Responsável</th>
+                <th>WhatsApp</th>
+                <th>Status</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody id="recipients-tbody">
+              <tr><td colspan="5" style="color:var(--muted);">Carregando destinatários...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ROTACAO DE 2FA DO ADMINISTRADOR E HISTORICO DE ENVIOS -->
+      <div class="integrations-grid">
+        <section class="admin-card">
+          <h2 class="admin-card-title">Autenticação em 2 Fatores (2FA Obrigatório)</h2>
+          <p class="admin-card-sub">Todos os logins administrativos e de clientes exigem código TOTP de 6 dígitos (Google Authenticator / Authy) ou código de recuperação único.</p>
+          <form id="admin-rotate-2fa-form" class="wuzapi-test-row" style="border-top:none;padding-top:0;margin-top:8px;">
+            <input type="text" id="admin-rotate-current-code" class="admin-input" placeholder="Código 2FA atual (6 dígitos)" required />
+            <button type="submit" id="admin-rotate-2fa-btn" class="admin-btn admin-btn-ghost">🔄 Gerar Novo QR Code e Códigos 2FA</button>
+          </form>
+          <div id="admin-2fa-rotate-feedback" style="margin-top:8px;font-size:0.85rem;font-weight:700;"></div>
+          <div id="admin-2fa-rotate-box" class="qr-pairing-box" hidden>
+            <img id="admin-2fa-rotate-qr" alt="Novo QR Code 2FA Admin" />
+            <div class="recovery-codes-inline" id="admin-2fa-rotate-codes"></div>
+            <form id="admin-rotate-confirm-form" class="wuzapi-test-row">
+              <input type="text" id="admin-rotate-new-code" class="admin-input" placeholder="Confirme o código gerado no novo QR (6 dígitos)" required />
+              <button type="submit" class="admin-btn admin-btn-primary">Confirmar Novo 2FA</button>
+            </form>
+          </div>
+        </section>
+
+        <section class="admin-card">
+          <h2 class="admin-card-title">Histórico de Disparos WhatsApp</h2>
+          <p class="admin-card-sub">Últimas notificações encaminhadas aos responsáveis cadastrados.</p>
+          <div style="overflow-x:auto;max-height:320px;">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Setor</th>
+                  <th>Ref.</th>
+                  <th>Destinatário</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="dispatch-logs-tbody">
+                <tr><td colspan="4" style="color:var(--muted);">Nenhum disparo registrado ainda.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
   </main>
-  <script src="/static/js/admin.js?v=20261212-3" defer></script>
+  <script src="/static/js/admin.js?v=20261215-1" defer></script>
 </body>
 </html>

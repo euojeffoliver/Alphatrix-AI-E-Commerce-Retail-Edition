@@ -57,11 +57,25 @@ class UserLoginRequest(BaseModel):
 
     email: str = Field(..., min_length=5, max_length=255)
     password: str = Field(..., min_length=1, max_length=128)
+    totp_code: str | None = Field(default=None, max_length=24)
 
     @field_validator("email")
     @classmethod
     def normalize_email(cls, value: str) -> str:
         return value.strip().lower()
+
+
+class TwoFactorVerifyRequest(BaseModel):
+    """Payload to complete the second authentication factor step."""
+
+    challenge_token: str = Field(..., min_length=16, max_length=1024)
+    code: str = Field(..., min_length=6, max_length=24)
+
+
+class TwoFactorRotateRequest(BaseModel):
+    """Payload to rotate TOTP secret using a valid active second-factor code."""
+
+    current_code: str = Field(..., min_length=6, max_length=24)
 
 
 class UserPublicResponse(BaseModel):
@@ -74,15 +88,23 @@ class UserPublicResponse(BaseModel):
     full_name: str
     role: str
     is_active: bool
+    totp_verified: bool = False
     created_at: datetime
 
 
 class AuthSessionResponse(BaseModel):
-    """Response returned upon successful login or registration."""
+    """Response returned upon login, registration, or 2FA verification."""
 
     user: UserPublicResponse
-    access_token: str
+    access_token: str | None = None
     token_type: str = "bearer"
+    requires_2fa: bool = False
+    enrollment_required: bool = False
+    challenge_token: str | None = None
+    totp_qr_data_uri: str | None = None
+    totp_manual_secret: str | None = None
+    otpauth_uri: str | None = None
+    recovery_codes: list[str] | None = None
     message: str
 
 

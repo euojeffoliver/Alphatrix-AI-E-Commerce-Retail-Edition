@@ -14,6 +14,7 @@ from langchain_core.language_models import BaseChatModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
+from app.agents.base import extract_phone
 from app.agents.delivery_agent import format_receiving_confirmation
 from app.agents.graph import build_multi_agent_graph
 from app.agents.sales_agent import format_downsell_proposal
@@ -63,6 +64,7 @@ class ChannelEnvelope:
     modality: str = "text"
     media_path: str | None = None
     media_context: dict[str, Any] = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
 
 
 class ChannelAdapter(Protocol):
@@ -199,6 +201,8 @@ class ChatService:
         envelope: ChannelEnvelope,
         user: User | None = None,
         cart_token: str | None = None,
+        google_transport: Any = None,
+        wuzapi_transport: Any = None,
     ) -> ChatMessageResponse:
         """Persist incoming message, execute the LangGraph multi-agent workflow, and persist reply."""
         conversation = self._get_or_create_conversation(
@@ -244,10 +248,23 @@ class ChatService:
             )
 
         history_dicts = list(memory_snapshot.get("messages") or [])
+        recent_entities_mem = dict(memory_snapshot.get("recent_entities") or {})
+        sender_phone = (envelope.metadata or {}).get("whatsapp_sender_phone")
+        if not sender_phone and conversation.session_id.startswith("wuzapi_"):
+            digits = conversation.session_id.removeprefix("wuzapi_")
+            if digits.isdigit():
+                sender_phone = digits
+        if sender_phone and not recent_entities_mem.get("whatsapp_sender_phone"):
+            recent_entities_mem["whatsapp_sender_phone"] = str(sender_phone)
+        if not recent_entities_mem.get("whatsapp_sender_phone") and conversation.customer_id:
+            linked_cust = db.get(Customer, conversation.customer_id)
+            if linked_cust is not None and linked_cust.phone:
+                recent_entities_mem["whatsapp_sender_phone"] = linked_cust.phone
+
         working_memory = {
             "last_agent": memory_snapshot.get("last_agent"),
             "last_intent": memory_snapshot.get("last_intent"),
-            "recent_entities": dict(memory_snapshot.get("recent_entities") or {}),
+            "recent_entities": recent_entities_mem,
             "ttl_remaining_seconds": memory_snapshot.get("ttl_remaining_seconds", 0),
         }
 
@@ -305,6 +322,8 @@ class ChatService:
             user=user,
             customer_id=conversation.customer_id,
             conversation_id=conversation.id,
+            google_transport=google_transport,
+            wuzapi_transport=wuzapi_transport,
         )
         strict_llm = self._use_configured_llm and self._injected_llm is None
         runtime = AgentRuntime(
@@ -366,6 +385,9 @@ class ChatService:
 
         # Update sliding 10-minute TTL memory store with this turn and extracted entities
         entities_patch: dict[str, Any] = dict(final_state.get("extracted_entities") or {})
+        mentioned_phone = extract_phone(envelope.text)
+        if mentioned_phone:
+            entities_patch["whatsapp_sender_phone"] = mentioned_phone
         discussed_products: list[str] = list(
             (working_memory.get("recent_entities") or {}).get("discussed_products") or []
         )
@@ -511,6 +533,8 @@ class ChatService:
         *,
         payload: ReceivingScheduleRequest,
         requesting_user: User | None = None,
+        google_transport: Any = None,
+        wuzapi_transport: Any = None,
     ) -> ReceivingScheduleResponse:
         """Agenda recebimento de fornecedor pelo calendario do chat em uma transacao unica."""
         scheduled_dt = datetime.fromisoformat(
@@ -545,8 +569,11 @@ class ChatService:
                 company_name=payload.company_name,
                 driver_name=payload.driver_name,
                 item_quantity=payload.item_quantity,
+                supplier_email=payload.supplier_email,
                 notes=payload.notes or "Agendado via calendário de recebimento no chat",
                 commit=False,
+                google_transport=google_transport,
+                wuzapi_transport=wuzapi_transport,
             )
             confirmation_text = format_receiving_confirmation(booked)
 
@@ -598,6 +625,9 @@ class ChatService:
             company_name=booked["company_name"] or payload.company_name,
             driver_name=booked["driver_name"] or payload.driver_name,
             item_quantity=booked.get("item_quantity"),
+            supplier_email=booked.get("supplier_email"),
+            google_event_link=booked.get("google_event_link"),
+            google_sync_status=booked.get("google_sync_status"),
             confirmation_message=confirmation_text,
         )
 

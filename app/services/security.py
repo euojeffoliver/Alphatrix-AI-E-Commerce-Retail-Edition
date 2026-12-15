@@ -11,6 +11,7 @@ import threading
 import time
 from typing import Any
 
+from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
@@ -109,16 +110,31 @@ def _b64url_decode(encoded: str) -> bytes:
     return base64.urlsafe_b64decode(encoded + padding)
 
 
-def create_session_token(*, user_id: int, role: str, settings: Settings) -> str:
-    """Create an HMAC-SHA256 signed session token with unique `jti` and explicit expiry."""
-    now = int(time.time())
-    payload = {
-        "sub": user_id,
-        "role": role,
-        "jti": secrets.token_urlsafe(16),
-        "iat": now,
-        "exp": now + settings.session_max_age_seconds,
-    }
+def _derive_fernet(settings: Settings) -> Fernet:
+    """Deriva chave Fernet deterministica a partir do SECRET_KEY da aplicacao."""
+    raw = b"akitem-fernet-v1:" + settings.secret_key.get_secret_value().encode("utf-8")
+    digest = hashlib.sha256(raw).digest()
+    return Fernet(base64.urlsafe_b64encode(digest))
+
+
+def encrypt_secret(plaintext: str, settings: Settings) -> str:
+    """Criptografa segredos armazenados no banco (tokens OAuth, Wuzapi, segredo TOTP)."""
+    if not plaintext:
+        return ""
+    return _derive_fernet(settings).encrypt(plaintext.encode("utf-8")).decode("ascii")
+
+
+def decrypt_secret(ciphertext: str | None, settings: Settings) -> str:
+    """Descriptografa segredo persistido no banco; retorna vazio se invalido."""
+    if not ciphertext:
+        return ""
+    try:
+        return _derive_fernet(settings).decrypt(ciphertext.encode("ascii")).decode("utf-8")
+    except (InvalidToken, ValueError):
+        return ""
+
+
+def _sign_payload(payload: dict[str, Any], settings: Settings) -> str:
     payload_bytes = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
     payload_b64 = _b64url_encode(payload_bytes)
     secret = settings.secret_key.get_secret_value().encode("utf-8")
@@ -127,14 +143,13 @@ def create_session_token(*, user_id: int, role: str, settings: Settings) -> str:
     return f"{payload_b64}.{sig_b64}"
 
 
-def verify_session_token(
+def _verify_signed_payload(
     token: str,
     settings: Settings,
     *,
     revocation_store: TokenRevocationStore | None = None,
     db: Session | None = None,
 ) -> dict[str, Any] | None:
-    """Validate signature, expiry, and server-side revocation (RAM + SQL) of a session token."""
     try:
         payload_b64, sig_b64 = token.split(".", 1)
     except ValueError:
@@ -156,10 +171,7 @@ def verify_session_token(
         return None
 
     exp = payload.get("exp")
-    sub = payload.get("sub")
-    if not isinstance(exp, int) or not isinstance(sub, int):
-        return None
-    if exp < int(time.time()):
+    if not isinstance(exp, int) or exp < int(time.time()):
         return None
 
     store = revocation_store or _global_revocation_store
@@ -178,16 +190,95 @@ def verify_session_token(
     return payload
 
 
+def create_session_token(*, user_id: int, role: str, settings: Settings) -> str:
+    """Create an HMAC-SHA256 signed session token with unique `jti` and explicit expiry."""
+    now = int(time.time())
+    payload = {
+        "sub": user_id,
+        "role": role,
+        "token_use": "session",
+        "jti": secrets.token_urlsafe(16),
+        "iat": now,
+        "exp": now + settings.session_max_age_seconds,
+    }
+    return _sign_payload(payload, settings)
+
+
+def verify_session_token(
+    token: str,
+    settings: Settings,
+    *,
+    revocation_store: TokenRevocationStore | None = None,
+    db: Session | None = None,
+) -> dict[str, Any] | None:
+    """Validate signature, token_use, expiry, and revocation of a session token."""
+    payload = _verify_signed_payload(token, settings, revocation_store=revocation_store, db=db)
+    if payload is None:
+        return None
+    if not isinstance(payload.get("sub"), int) or payload.get("token_use") != "session":
+        return None
+    return payload
+
+
+def create_challenge_token(
+    *,
+    user_id: int,
+    purpose: str,
+    settings: Settings,
+    ttl_seconds: int = 300,
+    extra: dict[str, Any] | None = None,
+) -> str:
+    """Cria token temporario de uso unico (desafio 2FA ou estado CSRF do OAuth Google)."""
+    now = int(time.time())
+    payload: dict[str, Any] = {
+        "sub": user_id,
+        "token_use": "challenge",
+        "purpose": purpose,
+        "jti": secrets.token_urlsafe(16),
+        "iat": now,
+        "exp": now + ttl_seconds,
+    }
+    if extra:
+        payload["extra"] = extra
+    return _sign_payload(payload, settings)
+
+
+def verify_challenge_token(
+    token: str,
+    *,
+    expected_purpose: str,
+    settings: Settings,
+    db: Session | None = None,
+    consume: bool = False,
+) -> dict[str, Any] | None:
+    """Valida token temporario de desafio 2FA ou state OAuth garantindo proposito exato."""
+    payload = _verify_signed_payload(token, settings, db=db)
+    if payload is None:
+        return None
+    if (
+        payload.get("token_use") != "challenge"
+        or payload.get("purpose") != expected_purpose
+        or not isinstance(payload.get("sub"), int)
+    ):
+        return None
+    if consume:
+        revoke_session_token(token, settings, db=db, allow_challenge=True)
+    return payload
+
+
 def revoke_session_token(
     token: str,
     settings: Settings,
     *,
     revocation_store: TokenRevocationStore | None = None,
     db: Session | None = None,
+    allow_challenge: bool = False,
 ) -> bool:
-    """Revoke a valid session token in memory and persist in SQL to survive restarts/multi-worker."""
-    payload = verify_session_token(token, settings, revocation_store=revocation_store, db=db)
+    """Revoke a valid session or challenge token in memory and persist in SQL."""
+    payload = _verify_signed_payload(token, settings, revocation_store=revocation_store, db=db)
     if payload is None:
+        return False
+    if not allow_challenge and payload.get("token_use") != "session":
         return False
     jti = payload.get("jti")
     exp = payload.get("exp")

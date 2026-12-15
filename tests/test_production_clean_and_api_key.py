@@ -18,7 +18,12 @@ from sqlalchemy import inspect, text
 
 from app.config import Settings, _normalize_optional_secret
 from app.main import create_app
-from tests.seed_fixtures import TEST_ADMIN_PASSWORD, TEST_CUSTOMER_PASSWORD
+from tests.seed_fixtures import (
+    TEST_ADMIN_PASSWORD,
+    TEST_CUSTOMER_PASSWORD,
+    register_customer_with_2fa,
+    setup_admin_with_2fa,
+)
 
 
 def _make_clean_settings(
@@ -117,9 +122,9 @@ def test_fresh_app_starts_zeroed_even_in_development_and_supports_first_admin_se
         assert login_page.status_code == 200
         assert 'id="admin-setup-form"' in login_page.text
 
-        setup_ok = client.post(
-            "/api/v1/auth/setup-admin",
-            json={
+        setup_ok, setup_verify = setup_admin_with_2fa(
+            client,
+            {
                 "full_name": "Administrador Inicial",
                 "email": "dono-test@akitem.local",
                 "password": TEST_ADMIN_PASSWORD,
@@ -127,6 +132,9 @@ def test_fresh_app_starts_zeroed_even_in_development_and_supports_first_admin_se
         )
         assert setup_ok.status_code == 201
         assert setup_ok.json()["user"]["role"] == "admin"
+        assert setup_ok.json()["requires_2fa"] is True
+        assert setup_ok.json()["enrollment_required"] is True
+        assert setup_verify.status_code == 200
 
         # Segunda tentativa deve ser bloqueada permanentemente (403)
         setup_again = client.post(
@@ -162,16 +170,17 @@ def test_missing_or_placeholder_api_key_raises_explicit_error_in_chat_rag_and_mu
 
         app = create_app(settings)
         with TestClient(app) as client:
-            setup_res = client.post(
-                "/api/v1/auth/setup-admin",
-                json={
+            setup_res, verify_res = setup_admin_with_2fa(
+                client,
+                {
                     "full_name": "Admin",
                     "email": "admin-clean@akitem.local",
                     "password": TEST_ADMIN_PASSWORD,
                 },
             )
             assert setup_res.status_code == 201
-            admin_headers = {"Authorization": f"Bearer {setup_res.json()['access_token']}"}
+            assert verify_res.status_code == 200
+            admin_headers = {"Authorization": f"Bearer {verify_res.json()['access_token']}"}
 
             chat_resp = client.post(
                 "/api/v1/chat/message",
@@ -280,16 +289,17 @@ def test_real_order_updates_analytics_without_demo_baseline(tmp_path: Path) -> N
     app = create_app(settings)
 
     with TestClient(app) as client:
-        setup_res = client.post(
-            "/api/v1/auth/setup-admin",
-            json={
+        setup_res, verify_res = setup_admin_with_2fa(
+            client,
+            {
                 "full_name": "Admin Real",
                 "email": "adminreal@akitem.local",
                 "password": TEST_ADMIN_PASSWORD,
             },
         )
         assert setup_res.status_code == 201
-        admin_headers = {"Authorization": f"Bearer {setup_res.json()['access_token']}"}
+        assert verify_res.status_code == 200
+        admin_headers = {"Authorization": f"Bearer {verify_res.json()['access_token']}"}
         with app.state.db_manager.session_factory() as db:
             cat = Category(name="Casa", slug="casa", description="Casa")
             db.add(cat)
@@ -312,16 +322,17 @@ def test_real_order_updates_analytics_without_demo_baseline(tmp_path: Path) -> N
 
         # Outro cliente compra de verdade
         client2 = TestClient(app)
-        reg = client2.post(
-            "/api/v1/auth/register",
-            json={
+        reg, reg_verify = register_customer_with_2fa(
+            client2,
+            {
                 "full_name": "Cliente Real",
                 "email": "clientereal@akitem.local",
                 "password": TEST_CUSTOMER_PASSWORD,
             },
         )
         assert reg.status_code == 201
-        cust_headers = {"Authorization": f"Bearer {reg.json()['access_token']}"}
+        assert reg_verify.status_code == 200
+        cust_headers = {"Authorization": f"Bearer {reg_verify.json()['access_token']}"}
         add_res = client2.post(
             "/api/v1/cart/items",
             json={"product_id": prod_id, "quantity": 2},

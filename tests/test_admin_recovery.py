@@ -1,0 +1,161 @@
+"""Testes isolados de recuperação break-glass do admin, QR Code TOTP e botões de códigos."""
+
+from __future__ import annotations
+
+import base64
+import secrets
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select
+
+from app.config import Settings
+from app.database.models import Product, User
+from app.services.totp_service import compute_totp
+from scripts.recover_admin import (
+    ensure_persistent_secret_key,
+    list_accounts,
+    main as recover_cli_main,
+    recover_admin_account,
+)
+from tests.seed_fixtures import ADMIN_LOGIN_PAYLOAD, TEST_ADMIN_EMAIL
+
+
+def test_google_authenticator_qr_and_breakglass_recovery(
+    seeded_client: TestClient,
+    test_settings: Settings,
+) -> None:
+    """Reset de 2FA/senha no terminal mantém catálogo, gera novo QR Code real e valida TOTP."""
+    with seeded_client.app.state.db_manager.session_factory() as db:
+        initial_products = db.scalar(select(func.count(Product.id))) or 0
+        initial_users = db.scalar(select(func.count(User.id))) or 0
+    assert initial_products > 0
+    assert initial_users >= 2
+
+    # Admin já verificado não recebe QR Code no login comum
+    pre_login = seeded_client.post("/api/v1/auth/login", json=ADMIN_LOGIN_PAYLOAD)
+    assert pre_login.status_code == 200
+    pre_data = pre_login.json()
+    assert pre_data["requires_2fa"] is True
+    assert pre_data["enrollment_required"] is False
+    assert pre_data["totp_qr_data_uri"] is None
+
+    new_password = f"Rec!{secrets.token_hex(6)}9"
+    result = recover_admin_account(
+        settings=test_settings,
+        reset_2fa=True,
+        reset_password=True,
+        new_password=new_password,
+    )
+    assert result.email == TEST_ADMIN_EMAIL
+    assert result.reset_2fa_applied is True
+    assert result.reset_password_applied is True
+
+    # Senha antiga deve ser rejeitada após redefinição
+    old_pw_resp = seeded_client.post("/api/v1/auth/login", json=ADMIN_LOGIN_PAYLOAD)
+    assert old_pw_resp.status_code == 401
+
+    # Novo login deve abrir fluxo de enrollment com QR real (RFC 6238) + 8 códigos únicos
+    new_pw_resp = seeded_client.post(
+        "/api/v1/auth/login",
+        json={"email": TEST_ADMIN_EMAIL, "password": new_password},
+    )
+    assert new_pw_resp.status_code == 200
+    enroll_data = new_pw_resp.json()
+    assert enroll_data["requires_2fa"] is True
+    assert enroll_data["enrollment_required"] is True
+
+    qr_uri = enroll_data["totp_qr_data_uri"]
+    assert isinstance(qr_uri, str)
+    assert qr_uri.startswith("data:image/svg+xml;base64,")
+    svg_xml = base64.b64decode(qr_uri.split(",", 1)[1]).decode("utf-8")
+    assert "<svg" in svg_xml
+
+    otpauth_uri = enroll_data["otpauth_uri"]
+    assert isinstance(otpauth_uri, str)
+    assert otpauth_uri.startswith("otpauth://totp/")
+    assert "algorithm=SHA1" in otpauth_uri
+    assert "digits=6" in otpauth_uri
+    assert "period=30" in otpauth_uri
+    assert len(enroll_data["recovery_codes"]) == 8
+
+    # Validação com código TOTP de 6 dígitos calculado a partir da chave manual
+    totp_code = compute_totp(enroll_data["totp_manual_secret"])
+    verify_resp = seeded_client.post(
+        "/api/v1/auth/2fa/verify",
+        json={"challenge_token": enroll_data["challenge_token"], "code": totp_code},
+    )
+    assert verify_resp.status_code == 200
+    verified = verify_resp.json()
+    assert verified["requires_2fa"] is False
+    assert verified["user"]["totp_verified"] is True
+    assert verified["user"]["role"] == "admin"
+
+    # Próximo login volta ao estado protegido (sem expor novo QR novamente)
+    after_login = seeded_client.post(
+        "/api/v1/auth/login",
+        json={"email": TEST_ADMIN_EMAIL, "password": new_password},
+    )
+    assert after_login.status_code == 200
+    assert after_login.json()["enrollment_required"] is False
+
+    # Banco comercial permanece preservado
+    with seeded_client.app.state.db_manager.session_factory() as db:
+        assert (db.scalar(select(func.count(Product.id))) or 0) == initial_products
+        assert (db.scalar(select(func.count(User.id))) or 0) == initial_users
+
+
+def test_recover_admin_validation_listing_and_env_secret_persistence(
+    seeded_client: TestClient,
+    test_settings: Settings,
+    tmp_path: Path,
+) -> None:
+    """Valida regras de senha na recuperação, listagem segura e persistência do SECRET_KEY."""
+    accounts = list_accounts(test_settings)
+    assert any(acc.email == TEST_ADMIN_EMAIL and acc.role == "admin" for acc in accounts)
+
+    with pytest.raises(ValueError, match="ao menos"):
+        recover_admin_account(settings=test_settings)
+
+    with pytest.raises(ValueError):
+        recover_admin_account(
+            settings=test_settings,
+            reset_password=True,
+            new_password="123",
+        )
+
+    with pytest.raises(ValueError, match="Nenhuma conta"):
+        recover_admin_account(
+            settings=test_settings,
+            email="inexistente@akitem.local",
+            reset_2fa=True,
+        )
+
+    env_file = tmp_path / ".env"
+    env_file.write_text("SECRET_KEY=change-me-on-deploy\nAPP_ENV=development\n", encoding="utf-8")
+    assert ensure_persistent_secret_key(env_file) is True
+    first_content = env_file.read_text(encoding="utf-8")
+    assert "SECRET_KEY=change-me-on-deploy" not in first_content
+    assert "SECRET_KEY=" in first_content
+    assert "APP_ENV=development" in first_content
+
+    # Chamada repetida não sobrescreve a chave real já gravada
+    assert ensure_persistent_secret_key(env_file) is False
+    assert env_file.read_text(encoding="utf-8") == first_content
+
+    # CLI retorna código 1 sem argumentos válidos
+    assert recover_cli_main([]) == 1
+
+
+def test_2fa_ui_exposes_copy_and_download_recovery_buttons(client: TestClient) -> None:
+    """Telas de login da loja e do admin entregam ações para copiar/baixar os 8 códigos."""
+    admin_html = client.get("/admin/login").text
+    assert "admin-2fa-copy-codes-btn" in admin_html
+    assert "admin-2fa-download-codes-btn" in admin_html
+    assert "/static/js/admin.js?v=20261215-2" in admin_html
+
+    store_html = client.get("/login").text
+    assert "auth-2fa-copy-codes-btn" in store_html
+    assert "auth-2fa-download-codes-btn" in store_html
+    assert "/static/js/store.js?v=20261215-2" in store_html

@@ -17,15 +17,86 @@
     return data;
   }
 
-  // Login do painel administrativo
+  // Login do painel administrativo com 2FA obrigatorio (TOTP)
   const setupForm = document.getElementById("admin-setup-form");
+  const loginForm = document.getElementById("admin-login-form");
+  const twoFaPanel = document.getElementById("admin-2fa-panel");
+  const twoFaForm = document.getElementById("admin-2fa-form");
+  let pendingAdminChallenge = null;
+
+  function bindAdminRecoveryActions(codes) {
+    const copyBtn = document.getElementById("admin-2fa-copy-codes-btn");
+    const dlBtn = document.getElementById("admin-2fa-download-codes-btn");
+    const formatted = [
+      "AKITEM AI Commerce - Códigos de recuperação 2FA (uso único)",
+      "Guarde em local seguro:",
+      ...(codes || []),
+    ].join("\n");
+
+    if (copyBtn) {
+      copyBtn.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText((codes || []).join("\n"));
+          copyBtn.textContent = "Códigos copiados!";
+          setTimeout(() => { copyBtn.textContent = "Copiar códigos"; }, 2200);
+        } catch {
+          copyBtn.textContent = "Copie os códigos acima";
+        }
+      };
+    }
+
+    if (dlBtn) {
+      dlBtn.onclick = () => {
+        const blob = new Blob([formatted + "\n"], { type: "text/plain;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "akitem-admin-recovery-codes.txt";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+      };
+    }
+  }
+
+  function renderAdmin2FA(res) {
+    pendingAdminChallenge = res.challenge_token;
+    if (setupForm) setupForm.hidden = true;
+    if (loginForm) loginForm.hidden = true;
+    if (twoFaPanel) twoFaPanel.hidden = false;
+    const enrollBox = document.getElementById("admin-2fa-enroll-box");
+    if (enrollBox) enrollBox.hidden = !res.enrollment_required;
+    if (res.enrollment_required) {
+      const qrEl = document.getElementById("admin-2fa-qr");
+      const secEl = document.getElementById("admin-2fa-secret");
+      const recEl = document.getElementById("admin-2fa-recovery-list");
+      if (qrEl && res.totp_qr_data_uri) qrEl.src = res.totp_qr_data_uri;
+      if (secEl) secEl.textContent = res.totp_manual_secret || "";
+      if (recEl) {
+        recEl.textContent = "";
+        (res.recovery_codes || []).forEach((c) => {
+          const item = document.createElement("code");
+          item.style.padding = "4px 6px";
+          item.style.background = "#fff";
+          item.style.border = "1px solid var(--border)";
+          item.style.borderRadius = "6px";
+          item.textContent = c;
+          recEl.appendChild(item);
+        });
+      }
+      bindAdminRecoveryActions(res.recovery_codes || []);
+    }
+    document.getElementById("admin-2fa-code")?.focus();
+  }
+
   if (setupForm) {
     setupForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       const alertEl = document.getElementById("admin-login-alert");
       alertEl.textContent = "";
       try {
-        await adminApi("/api/v1/auth/setup-admin", {
+        const res = await adminApi("/api/v1/auth/setup-admin", {
           method: "POST",
           body: JSON.stringify({
             full_name: document.getElementById("setup-name").value,
@@ -33,16 +104,20 @@
             password: document.getElementById("setup-password").value,
           }),
         });
+        if (res.requires_2fa) {
+          alertEl.style.color = "var(--ak-blue)";
+          alertEl.textContent = res.message;
+          renderAdmin2FA(res);
+          return;
+        }
         window.location.href = "/admin";
       } catch (err) {
         alertEl.style.color = "var(--danger)";
         alertEl.textContent = err.message;
       }
     });
-    return;
   }
 
-  const loginForm = document.getElementById("admin-login-form");
   if (loginForm) {
     loginForm.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -60,12 +135,46 @@
           await adminApi("/api/v1/auth/logout", { method: "POST" }).catch(() => {});
           throw new Error("Acesso negado: esta conta não possui perfil de administrador.");
         }
+        if (res.requires_2fa) {
+          alertEl.style.color = "var(--ak-blue)";
+          alertEl.textContent = res.message;
+          renderAdmin2FA(res);
+          return;
+        }
         window.location.href = "/admin";
       } catch (err) {
         alertEl.style.color = "var(--danger)";
         alertEl.textContent = err.message;
       }
     });
+  }
+
+  if (twoFaForm) {
+    twoFaForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const alertEl = document.getElementById("admin-login-alert");
+      alertEl.textContent = "";
+      try {
+        const res = await adminApi("/api/v1/auth/2fa/verify", {
+          method: "POST",
+          body: JSON.stringify({
+            challenge_token: pendingAdminChallenge,
+            code: document.getElementById("admin-2fa-code").value,
+          }),
+        });
+        if (res.user?.role !== "admin") {
+          await adminApi("/api/v1/auth/logout", { method: "POST" }).catch(() => {});
+          throw new Error("Acesso negado: esta conta não possui perfil de administrador.");
+        }
+        window.location.href = "/admin";
+      } catch (err) {
+        alertEl.style.color = "var(--danger)";
+        alertEl.textContent = err.message;
+      }
+    });
+  }
+
+  if (setupForm || loginForm) {
     return;
   }
 
@@ -468,6 +577,12 @@
         panel.hidden = panel.dataset.tabPanel !== tabName;
       });
     };
+
+    const params = new URLSearchParams(window.location.search);
+    const initialTab = params.get("tab");
+    if (initialTab && document.querySelector(`.admin-tabs-bar [data-admin-tab="${initialTab}"]`)) {
+      activateTab(initialTab);
+    }
 
     document.querySelectorAll("[data-admin-tab]").forEach((trigger) => {
       trigger.addEventListener("click", () => {
@@ -1057,13 +1172,87 @@
           c.status === "talent_bank" ? "Banco de Talentos" : c.status,
         ]
       );
-      renderOpsRows(
-        "ops-deliveries-tbody",
-        data.deliveries,
-        "Nenhum recebimento de fornecedor agendado ainda.",
-        5,
-        (d) => [`#${d.id}`, d.date, d.window, d.notes, d.status]
-      );
+      const delivTbody = document.getElementById("ops-deliveries-tbody");
+      if (delivTbody) {
+        delivTbody.textContent = "";
+        const delivList = data.deliveries || [];
+        if (!delivList.length) {
+          const tr = document.createElement("tr");
+          const td = document.createElement("td");
+          td.colSpan = 6;
+          td.style.color = "var(--muted)";
+          td.textContent = "Nenhum recebimento de fornecedor agendado ainda.";
+          tr.appendChild(td);
+          delivTbody.appendChild(tr);
+        } else {
+          delivList.forEach((d) => {
+            const tr = document.createElement("tr");
+            const tdId = document.createElement("td");
+            tdId.textContent = `#${d.id}`;
+            const tdDate = document.createElement("td");
+            tdDate.textContent = d.date;
+            const tdWin = document.createElement("td");
+            tdWin.textContent = d.window;
+            const tdNotes = document.createElement("td");
+            tdNotes.textContent = d.notes || "-";
+            const tdSt = document.createElement("td");
+            tdSt.textContent = d.status;
+
+            const tdCal = document.createElement("td");
+            tdCal.style.display = "flex";
+            tdCal.style.flexWrap = "wrap";
+            tdCal.style.gap = "6px";
+            if (d.google_event_link) {
+              const link = document.createElement("a");
+              link.href = d.google_event_link;
+              link.target = "_blank";
+              link.rel = "noopener noreferrer";
+              link.className = "admin-btn admin-btn-ghost";
+              link.style.padding = "4px 10px";
+              link.style.fontSize = "0.76rem";
+              link.textContent = "📅 Abrir no Google";
+              tdCal.appendChild(link);
+            } else {
+              const pushBtn = document.createElement("button");
+              pushBtn.type = "button";
+              pushBtn.className = "admin-btn admin-btn-ghost";
+              pushBtn.style.padding = "4px 10px";
+              pushBtn.style.fontSize = "0.76rem";
+              pushBtn.textContent = d.google_sync_status === "synced" ? "Sincronizado ✓" : "Enviar ao Google";
+              pushBtn.addEventListener("click", async () => {
+                pushBtn.disabled = true;
+                try {
+                  await adminApi(`/api/v1/admin/integrations/deliveries/${d.id}/sync-google`, { method: "POST" });
+                  await loadOperationsPanel();
+                } catch (err) {
+                  pushBtn.textContent = err.message;
+                }
+              });
+              tdCal.appendChild(pushBtn);
+            }
+            if (d.status !== "cancelled" && d.status !== "delivered") {
+              const cancelBtn = document.createElement("button");
+              cancelBtn.type = "button";
+              cancelBtn.className = "admin-btn admin-btn-danger";
+              cancelBtn.style.padding = "4px 10px";
+              cancelBtn.style.fontSize = "0.76rem";
+              cancelBtn.textContent = "Cancelar";
+              cancelBtn.addEventListener("click", async () => {
+                await adminApi(`/api/v1/admin/integrations/deliveries/${d.id}/cancel`, {
+                  method: "POST",
+                  body: JSON.stringify({ reason: "Cancelado pelo painel administrativo" }),
+                });
+                await loadOperationsPanel();
+                await loadIntegrationsPanel();
+              });
+              tdCal.appendChild(cancelBtn);
+            }
+
+            tr.append(tdId, tdDate, tdWin, tdNotes, tdSt, tdCal);
+            delivTbody.appendChild(tr);
+          });
+        }
+      }
       renderOpsRows(
         "ops-reservations-tbody",
         data.reservations,
@@ -1083,6 +1272,461 @@
     }
   }
 
+  async function loadIntegrationsPanel() {
+    if (!document.getElementById("tab-panel-integrations")) return;
+    try {
+      const data = await adminApi("/api/v1/admin/integrations/status");
+      const g = data.google_calendar || {};
+      const w = data.wuzapi || {};
+      const recs = data.recipients || [];
+      const logs = data.dispatch_logs || [];
+
+      const countEl = document.getElementById("tab-integrations-count");
+      if (countEl) {
+        const activeCount = (g.connected ? 1 : 0) + (w.logged_in ? 1 : 0);
+        countEl.textContent = String(activeCount);
+      }
+
+      // Google Calendar card
+      const gPill = document.getElementById("google-status-pill");
+      const gEmail = document.getElementById("google-connected-email");
+      const gMeta = document.getElementById("google-cal-meta");
+      const gSync = document.getElementById("google-last-sync");
+      const gDiscBtn = document.getElementById("google-disconnect-btn");
+      if (gPill) {
+        gPill.className = `status-pill ${g.connected ? "approved" : "pickup"}`;
+        gPill.textContent = g.connected ? "Conectado ✓" : "Desconectado";
+      }
+      if (gEmail) gEmail.textContent = g.connected_email || "Nenhuma conta conectada";
+      if (gMeta) gMeta.textContent = `${g.calendar_id || "primary"} · ${g.timezone || "America/Sao_Paulo"}`;
+      if (gSync) gSync.textContent = g.last_sync_at ? new Date(g.last_sync_at).toLocaleString("pt-BR") : "-";
+      if (gDiscBtn) gDiscBtn.hidden = !g.connected;
+
+      const qParams = new URLSearchParams(window.location.search);
+      const gFeed = document.getElementById("google-feedback");
+      if (gFeed && qParams.get("google") === "connected") {
+        gFeed.style.color = "var(--success)";
+        gFeed.textContent = "Conta Google Calendar conectada com sucesso!";
+      } else if (gFeed && qParams.get("google_error")) {
+        gFeed.style.color = "var(--danger)";
+        gFeed.textContent = `Falha na autenticação Google: ${qParams.get("google_error")}`;
+      }
+
+      // Wuzapi card
+      const wPill = document.getElementById("wuzapi-status-pill");
+      const wUrl = document.getElementById("wuzapi-base-url");
+      const wAdminTok = document.getElementById("wuzapi-admin-token");
+      const wToken = document.getElementById("wuzapi-user-token");
+      const wSecret = document.getElementById("wuzapi-webhook-secret");
+      const wHookUrl = document.getElementById("wuzapi-webhook-url");
+      const wDiscBtn = document.getElementById("wuzapi-disconnect-btn");
+      const qrBox = document.getElementById("wuzapi-qr-box");
+      const qrImg = document.getElementById("wuzapi-qr-img");
+
+      if (wUrl && w.base_url && document.activeElement !== wUrl) wUrl.value = w.base_url;
+      if (wAdminTok && w.has_admin_token) wAdminTok.placeholder = "Configurado no servidor (.env)";
+      if (wToken && w.has_user_token) wToken.placeholder = `Salvo (${w.user_token_masked || "****"})`;
+      if (wSecret && w.has_webhook_secret) wSecret.placeholder = "Segredo salvo (automático)";
+      if (wHookUrl) wHookUrl.value = `${window.location.origin}/api/v1/webhooks/wuzapi`;
+      if (wPill) {
+        wPill.className = `status-pill ${w.logged_in ? "approved" : w.configured || w.has_admin_token ? "packing" : "pickup"}`;
+        wPill.textContent = w.logged_in
+          ? `Pareado (${w.phone_jid || "WhatsApp ativo"})`
+          : w.connected
+          ? "Aguardando leitura do QR Code"
+          : w.configured || w.has_admin_token
+          ? "Pronto para conectar"
+          : "Configure no avançado ou inicie Wuzapi";
+      }
+      if (wDiscBtn) wDiscBtn.hidden = !w.connected && !w.logged_in;
+      if (qrBox && qrImg) {
+        if (w.qr_data_uri && !w.logged_in) {
+          qrImg.src = w.qr_data_uri;
+          qrBox.hidden = false;
+        } else {
+          qrBox.hidden = true;
+        }
+      }
+      syncWuzapiPolling(Boolean(w.connected && !w.logged_in));
+
+      // Aviso se algum setor operacional ainda nao tem destinatario dedicado
+      const warnBanner = document.getElementById("recipients-warning-banner");
+      const warnText = document.getElementById("recipients-warning-text");
+      const autofillBtn = document.getElementById("recipients-autofill-btn");
+      const activeEventSet = new Set(recs.filter((r) => r.is_active).map((r) => r.event_type));
+      const coreLabels = [
+        ["sales_reservation", "Vendas"],
+        ["exchange", "Trocas"],
+        ["delivery_manager", "Gestor de Entregas"],
+        ["human_handoff", "Atendimento Humano"],
+      ];
+      const missingCore = coreLabels.filter(([ev]) => !activeEventSet.has(ev)).map(([, lbl]) => lbl);
+      const pairedDigits = (w.phone_jid || "").endsWith("@s.whatsapp.net")
+        ? w.phone_jid.split("@")[0].split(":")[0]
+        : "";
+      if (warnBanner && warnText) {
+        if (missingCore.length) {
+          warnBanner.hidden = false;
+          warnBanner.style.display = "flex";
+          warnText.textContent = w.logged_in && pairedDigits
+            ? `Setores sem destinatário próprio (${missingCore.join(", ")}). Enquanto você não cadastrar números específicos abaixo, os avisos irão automaticamente para o WhatsApp conectado (${pairedDigits}).`
+            : `Setores sem destinatário ativo: ${missingCore.join(", ")}. Cadastre pelo menos um número abaixo para receber os avisos no WhatsApp.`;
+          if (autofillBtn) autofillBtn.hidden = !(w.logged_in && pairedDigits);
+        } else {
+          warnBanner.hidden = true;
+          warnBanner.style.display = "none";
+          if (autofillBtn) autofillBtn.hidden = true;
+        }
+      }
+      const phoneInput = document.getElementById("recipient-phone");
+      if (phoneInput && pairedDigits && !phoneInput.value) {
+        phoneInput.placeholder = `Ex.: ${pairedDigits}`;
+      }
+
+      // Tabela de destinatarios
+      const recTbody = document.getElementById("recipients-tbody");
+      if (recTbody) {
+        recTbody.textContent = "";
+        if (!recs.length) {
+          renderTableMessage(recTbody, "Nenhum responsável cadastrado. Adicione acima quem recebe reservas, trocas e agendamentos.", "var(--muted)");
+        } else {
+          recs.forEach((rec) => {
+            const tr = document.createElement("tr");
+            const tdEv = document.createElement("td");
+            tdEv.textContent = rec.event_label || rec.event_type;
+            const tdName = document.createElement("td");
+            tdName.textContent = rec.recipient_name;
+            const tdPhone = document.createElement("td");
+            tdPhone.textContent = rec.whatsapp_phone;
+            const tdSt = document.createElement("td");
+            const stPill = document.createElement("span");
+            stPill.className = `status-pill ${rec.is_active ? "approved" : "pickup"}`;
+            stPill.textContent = rec.is_active ? "Ativo" : "Pausado";
+            tdSt.appendChild(stPill);
+
+            const tdAct = document.createElement("td");
+            tdAct.style.display = "flex";
+            tdAct.style.gap = "6px";
+            const tglBtn = document.createElement("button");
+            tglBtn.type = "button";
+            tglBtn.className = "admin-btn admin-btn-ghost";
+            tglBtn.style.padding = "5px 10px";
+            tglBtn.style.fontSize = "0.78rem";
+            tglBtn.textContent = rec.is_active ? "Pausar" : "Ativar";
+            tglBtn.addEventListener("click", async () => {
+              await adminApi(`/api/v1/admin/integrations/recipients/${rec.id}/toggle`, { method: "PATCH" });
+              await loadIntegrationsPanel();
+            });
+            const delBtn = document.createElement("button");
+            delBtn.type = "button";
+            delBtn.className = "admin-btn admin-btn-danger";
+            delBtn.style.padding = "5px 10px";
+            delBtn.style.fontSize = "0.78rem";
+            delBtn.textContent = "Remover";
+            delBtn.addEventListener("click", async () => {
+              await adminApi(`/api/v1/admin/integrations/recipients/${rec.id}`, { method: "DELETE" });
+              await loadIntegrationsPanel();
+            });
+            tdAct.append(tglBtn, delBtn);
+            tr.append(tdEv, tdName, tdPhone, tdSt, tdAct);
+            recTbody.appendChild(tr);
+          });
+        }
+      }
+
+      // Historico de disparos WhatsApp
+      const logTbody = document.getElementById("dispatch-logs-tbody");
+      if (logTbody) {
+        logTbody.textContent = "";
+        if (!logs.length) {
+          const tr = document.createElement("tr");
+          const td = document.createElement("td");
+          td.colSpan = 4;
+          td.style.color = "var(--muted)";
+          td.textContent = "Nenhum disparo registrado ainda.";
+          tr.appendChild(td);
+          logTbody.appendChild(tr);
+        } else {
+          logs.forEach((lg) => {
+            const tr = document.createElement("tr");
+            const tdEv = document.createElement("td");
+            tdEv.textContent = lg.event_type;
+            const tdRef = document.createElement("td");
+            tdRef.textContent = lg.reference_code || "-";
+            const tdRec = document.createElement("td");
+            tdRec.textContent = `${lg.recipient_name}${lg.recipient_phone ? ` (${lg.recipient_phone})` : ""}`;
+            const tdSt = document.createElement("td");
+            tdSt.textContent = lg.status;
+            tr.append(tdEv, tdRef, tdRec, tdSt);
+            logTbody.appendChild(tr);
+          });
+        }
+      }
+    } catch {
+      /* erro de autenticacao tratado pelo servidor */
+    }
+  }
+
+  let wuzapiPollTimer = null;
+  function syncWuzapiPolling(shouldPoll) {
+    if (shouldPoll && !wuzapiPollTimer) {
+      wuzapiPollTimer = window.setInterval(async () => {
+        try {
+          const st = await adminApi("/api/v1/admin/integrations/wuzapi/status");
+          await loadIntegrationsPanel();
+          if (st.logged_in) {
+            const feed = document.getElementById("wuzapi-feedback");
+            if (feed) {
+              feed.style.color = "var(--success)";
+              feed.textContent = "WhatsApp conectado e pareado com sucesso!";
+            }
+          }
+        } catch {
+          /* ignora erro transitorio de polling */
+        }
+      }, 2500);
+    } else if (!shouldPoll && wuzapiPollTimer) {
+      window.clearInterval(wuzapiPollTimer);
+      wuzapiPollTimer = null;
+    }
+  }
+
+  function initIntegrationsControls() {
+    document.getElementById("integrations-refresh-btn")?.addEventListener("click", loadIntegrationsPanel);
+
+    document.getElementById("google-connect-btn")?.addEventListener("click", async () => {
+      const feed = document.getElementById("google-feedback");
+      if (feed) feed.textContent = "";
+      try {
+        const res = await adminApi("/api/v1/admin/integrations/google/authorize");
+        window.location.href = res.authorize_url;
+      } catch (err) {
+        if (feed) {
+          feed.style.color = "var(--danger)";
+          feed.textContent = err.message;
+        }
+      }
+    });
+
+    document.getElementById("google-sync-btn")?.addEventListener("click", async () => {
+      const feed = document.getElementById("google-feedback");
+      try {
+        const res = await adminApi("/api/v1/admin/integrations/google/sync", { method: "POST" });
+        if (feed) {
+          feed.style.color = "var(--success)";
+          feed.textContent = `Sincronizado: ${res.checked} evento(s) verificados, ${res.updated} atualizado(s), ${res.cancelled} cancelado(s).`;
+        }
+        await loadIntegrationsPanel();
+        await loadOperationsPanel();
+      } catch (err) {
+        if (feed) {
+          feed.style.color = "var(--danger)";
+          feed.textContent = err.message;
+        }
+      }
+    });
+
+    document.getElementById("google-disconnect-btn")?.addEventListener("click", async () => {
+      await adminApi("/api/v1/admin/integrations/google/disconnect", { method: "POST" });
+      await loadIntegrationsPanel();
+    });
+
+    document.getElementById("wuzapi-config-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const feed = document.getElementById("wuzapi-feedback");
+      try {
+        await adminApi("/api/v1/admin/integrations/wuzapi/config", {
+          method: "PUT",
+          body: JSON.stringify({
+            base_url: document.getElementById("wuzapi-base-url").value.trim(),
+            user_token: document.getElementById("wuzapi-user-token").value.trim() || null,
+            webhook_secret: document.getElementById("wuzapi-webhook-secret").value.trim() || null,
+          }),
+        });
+        if (feed) {
+          feed.style.color = "var(--success)";
+          feed.textContent = "Configuração Wuzapi salva com criptografia.";
+        }
+        await loadIntegrationsPanel();
+      } catch (err) {
+        if (feed) {
+          feed.style.color = "var(--danger)";
+          feed.textContent = err.message;
+        }
+      }
+    });
+
+    document.getElementById("wuzapi-connect-btn")?.addEventListener("click", async () => {
+      const feed = document.getElementById("wuzapi-feedback");
+      const btn = document.getElementById("wuzapi-connect-btn");
+      if (btn) btn.disabled = true;
+      if (feed) {
+        feed.style.color = "var(--ak-blue)";
+        feed.textContent = "Conectando ao Wuzapi e preparando o QR Code...";
+      }
+      try {
+        const res = await adminApi("/api/v1/admin/integrations/wuzapi/provision", {
+          method: "POST",
+          body: JSON.stringify({
+            base_url: document.getElementById("wuzapi-base-url")?.value.trim() || null,
+            admin_token: document.getElementById("wuzapi-admin-token")?.value.trim() || null,
+            user_token: document.getElementById("wuzapi-user-token")?.value.trim() || null,
+            webhook_secret: document.getElementById("wuzapi-webhook-secret")?.value.trim() || null,
+          }),
+        });
+        if (feed) {
+          feed.style.color = res.logged_in ? "var(--success)" : "var(--ak-blue)";
+          feed.textContent = res.logged_in
+            ? "WhatsApp já está conectado e pareado!"
+            : "QR Code pronto! Aponte a câmera do WhatsApp da loja abaixo.";
+        }
+        await loadIntegrationsPanel();
+      } catch (err) {
+        if (feed) {
+          feed.style.color = "var(--danger)";
+          feed.textContent = err.message;
+        }
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+
+    document.getElementById("wuzapi-status-btn")?.addEventListener("click", async () => {
+      await adminApi("/api/v1/admin/integrations/wuzapi/status");
+      await loadIntegrationsPanel();
+    });
+
+    document.getElementById("wuzapi-disconnect-btn")?.addEventListener("click", async () => {
+      await adminApi("/api/v1/admin/integrations/wuzapi/disconnect", { method: "POST" });
+      await loadIntegrationsPanel();
+    });
+
+    document.getElementById("wuzapi-test-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const feed = document.getElementById("wuzapi-feedback");
+      const phone = document.getElementById("wuzapi-test-phone")?.value.trim();
+      if (!phone) return;
+      try {
+        await adminApi("/api/v1/admin/integrations/wuzapi/test", {
+          method: "POST",
+          body: JSON.stringify({ phone }),
+        });
+        if (feed) {
+          feed.style.color = "var(--success)";
+          feed.textContent = `Mensagem de teste enviada para ${phone}!`;
+        }
+      } catch (err) {
+        if (feed) {
+          feed.style.color = "var(--danger)";
+          feed.textContent = err.message;
+        }
+      }
+    });
+
+    document.getElementById("recipients-autofill-btn")?.addEventListener("click", async () => {
+      const feed = document.getElementById("recipient-feedback");
+      try {
+        const res = await adminApi("/api/v1/admin/integrations/recipients/auto-fill-connected", {
+          method: "POST",
+        });
+        if (feed) {
+          feed.style.color = "var(--success)";
+          feed.textContent = res.created_event_types?.length
+            ? `WhatsApp ${res.phone} vinculado automaticamente aos setores configurados!`
+            : `Todos os setores já possuíam configuração cadastrada.`;
+        }
+        await loadIntegrationsPanel();
+      } catch (err) {
+        if (feed) {
+          feed.style.color = "var(--danger)";
+          feed.textContent = err.message;
+        }
+      }
+    });
+
+    document.getElementById("recipient-add-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const feed = document.getElementById("recipient-feedback");
+      try {
+        await adminApi("/api/v1/admin/integrations/recipients", {
+          method: "POST",
+          body: JSON.stringify({
+            event_type: document.getElementById("recipient-event-type").value,
+            recipient_name: document.getElementById("recipient-name").value.trim(),
+            whatsapp_phone: document.getElementById("recipient-phone").value.trim(),
+          }),
+        });
+        document.getElementById("recipient-name").value = "";
+        document.getElementById("recipient-phone").value = "";
+        if (feed) {
+          feed.style.color = "var(--success)";
+          feed.textContent = "Responsável adicionado com sucesso!";
+        }
+        await loadIntegrationsPanel();
+      } catch (err) {
+        if (feed) {
+          feed.style.color = "var(--danger)";
+          feed.textContent = err.message;
+        }
+      }
+    });
+
+    let rotateChallengeToken = null;
+    document.getElementById("admin-rotate-2fa-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const feed = document.getElementById("admin-2fa-rotate-feedback");
+      const curCode = document.getElementById("admin-rotate-current-code")?.value.trim();
+      if (!curCode) return;
+      try {
+        const res = await adminApi("/api/v1/auth/2fa/rotate", {
+          method: "POST",
+          body: JSON.stringify({ current_code: curCode }),
+        });
+        rotateChallengeToken = res.challenge_token;
+        const box = document.getElementById("admin-2fa-rotate-box");
+        const img = document.getElementById("admin-2fa-rotate-qr");
+        const codesEl = document.getElementById("admin-2fa-rotate-codes");
+        if (box && img && codesEl) {
+          img.src = res.totp_qr_data_uri;
+          codesEl.textContent = `Códigos de recuperação (uso único): ${(res.recovery_codes || []).join(" · ")}`;
+          box.hidden = false;
+        }
+        if (feed) {
+          feed.style.color = "var(--ak-blue)";
+          feed.textContent = "Escaneie o novo QR Code no autenticador e confirme o código abaixo.";
+        }
+      } catch (err) {
+        if (feed) {
+          feed.style.color = "var(--danger)";
+          feed.textContent = err.message;
+        }
+      }
+    });
+
+    document.getElementById("admin-rotate-confirm-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const feed = document.getElementById("admin-2fa-rotate-feedback");
+      const newCode = document.getElementById("admin-rotate-new-code")?.value.trim();
+      if (!rotateChallengeToken || !newCode) return;
+      try {
+        await adminApi("/api/v1/auth/2fa/verify", {
+          method: "POST",
+          body: JSON.stringify({ challenge_token: rotateChallengeToken, code: newCode }),
+        });
+        rotateChallengeToken = null;
+        if (feed) {
+          feed.style.color = "var(--success)";
+          feed.textContent = "Novo 2FA ativado e validado com sucesso!";
+        }
+      } catch (err) {
+        if (feed) {
+          feed.style.color = "var(--danger)";
+          feed.textContent = err.message;
+        }
+      }
+    });
+  }
+
   async function refreshAll() {
     await Promise.all([
       loadDashboardAnalytics(),
@@ -1090,6 +1734,7 @@
       loadDocuments(),
       loadHandoffs(),
       loadOperationsPanel(),
+      loadIntegrationsPanel(),
     ]);
   }
 
@@ -1098,6 +1743,7 @@
   document.addEventListener("DOMContentLoaded", () => {
     initAdminTabs();
     initDashboardControls();
+    initIntegrationsControls();
     refreshAll();
   });
 })();

@@ -7,27 +7,32 @@ from typing import Any
 
 from app.agents.base import (
     bump_iteration,
+    extract_json_fields_with_llm,
+    extract_payment_method,
+    extract_phone,
     extract_product_search_term,
     extract_sku,
+    humanize_agent_reply,
     next_trace,
 )
 from app.agents.state import AgentRuntime, AgentState
-from app.services.staff_notifications import (
-    build_stock_exchange_message,
-    dispatch_staff_notification,
-)
+from app.timezone_utils import format_brasilia_clock_context, validate_store_visit_schedule_brasilia
 from app.tools.registry import execute_authorized_tool
 
 EXCHANGE_SYSTEM_PROMPT = (
-    "Você é o Agente de Trocas da AKITEM. Colete número do pedido, nome do cliente, forma de pagamento, "
-    "foto do produto (opcional) e dia/horário preferido para a troca na loja; oriente levar o produto na "
-    "embalagem sem marcas de uso com nota fiscal para perícia e encaminhe aviso aos responsáveis do estoque. "
-    "Sem emojis e sem markdown."
+    "Você é o Agente de Trocas da AKITEM. Colete número do pedido, nome do cliente, telefone/WhatsApp, "
+    "forma de pagamento, produto solicitado para troca, motivo da troca e dia/horário (horário de Brasília) "
+    "para ir até a loja; oriente levar o produto na embalagem original com nota fiscal para perícia técnica na loja "
+    "para verificar se é defeito de fabricação ou mau uso. Sem emojis e sem markdown."
 )
 
 _SCHEDULE_RE = re.compile(
-    r"((?:dia\s+\d{1,2}/\d{1,2}(?:/\d{2,4})?|amanh[ãa]|hoje|\b20\d{2}-\d{2}-\d{2}\b)"
-    r"(?:\s*(?:[àa]s|as)?\s*\d{1,2}(?::\d{2}|h\d{0,2}))?)",
+    r"("
+    r"(?:dia\s+\d{1,2}/\d{1,2}(?:/\d{2,4})?|amanh[ãa]|hoje|"
+    r"(?:segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado)(?:\s*-?\s*feira)?|\b20\d{2}-\d{2}-\d{2}\b)"
+    r"(?:\s*(?:[àa]s|as|de|pela)?\s*(?:\d{1,2}(?::\d{2}|h\d{0,2}|\s*horas?)|manh[ãa]|tarde|noite))?"
+    r"|(?:[àa]s|as)?\s*\b(?:0?[89]|1\d|2[0-3])(?::[0-5]\d|h\d{0,2}|\s*horas)\b"
+    r")",
     re.IGNORECASE,
 )
 
@@ -39,33 +44,33 @@ _ORDER_NUM_RE = re.compile(
 )
 
 _NAME_RE = re.compile(
-    r"(?:meu nome [ée]|me chamo|nome(?:\s+do\s+cliente)?\s*[:\-]|cliente\s*[:\-]|sou\s+(?:o|a)?)\s*"
-    r"([A-ZÀ-Ÿa-zà-ÿ]+(?:\s+[A-ZÀ-Ÿa-zà-ÿ]+){1,3})",
+    r"(?:meu nome [ée]|me chamo|nome(?:\s+do\s+cliente)?\s*[:\-]?|cliente\s*[:\-]|sou\s+(?:o|a)\s+)"
+    r"([A-ZÀ-Ÿa-zà-ÿ]+(?:\s+[A-ZÀ-Ÿa-zà-ÿ]+){0,3})",
     re.IGNORECASE,
 )
 
-_PAYMENT_PATTERNS: tuple[tuple[str, str], ...] = (
-    ("pix", "PIX"),
-    ("cartão de crédito", "Cartão de Crédito"),
-    ("cartao de credito", "Cartão de Crédito"),
-    ("crédito", "Cartão de Crédito"),
-    ("credito", "Cartão de Crédito"),
-    ("cartão de débito", "Cartão de Débito"),
-    ("cartao de debito", "Cartão de Débito"),
-    ("débito", "Cartão de Débito"),
-    ("debito", "Cartão de Débito"),
-    ("cartão", "Cartão"),
-    ("cartao", "Cartão"),
-    ("dinheiro", "Dinheiro"),
-    ("boleto", "Boleto Bancário"),
+_EXCHANGE_GENERIC_START_RE = re.compile(
+    r"^\s*(?:oi|ol[áa]|bom dia|boa tarde|boa noite)?\s*[,!]?\s*"
+    r"(?:eu\s+)?(?:quero|queria|gostaria\s+de|preciso|desejo)\s+(?:solicitar\s+)?(?:uma\s+)?troca(?:\s+de\s+(?:um\s+)?produto)?[.!?\s]*$",
+    re.IGNORECASE,
 )
 
-_NON_NAME_WORDS = {
-    "quero", "preciso", "trocar", "troca", "pedido", "numero", "número", "pagamento",
-    "forma", "paguei", "pix", "cartao", "cartão", "credito", "crédito", "debito",
-    "débito", "dinheiro", "boleto", "produto", "defeito", "nota", "fiscal", "loja",
-    "cafeteira", "chaleira", "garrafa", "caixa", "fone", "luminaria", "difusor",
-}
+_REASON_CUES = (
+    "defeito", "quebr", "avaria", "risco", "nao liga", "não liga",
+    "nao funciona", "não funciona", "nao esquenta", "não esquenta",
+    "parou", "trinc", "vaz", "barulho", "errad", "veio", "faltando",
+    "danific", "problema", "estrag", "motivo", "mancha", "nao carrega", "não carrega",
+)
+
+_EXPLICIT_PRODUCT_RE = re.compile(
+    r"(?:produto\s*(?:para troca|trocado|solicitado)?\s*[:\-]\s*)([^,\n;]{3,80})",
+    re.IGNORECASE,
+)
+
+_EXPLICIT_REASON_RE = re.compile(
+    r"(?:motivo(?:\s+da\s+troca)?\s*[:\-]\s*)([^,\n;]{4,180})",
+    re.IGNORECASE,
+)
 
 
 def _extract_order_number(text: str) -> str | None:
@@ -74,38 +79,44 @@ def _extract_order_number(text: str) -> str | None:
         raw = m.group(1) or m.group(2) or m.group(3)
         if raw and any(ch.isdigit() for ch in raw):
             return raw.strip().upper()
-    # Aceita codigo numerico isolado (ex.: "4580, Maria Silva, PIX")
-    nums = re.findall(r"\b\d{4,12}\b", text)
+    # Evita confundir horario (ex: 14:00) ou telefone com pedido
+    scrubbed = re.sub(r"\b\d{1,2}[:h]\d{0,2}\b", " ", text, flags=re.IGNORECASE)
+    nums = re.findall(r"\b\d{4,7}\b", scrubbed)
     if nums:
         return nums[0]
     return None
 
 
-def _extract_payment_method(text: str) -> str | None:
-    lower = text.lower()
-    for kw, label in _PAYMENT_PATTERNS:
-        if kw in lower:
-            return label
-    return None
+_NON_NAME_WORDS = {
+    "quero", "preciso", "trocar", "troca", "pedido", "numero", "número", "pagamento",
+    "forma", "paguei", "pix", "cartao", "cartão", "credito", "crédito", "debito",
+    "débito", "dinheiro", "boleto", "produto", "defeito", "nota", "fiscal", "loja",
+    "telefone", "whatsapp", "celular", "fone", "nome", "cliente", "motivo", "horario",
+    "horário", "amanha", "amanhã", "hoje", "cafeteira", "chaleira", "garrafa",
+    "caixa", "luminaria", "difusor",
+}
 
 
 def _extract_customer_name(text: str) -> str | None:
     m = _NAME_RE.search(text)
     if m:
         candidate = re.split(
-            r"\b(?:paguei|pagamento|pedido|via|no|na|com|por|da|do|porque)\b",
+            r"[,;\n]|\b(?:paguei|pagamento|pedido|via|no|na|com|por|da|do|porque|telefone|whats(?:app)?|celular)\b",
             m.group(1).strip(),
             maxsplit=1,
             flags=re.IGNORECASE,
         )[0].strip(" ,.-")
-        if len(candidate.split()) >= 2:
-            return candidate.title()
+        words = [w for w in candidate.split() if w.lower() not in {"nome", "cliente", "meu"}]
+        if words and not any(w.lower() in _NON_NAME_WORDS for w in words):
+            return " ".join(words).title()
 
-    # Fallback para respostas separadas por virgula ou linha (ex.: "Pedido 4580, Carlos Souza, PIX")
+    # Fallback para respostas separadas por virgula ou linha (ex.: "Nome Luiz, 1199999999, PIX")
     for part in re.split(r"[,;\n]+", text):
-        cleaned = part.strip(" .:-")
+        cleaned = re.sub(r"^(?:nome(?:\s+do\s+cliente)?|cliente)\s*[:\-]?\s*", "", part.strip(), flags=re.IGNORECASE).strip(" .:-")
         words = cleaned.split()
-        if 2 <= len(words) <= 4 and all(w.isalpha() for w in words):
+        if 1 <= len(words) <= 4 and all(w.isalpha() for w in words):
+            if len(words) == 1 and not re.match(r"^(?:nome|cliente|meu)\b", part.strip(), re.IGNORECASE):
+                continue
             if not any(w.lower() in _NON_NAME_WORDS for w in words):
                 return " ".join(words).title()
     return None
@@ -113,7 +124,22 @@ def _extract_customer_name(text: str) -> str | None:
 
 def _extract_preferred_schedule(text: str) -> str | None:
     m = _SCHEDULE_RE.search(text)
-    return m.group(1).strip() if m else None
+    if not m:
+        return None
+    val = m.group(1).strip(" ,.-")
+    return val if len(val) >= 2 else None
+
+
+def _extract_exchange_reason(text: str) -> str | None:
+    if _EXCHANGE_GENERIC_START_RE.match(text or ""):
+        return None
+    exp = _EXPLICIT_REASON_RE.search(text or "")
+    if exp:
+        return exp.group(1).strip()
+    lower = (text or "").lower()
+    if any(kw in lower for kw in _REASON_CUES):
+        return text.strip()[:240]
+    return None
 
 
 def make_exchange_node(runtime: AgentRuntime):
@@ -132,13 +158,16 @@ def make_exchange_node(runtime: AgentRuntime):
 
         found_order = _extract_order_number(message)
         found_name = _extract_customer_name(message)
-        found_payment = _extract_payment_method(message)
+        found_phone = extract_phone(message) or recent_entities.get("whatsapp_sender_phone")
+        found_payment = extract_payment_method(message)
         found_schedule = _extract_preferred_schedule(message)
 
         if found_order:
             draft["order_number"] = found_order
         if found_name:
             draft["customer_name"] = found_name
+        if found_phone:
+            draft["customer_phone"] = str(found_phone)
         if found_payment:
             draft["payment_method"] = found_payment
         if found_schedule:
@@ -151,7 +180,7 @@ def make_exchange_node(runtime: AgentRuntime):
             if media_ctx.get("summary"):
                 draft["photo_summary"] = str(media_ctx["summary"])[:200]
 
-        # Tenta identificar produto ou observacao se mencionado pelo cliente
+        # Tenta identificar produto solicitado para troca e o motivo
         sku = extract_sku(message)
         if sku and not draft.get("product_id"):
             prod_res = execute_authorized_tool(
@@ -164,51 +193,162 @@ def make_exchange_node(runtime: AgentRuntime):
             if prod_res.get("ok"):
                 draft["product_id"] = prod_res["data"]["id"]
                 draft["product_description"] = f"{prod_res['data']['name']} ({prod_res['data']['sku']})"
-        elif not draft.get("product_id"):
-            term = extract_product_search_term(message)
-            if term and len(term) >= 4:
-                s_res = execute_authorized_tool(
-                    agent_name="exchange",
-                    tool_name="search_products",
-                    tool_args={"query": term, "limit": 1},
-                    ctx=runtime.tool_ctx,
-                )
-                new_tools.append(s_res)
-                items = s_res.get("data", {}).get("items", []) if s_res.get("ok") else []
-                if items:
-                    draft["product_id"] = items[0]["id"]
-                    draft["product_description"] = f"{items[0]['name']} ({items[0]['sku']})"
+        elif not draft.get("product_description"):
+            exp_prod = _EXPLICIT_PRODUCT_RE.search(message)
+            if exp_prod:
+                draft["product_description"] = exp_prod.group(1).strip()[:120]
+            else:
+                ignored_generic = {
+                    "quero", "queria", "gostaria", "preciso", "trocar", "troca", "solicitar",
+                    "pedido", "defeito", "pix", "nome", "cliente", "pagamento", "paguei",
+                    "forma", "numero", "número", "amanhã", "amanha", "hoje", "debito", "débito",
+                    "credito", "crédito", "cartao", "cartão", "dinheiro", "boleto", "motivo",
+                    "produto", "comprei", "veio", "com", "para", "posso", "aqui", "loja",
+                    "telefone", "whatsapp", "celular", "hora", "horas", "horario", "horário",
+                    "segunda", "terca", "terça", "quarta", "quinta", "sexta", "sabado", "sábado",
+                    "parou", "funciona", "esquenta", "liga", "quebrou", "quebrado", "avaria",
+                }
+                tokens = re.findall(r"[A-Za-zÀ-ÿ0-9-]+", message)
+                cand_terms = [
+                    tok
+                    for tok in tokens
+                    if len(tok) >= 4 and tok.lower() not in ignored_generic and not tok.isdigit()
+                ]
+                for cand in cand_terms[:4]:
+                    s_res = execute_authorized_tool(
+                        agent_name="exchange",
+                        tool_name="search_products",
+                        tool_args={"query": cand, "limit": 1},
+                        ctx=runtime.tool_ctx,
+                    )
+                    new_tools.append(s_res)
+                    items = s_res.get("data", {}).get("items", []) if s_res.get("ok") else []
+                    if items:
+                        draft["product_id"] = items[0]["id"]
+                        draft["product_description"] = f"{items[0]['name']} ({items[0]['sku']})"
+                        break
 
-        if any(kw in message.lower() for kw in ("defeito", "quebr", "avaria", "risco", "nao liga", "não liga", "obs", "motivo")):
-            draft["observation"] = message
+        found_reason = _extract_exchange_reason(message)
+        if found_reason and not draft.get("observation"):
+            draft["observation"] = found_reason
+
+        # Se algum dos 7 campos obrigatorios faltar, usa Gemini para extracao conversacional
+        required_keys = (
+            "order_number",
+            "customer_name",
+            "customer_phone",
+            "payment_method",
+            "product_description",
+            "observation",
+            "preferred_schedule",
+        )
+        if runtime.llm is not None and not all(draft.get(k) for k in required_keys):
+            llm_fields = extract_json_fields_with_llm(
+                runtime=runtime,
+                extraction_goal=(
+                    "Extraia os dados informados pelo cliente para solicitação de troca de produto. "
+                    f"{format_brasilia_clock_context()}"
+                ),
+                state=state,
+                schema_hint=(
+                    '{"order_number": "codigo ou numero do pedido ou null", '
+                    '"customer_name": "apenas o nome do cliente (sem palavra Nome) ou null", '
+                    '"customer_phone": "telefone/whatsapp com DDD ou null", '
+                    '"payment_method": "PIX, Cartão de Crédito, Cartão de Débito, Dinheiro ou Boleto ou null", '
+                    '"product_description": "qual produto o cliente quer trocar ou null", '
+                    '"defect_observation": "motivo/defeito relatado para a troca ou null", '
+                    '"preferred_schedule": "dia e horario para levar a loja em Brasilia ou null"}'
+                ),
+                include_history=bool(recent_entities.get("exchange_in_progress")),
+            )
+            if not draft.get("order_number") and llm_fields.get("order_number"):
+                raw_ord = str(llm_fields["order_number"]).strip()
+                if any(ch.isdigit() for ch in raw_ord) and len(raw_ord) <= 32:
+                    draft["order_number"] = raw_ord.upper()
+            if not draft.get("customer_name") and llm_fields.get("customer_name"):
+                cand_name = re.sub(
+                    r"^(?:nome(?:\s+do\s+cliente)?|cliente)\s*[:\-]?\s*",
+                    "",
+                    str(llm_fields["customer_name"]).strip(),
+                    flags=re.IGNORECASE,
+                ).strip()
+                if (
+                    cand_name
+                    and 2 <= len(cand_name) <= 80
+                    and cand_name.lower() not in _NON_NAME_WORDS
+                    and not any(ch.isdigit() for ch in cand_name)
+                ):
+                    draft["customer_name"] = cand_name.title()
+            if not draft.get("customer_phone") and llm_fields.get("customer_phone"):
+                digits = re.sub(r"\D", "", str(llm_fields["customer_phone"]))
+                if 8 <= len(digits) <= 15:
+                    draft["customer_phone"] = str(llm_fields["customer_phone"]).strip()
+            if not draft.get("payment_method") and llm_fields.get("payment_method"):
+                norm_pay = extract_payment_method(str(llm_fields["payment_method"]))
+                draft["payment_method"] = norm_pay or str(llm_fields["payment_method"]).strip()
+            if not draft.get("product_description") and llm_fields.get("product_description"):
+                p_txt = str(llm_fields["product_description"]).strip()[:120]
+                if p_txt and p_txt.lower() not in {"produto", "produto informado no pedido", "um produto"}:
+                    draft["product_description"] = p_txt
+            if not draft.get("observation") and llm_fields.get("defect_observation"):
+                d_txt = str(llm_fields["defect_observation"]).strip()[:240]
+                if d_txt and not _EXCHANGE_GENERIC_START_RE.match(d_txt):
+                    draft["observation"] = d_txt
+            if not draft.get("preferred_schedule") and llm_fields.get("preferred_schedule"):
+                draft["preferred_schedule"] = str(llm_fields["preferred_schedule"]).strip()[:80]
+
+        schedule_notice: str | None = None
+        if draft.get("preferred_schedule"):
+            valid_sched, sched_err = validate_store_visit_schedule_brasilia(str(draft["preferred_schedule"]))
+            if not valid_sched:
+                draft.pop("preferred_schedule", None)
+                schedule_notice = sched_err
 
         missing: list[str] = []
         if not draft.get("order_number"):
             missing.append("Número do pedido")
         if not draft.get("customer_name"):
-            missing.append("Nome completo do cliente")
+            missing.append("Nome do cliente")
+        if not draft.get("customer_phone"):
+            missing.append("Telefone / WhatsApp com DDD")
         if not draft.get("payment_method"):
             missing.append("Forma de pagamento utilizada (ex.: PIX, Cartão de Crédito, Débito ou Dinheiro)")
+        if not draft.get("product_description"):
+            missing.append("Qual produto deseja trocar")
+        if not draft.get("observation"):
+            missing.append("Motivo da troca ou defeito apresentado")
+        if not draft.get("preferred_schedule"):
+            missing.append("Dia e horário que pretende ir até a loja (horário de Brasília)")
 
-        # Enquanto faltar algum dado obrigatorio, coleta antes de finalizar e encaminhar
+        # Enquanto faltar algum dos 7 dados obrigatorios, coleta antes de finalizar e encaminhar
         if missing:
             collected_lines: list[str] = []
             if draft.get("order_number"):
                 collected_lines.append(f"Número do pedido: {draft['order_number']}")
             if draft.get("customer_name"):
                 collected_lines.append(f"Nome do cliente: {draft['customer_name']}")
+            if draft.get("customer_phone"):
+                collected_lines.append(f"Telefone: {draft['customer_phone']}")
             if draft.get("payment_method"):
                 collected_lines.append(f"Forma de pagamento: {draft['payment_method']}")
+            if draft.get("product_description"):
+                collected_lines.append(f"Produto: {draft['product_description']}")
+            if draft.get("observation"):
+                collected_lines.append(f"Motivo: {draft['observation']}")
             if draft.get("preferred_schedule"):
-                collected_lines.append(f"Dia/horário preferido: {draft['preferred_schedule']}")
+                collected_lines.append(f"Horário na loja (Brasília): {draft['preferred_schedule']}")
             if draft.get("photo_received"):
                 collected_lines.append("Foto do produto: anexada com sucesso")
 
             intro = (
-                "Vou redirecionar seu atendimento para o setor responsável de trocas. "
-                "Antes de encaminhar, preciso confirmar alguns dados com você:"
-                if not collected_lines
-                else "Anotei os dados que você já enviou. Para concluir o encaminhamento ao setor de trocas, só falta confirmar:"
+                schedule_notice
+                if schedule_notice
+                else (
+                    "Vou redirecionar seu atendimento para o setor responsável de trocas. "
+                    "Antes de encaminhar, preciso confirmar alguns dados com você:"
+                    if not collected_lines
+                    else "Anotei os dados que você já enviou. Para concluir o encaminhamento ao setor de trocas, só falta confirmar:"
+                )
             )
             collected_block = (
                 "\n\nDados já informados:\n" + "\n".join(collected_lines)
@@ -217,12 +357,27 @@ def make_exchange_node(runtime: AgentRuntime):
             )
             missing_block = "\n".join(f"- {item}" for item in missing)
             reminder = (
-                "Se quiser, você também pode enviar uma foto do produto, informar o melhor dia/horário "
-                "para ir até a loja ou acrescentar uma observação sobre o defeito.\n"
-                "Lembrando que, para a perícia presencial, é necessário levar o produto até a loja na embalagem original, "
-                "sem marcas de uso, junto com a nota fiscal."
+                "Se quiser, você também pode enviar uma foto do produto por aqui.\n"
+                "Lembrando que, para a perícia técnica presencial, é necessário levar o produto até a loja "
+                "na embalagem original com a nota fiscal, para avaliarmos se o problema veio de fábrica ou por mau uso."
             )
-            reply = f"{intro}{collected_block}\n\n{missing_block}\n\n{reminder}"
+            fallback_reply = f"{intro}{collected_block}\n\n{missing_block}\n\n{reminder}"
+            reply = humanize_agent_reply(
+                agent_name="exchange",
+                role_instruction=(
+                    "Você é o atendente do setor de trocas da loja AKITEM. Converse de forma humana, natural e acolhedora.\n"
+                    f"Dados já coletados nesta conversa: {collected_lines or 'nenhum ainda'}.\n"
+                    f"Dados que AINDA FALTAM para encaminhar a troca: {missing}.\n"
+                    + (f"Aviso de horário de Brasília fora do expediente: {schedule_notice}\n" if schedule_notice else "")
+                    + "Regras:\n"
+                    "- Confirme brevemente apenas o que o cliente acabou de mandar (sem reler tudo como formulário).\n"
+                    "- Peça de forma natural APENAS os dados que ainda faltam (incluindo produto, motivo da troca e dia/horário em Brasília caso faltem).\n"
+                    "- Explique com gentileza que na loja será feita uma perícia para verificar se o defeito é de fabricação ou de uso, devendo levar na embalagem original com nota fiscal."
+                ),
+                state=state,
+                runtime=runtime,
+                fallback_reply=fallback_reply,
+            )
 
             extracted = dict(state.get("extracted_entities") or {})
             extracted["exchange_in_progress"] = True
@@ -255,7 +410,10 @@ def make_exchange_node(runtime: AgentRuntime):
                 "defect_description": observation,
                 "order_number": draft["order_number"],
                 "customer_name": draft["customer_name"],
+                "customer_phone": draft["customer_phone"],
                 "payment_method": draft["payment_method"],
+                "preferred_schedule": draft.get("preferred_schedule"),
+                "has_photo": bool(draft.get("photo_received")),
                 "product_id": draft.get("product_id"),
                 "product_description": draft.get("product_description"),
                 "notes": combined_notes,
@@ -266,22 +424,13 @@ def make_exchange_node(runtime: AgentRuntime):
 
         if ex_res.get("ok"):
             edata = ex_res["data"]
-            stock_alert = build_stock_exchange_message(
-                customer_name=draft["customer_name"],
-                product_label=edata.get("product_description") or "produto informado no pedido",
-                order_number=draft["order_number"],
-                payment_method=draft["payment_method"],
-                defect_description=observation,
-                protocol=edata["protocol"],
-                preferred_schedule=draft.get("preferred_schedule"),
-                has_photo=bool(draft.get("photo_received")),
-            )
-            dispatch_staff_notification(
-                department="estoque",
-                event_type="exchange",
-                message=stock_alert,
-                reference_code=edata["protocol"],
-            )
+            staff_notif = edata.get("staff_notification") or {}
+            wuzapi_sent_count = int(staff_notif.get("wuzapi_sent_count") or 0)
+            sched_suffix = f" | {draft['preferred_schedule']}" if draft.get("preferred_schedule") else ""
+            handoff_reason = (
+                f"Troca {edata['protocol']} | {draft['customer_name']} ({draft['customer_phone']}) "
+                f"| Pedido {draft['order_number']} | {draft['payment_method']}{sched_suffix}"
+            )[:200]
 
             obs_line = (
                 f"\nObservação registrada: {draft['observation']}"
@@ -299,21 +448,43 @@ def make_exchange_node(runtime: AgentRuntime):
                 if edata.get("product_description")
                 else ""
             )
+            channel_status = (
+                "e encaminhada via WhatsApp para o setor responsável de trocas e para a equipe do estoque."
+                if wuzapi_sent_count > 0
+                else "e encaminhada na fila interna para o setor responsável de trocas e para a equipe do estoque."
+            )
             draft_reply = (
                 f"Perfeito, {draft['customer_name']}. Sua solicitação de troca foi registrada sob o protocolo {edata['protocol']} "
-                "e encaminhada para o setor responsável de trocas e para a equipe do estoque.\n\n"
+                f"{channel_status}\n\n"
                 f"Número do pedido: {draft['order_number']}\n"
                 f"Nome do cliente: {draft['customer_name']}\n"
+                f"Telefone: {draft['customer_phone']}\n"
                 f"Forma de pagamento: {draft['payment_method']}"
                 f"{prod_line}{sched_line}{photo_line}{obs_line}\n\n"
-                "Orientação importante: leve o produto até a loja na embalagem original, sem marcas de uso, "
-                "para a perícia do produto. Os responsáveis pelo estoque e o setor de trocas já foram avisados "
-                "e estarão aguardando você com o número do pedido, a nota fiscal, o nome do cliente, a forma de pagamento "
-                "e o produto na embalagem tudo certinho."
+                "Orientação importante: leve o produto até a loja na embalagem original com a nota fiscal "
+                "para a perícia técnica presencial, onde avaliaremos se o problema veio de fábrica ou por mau uso. "
+                "Os responsáveis pelo setor de trocas já foram avisados e estarão aguardando você."
+            )
+            final_text = humanize_agent_reply(
+                agent_name="exchange",
+                role_instruction=(
+                    "Você é o atendente do setor de trocas da loja AKITEM confirmando a abertura da troca.\n"
+                    f"Status real da notificação externa à equipe: wuzapi_sent_count={wuzapi_sent_count} "
+                    "(só diga que foi enviada mensagem no WhatsApp para a equipe se wuzapi_sent_count > 0; "
+                    "caso seja 0, diga que foi registrada para o setor de trocas).\n"
+                    "Confirme os dados resumidos de maneira simpática e humana (protocolo, pedido, produto, motivo e horário em Brasília) "
+                    "e reforce claramente que o cliente deve levar à loja o produto na embalagem original com a nota fiscal "
+                    "para a perícia que verificará se o defeito é de fabricação ou mau uso."
+                ),
+                state=state,
+                runtime=runtime,
+                fallback_reply=draft_reply,
+                required_tokens=[edata["protocol"]],
             )
             extracted = dict(state.get("extracted_entities") or {})
             extracted["exchange_in_progress"] = False
             extracted["exchange_draft"] = {}
+            extracted["last_completed_workflow"] = "exchange"
             return {
                 "assigned_agent": "exchange",
                 "agent_trace": next_trace(state, "exchange"),
@@ -321,9 +492,9 @@ def make_exchange_node(runtime: AgentRuntime):
                 "tool_results": existing_tools + new_tools,
                 "extracted_entities": extracted,
                 "requires_human_handoff": True,
-                "handoff_reason": stock_alert[:200],
+                "handoff_reason": handoff_reason,
                 "handoff_priority": "medium",
-                "final_response": draft_reply,
+                "final_response": final_text,
                 "execution_status": "running",
             }
 

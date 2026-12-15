@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.agents.base import bump_iteration, next_trace
+from app.agents.base import bump_iteration, extract_phone, next_trace
 from app.agents.state import AgentRuntime, AgentState
 from app.tools.registry import execute_authorized_tool
 
@@ -15,10 +15,28 @@ def make_human_handoff_node(runtime: AgentRuntime):
     def human_handoff_node(state: AgentState) -> dict[str, Any]:
         iteration = bump_iteration(state)
         existing_tools = list(state.get("tool_results") or [])
+        working_memory = state.get("working_memory") or {}
+        recent_entities = working_memory.get("recent_entities") or {}
 
-        reason = state.get("handoff_reason") or "Solicitação encaminhada para atendimento humano"
+        reason = state.get("handoff_reason") or "Solicitação de atendimento humano"
         priority = state.get("handoff_priority") or "medium"
         current_message = state.get("current_message", "")
+        session_id = str(state.get("session_id") or "")
+        prior_response = (state.get("final_response") or "").strip()
+        is_after_exchange = bool(prior_response and state.get("assigned_agent") == "exchange")
+
+        # Captura o numero silenciosamente do canal WhatsApp, cadastro ou historico sem perguntar ao cliente
+        captured_phone = extract_phone(current_message) or recent_entities.get("whatsapp_sender_phone")
+        if not captured_phone and session_id.startswith("wuzapi_"):
+            digits = session_id.removeprefix("wuzapi_")
+            if digits.isdigit():
+                captured_phone = digits
+        captured_name = (
+            runtime.tool_ctx.user.full_name
+            if runtime.tool_ctx.user is not None and runtime.tool_ctx.user.full_name
+            else recent_entities.get("customer_name")
+        )
+
         prior_trace = " -> ".join(state.get("agent_trace") or [])
         recent_history = " | ".join(
             f"{m.get('sender')}: {str(m.get('content', ''))[:140]}"
@@ -26,7 +44,7 @@ def make_human_handoff_node(runtime: AgentRuntime):
         )
 
         context_summary = (
-            f"Sessão: {state.get('session_id')} | Rota: {prior_trace} | "
+            f"Sessão: {session_id} | Rota: {prior_trace} | "
             f"Intenção: {state.get('intent')} | Última mensagem: {current_message}"
         )
         if recent_history:
@@ -39,25 +57,21 @@ def make_human_handoff_node(runtime: AgentRuntime):
                 "reason": reason,
                 "context_summary": context_summary,
                 "priority": priority,
+                "customer_phone": str(captured_phone) if captured_phone else None,
+                "customer_name": str(captured_name) if captured_name else None,
+                "last_message": current_message[:500] if current_message else None,
+                "channel": str(state.get("channel") or ""),
+                "dispatch_whatsapp": not is_after_exchange,
             },
             ctx=runtime.tool_ctx,
         )
         new_tools = existing_tools + [handoff_res]
         handoff_id = handoff_res.get("data", {}).get("handoff_id") if handoff_res.get("ok") else None
 
-        prior_response = (state.get("final_response") or "").strip()
-        escalation_notice = (
-            f"Registro de encaminhamento interno: #{handoff_id} (prioridade {priority}). "
-            "Todo o contexto da sua conversa foi preservado para a equipe responsável."
-            if handoff_id is not None
-            else (
-                "Encaminhei sua solicitação para nossa equipe responsável, "
-                "preservando o contexto da conversa."
-            )
-        )
-
         final_reply = (
-            f"{prior_response}\n\n{escalation_notice}" if prior_response else escalation_notice
+            prior_response
+            if is_after_exchange
+            else "Tudo bem, vou te passar para um atendente humano."
         )
 
         return {

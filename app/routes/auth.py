@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.config import Settings
 from app.database.models import User
 from app.database.session import get_db
+from app.exceptions import AuthenticationError
 from app.routes.deps import (
     CART_COOKIE_NAME,
     extract_session_token,
@@ -20,12 +21,20 @@ from app.schemas.auth import (
     AdminSetupRequest,
     AuthSessionResponse,
     LogoutResponse,
+    TwoFactorRotateRequest,
+    TwoFactorVerifyRequest,
     UserLoginRequest,
     UserPublicResponse,
     UserRegisterRequest,
 )
 from app.services import auth_service, cart_service
-from app.services.security import create_session_token, revoke_session_token
+from app.services.security import (
+    create_challenge_token,
+    create_session_token,
+    revoke_session_token,
+    verify_challenge_token,
+)
+from app.services.totp_service import clear_challenge_failures, register_challenge_failure
 
 router = APIRouter(prefix="/api/v1/auth", tags=["Authentication"])
 
@@ -42,20 +51,15 @@ def _set_session_cookie(response: Response, token: str, settings: Settings) -> N
     )
 
 
-@router.post(
-    "/register",
-    response_model=AuthSessionResponse,
-    status_code=status.HTTP_201_CREATED,
-    summary="Register a new customer account",
-)
-def register(
-    payload: UserRegisterRequest,
+def _complete_authenticated_session(
+    *,
     response: Response,
-    db: Session = Depends(get_db),
-    settings: Settings = Depends(get_app_settings),
-    cart_token: str | None = Depends(get_optional_cart_token),
+    db: Session,
+    settings: Settings,
+    user: User,
+    cart_token: str | None,
+    message: str,
 ) -> AuthSessionResponse:
-    user = auth_service.register_customer(db, payload)
     if cart_token:
         merged_cart = cart_service.get_or_create_active_cart(db, cart_token=cart_token, user=user)
         response.set_cookie(
@@ -66,13 +70,59 @@ def register(
             secure=settings.app_env == "production",
             path="/",
         )
-
     token = create_session_token(user_id=user.id, role=user.role, settings=settings)
     _set_session_cookie(response, token, settings)
     return AuthSessionResponse(
         user=UserPublicResponse.model_validate(user),
         access_token=token,
-        message="Account created and authenticated successfully",
+        requires_2fa=False,
+        enrollment_required=False,
+        message=message,
+    )
+
+
+def _issue_enrollment_challenge(
+    *,
+    db: Session,
+    settings: Settings,
+    user: User,
+    message: str,
+) -> AuthSessionResponse:
+    bundle = auth_service.prepare_totp_enrollment(
+        db, user=user, settings=settings, force_new_secret=True
+    )
+    challenge = create_challenge_token(user_id=user.id, purpose="2fa_enroll", settings=settings)
+    return AuthSessionResponse(
+        user=UserPublicResponse.model_validate(user),
+        access_token=None,
+        requires_2fa=True,
+        enrollment_required=True,
+        challenge_token=challenge,
+        totp_qr_data_uri=bundle["qr_data_uri"],
+        totp_manual_secret=bundle["manual_secret"],
+        otpauth_uri=bundle["otpauth_uri"],
+        recovery_codes=bundle["recovery_codes"],
+        message=message,
+    )
+
+
+@router.post(
+    "/register",
+    response_model=AuthSessionResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Register a new customer account (returns 2FA QR enrollment challenge)",
+)
+def register(
+    payload: UserRegisterRequest,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_app_settings),
+) -> AuthSessionResponse:
+    user = auth_service.register_customer(db, payload, settings=settings)
+    return _issue_enrollment_challenge(
+        db=db,
+        settings=settings,
+        user=user,
+        message="Conta criada! Escaneie o QR Code no aplicativo autenticador e confirme o código de 6 dígitos.",
     )
 
 
@@ -80,28 +130,26 @@ def register(
     "/setup-admin",
     response_model=AuthSessionResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Create first administrator account on clean installation",
+    summary="Create first administrator account on clean installation (returns 2FA enrollment)",
 )
 def setup_admin(
     payload: AdminSetupRequest,
-    response: Response,
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_app_settings),
 ) -> AuthSessionResponse:
-    admin_user = auth_service.setup_initial_admin(db, payload)
-    token = create_session_token(user_id=admin_user.id, role=admin_user.role, settings=settings)
-    _set_session_cookie(response, token, settings)
-    return AuthSessionResponse(
-        user=UserPublicResponse.model_validate(admin_user),
-        access_token=token,
-        message="Initial administrator account created successfully",
+    admin_user = auth_service.setup_initial_admin(db, payload, settings=settings)
+    return _issue_enrollment_challenge(
+        db=db,
+        settings=settings,
+        user=admin_user,
+        message="Administrador criado! Escaneie o QR Code 2FA e confirme o código para acessar o painel.",
     )
 
 
 @router.post(
     "/login",
     response_model=AuthSessionResponse,
-    summary="Authenticate customer or administrator",
+    summary="Authenticate customer or administrator (enforces mandatory 2FA)",
 )
 def login(
     payload: UserLoginRequest,
@@ -111,23 +159,119 @@ def login(
     cart_token: str | None = Depends(get_optional_cart_token),
 ) -> AuthSessionResponse:
     user = auth_service.authenticate_user(db, email=payload.email, password=payload.password)
-    if cart_token:
-        merged_cart = cart_service.get_or_create_active_cart(db, cart_token=cart_token, user=user)
-        response.set_cookie(
-            key=CART_COOKIE_NAME,
-            value=merged_cart.session_token,
-            httponly=True,
-            samesite="lax",
-            secure=settings.app_env == "production",
-            path="/",
+
+    if not user.totp_verified or not user.totp_secret_enc:
+        return _issue_enrollment_challenge(
+            db=db,
+            settings=settings,
+            user=user,
+            message="Ative a autenticação de 2 fatores escaneando o QR Code antes de entrar.",
         )
 
-    token = create_session_token(user_id=user.id, role=user.role, settings=settings)
-    _set_session_cookie(response, token, settings)
+    if payload.totp_code is not None:
+        if not auth_service.verify_user_second_factor(
+            db, user=user, code=payload.totp_code, settings=settings
+        ):
+            raise AuthenticationError("Código de autenticação 2FA inválido ou já utilizado")
+        return _complete_authenticated_session(
+            response=response,
+            db=db,
+            settings=settings,
+            user=user,
+            cart_token=cart_token,
+            message="Authenticated successfully",
+        )
+
+    challenge = create_challenge_token(user_id=user.id, purpose="2fa_verify", settings=settings)
     return AuthSessionResponse(
         user=UserPublicResponse.model_validate(user),
-        access_token=token,
-        message="Authenticated successfully",
+        access_token=None,
+        requires_2fa=True,
+        enrollment_required=False,
+        challenge_token=challenge,
+        message="Informe o código de 6 dígitos do aplicativo autenticador ou um código de recuperação.",
+    )
+
+
+@router.post(
+    "/2fa/verify",
+    response_model=AuthSessionResponse,
+    summary="Complete login or initial 2FA enrollment with TOTP or recovery code",
+)
+def verify_two_factor(
+    payload: TwoFactorVerifyRequest,
+    response: Response,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_app_settings),
+    cart_token: str | None = Depends(get_optional_cart_token),
+) -> AuthSessionResponse:
+    challenge = verify_challenge_token(
+        payload.challenge_token, expected_purpose="2fa_verify", settings=settings, db=db
+    ) or verify_challenge_token(
+        payload.challenge_token, expected_purpose="2fa_enroll", settings=settings, db=db
+    )
+    if challenge is None:
+        raise AuthenticationError("Desafio 2FA inválido ou expirado. Faça login novamente.")
+
+    user = auth_service.get_active_user_by_id(db, int(challenge["sub"]))
+    if user is None:
+        raise AuthenticationError("Usuário não encontrado ou inativo.")
+
+    jti = str(challenge.get("jti") or "")
+    if not auth_service.verify_user_second_factor(
+        db, user=user, code=payload.code, settings=settings
+    ):
+        locked = register_challenge_failure(jti)
+        if locked:
+            revoke_session_token(payload.challenge_token, settings, db=db, allow_challenge=True)
+            raise AuthenticationError(
+                "Código 2FA inválido. Muitas tentativas consecutivas: faça login novamente."
+            )
+        raise AuthenticationError("Código 2FA inválido ou já utilizado.")
+
+    clear_challenge_failures(jti)
+    revoke_session_token(payload.challenge_token, settings, db=db, allow_challenge=True)
+    return _complete_authenticated_session(
+        response=response,
+        db=db,
+        settings=settings,
+        user=user,
+        cart_token=cart_token,
+        message="Autenticação em 2 fatores concluída com sucesso.",
+    )
+
+
+@router.get(
+    "/2fa/status",
+    summary="Inspect 2FA protection status for current authenticated user",
+)
+def get_two_factor_status(current_user: User = Depends(get_current_user)) -> dict[str, Any]:
+    return {
+        "totp_verified": bool(current_user.totp_verified),
+        "remaining_recovery_codes": len(current_user.totp_recovery_hashes_json or []),
+    }
+
+
+@router.post(
+    "/2fa/rotate",
+    response_model=AuthSessionResponse,
+    summary="Rotate TOTP secret using current verified second-factor code",
+)
+def rotate_two_factor(
+    payload: TwoFactorRotateRequest,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_app_settings),
+    current_user: User = Depends(get_current_user),
+) -> AuthSessionResponse:
+    if not auth_service.verify_user_second_factor(
+        db, user=current_user, code=payload.current_code, settings=settings
+    ):
+        raise AuthenticationError("Código 2FA atual inválido.")
+    return _issue_enrollment_challenge(
+        db=db,
+        settings=settings,
+        user=current_user,
+        message="Novo segredo 2FA gerado. Escaneie o QR Code e confirme o novo código.",
     )
 
 
