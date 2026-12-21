@@ -18,7 +18,10 @@ from app.agents.base import (
     run_llm_tool_loop,
 )
 from app.agents.state import AgentRuntime, AgentState
+from app.services import store_config_service
 from app.tools.registry import execute_authorized_tool
+
+_RESERVATION_CODE_RE = re.compile(r"\bRES-\d{8}-[A-Z0-9]{4,8}\b", re.IGNORECASE)
 
 _RESERVATION_NAME_RE = re.compile(
     r"(?:meu nome [ée]|me chamo|em nome de|nome\s*[:\-])\s*"
@@ -61,39 +64,16 @@ def _extract_reservation_customer_name(
     return None
 
 SALES_SYSTEM_PROMPT = (
-    "Você é um atendente comercial simpático, atencioso e natural da loja AKITEM.\n"
+    "Você é o atendente comercial da ALPHATRIX. Responda de forma educada, natural e MUITO RESUMIDA (máximo 3 a 4 linhas).\n"
     "Como atender:\n"
-    "1. Converse de forma humana e leve como um vendedor presencial solícito, sem soar robótico.\n"
-    "2. Para consultas de produtos, chame primeiro search_products / get_product_details / check_inventory.\n"
-    "3. Se search_products não encontrar o item na vitrine online, chame OBRIGATORIAMENTE "
-    "search_knowledge_base(query=<produto>, k=6) para verificar o catálogo completo da loja antes de responder.\n"
-    "4. Quando apresentar produtos, organize de forma limpa, sem emojis e sem caracteres especiais:\n"
-    "   Nome do Produto\n"
-    "   Especificações: principais detalhes de forma breve\n"
-    "   Preço: R$ XX,XX\n"
-    "   Estoque: Disponível (X unidades) ou Esgotado\n"
-    "5. QUANDO O CLIENTE PEDIR PARA ADICIONAR NO CARRINHO:\n"
-    "   - Se o produto existir na vitrine online (product_id encontrado via search_products), "
-    "chame add_to_cart(product_id=..., quantity=...) imediatamente!\n"
-    "   - Confirme o item adicionado, informe o subtotal/total e oriente em 2 linhas como finalizar a compra: "
-    "clique em Carrinho no topo da página, confira os itens, clique em Finalizar Compra, faça login ou cadastro "
-    "rápido e escolha a forma de pagamento.\n"
-    "   - Se o item existir apenas no catálogo da loja física (não cadastrado na vitrine online), informe com "
-    "gentileza que ele pode ser reservado para retirada na loja física normalmente.\n"
-    "6. QUANDO O CLIENTE DISSER QUE QUER RESERVAR:\n"
-    "   - Antes de finalizar a reserva, garanta que você tenha: nome completo do cliente, telefone/WhatsApp com DDD e forma de pagamento prevista para a retirada (PIX, Cartão ou Dinheiro).\n"
-    "   - Se algum desses dados faltar, peça de forma natural e gentil antes de chamar create_reservation.\n"
-    "   - Com tudo confirmado e product_id encontrado, chame create_reservation(product_id=..., quantity=..., customer_name=..., customer_phone=..., payment_method=...).\n"
-    "   - Só afirme que o aviso já foi enviado no WhatsApp ao responsável de vendas se o campo staff_notification.wuzapi_sent_count no retorno for maior que 0; caso contrário, informe que a reserva foi registrada para a equipe separar o produto.\n"
-    "   - Diga claramente que ele pode reservar para retirar e pagar na loja normalmente (com validade de 24 horas) "
-    "ou, se preferir comprar pelo site, pode pedir para adicionar no carrinho.\n"
-    "7. DOWN-SELL COMERCIAL: Se o produto estiver esgotado, OU se o cliente recusar, achar caro, "
-    "hesitar ou tentar encerrar a conversa sem comprar/reservar, chame recommend_products("
-    "product_id=<id_do_produto>, strategy='downsell', max_results=2) e ofereça até 2 opções parecidas "
-    "em estoque com PREÇO MENOR.\n"
-    "8. COMPORTAMENTO NATURAL: Nunca force venda se o cliente apenas mandou 'bom dia', 'feliz natal', "
-    "figurinhas ou uma saudação casual. Responda educadamente como um atendente humano.\n"
-    "9. Texto curto, organizado, humanizado, SEM emojis e SEM símbolos de markdown."
+    "1. Use search_products / get_product_details / check_inventory; se não achar na vitrine, chame search_knowledge_base(query=<produto>, k=5).\n"
+    "2. Ao apresentar item, seja breve (Nome | Preço: R$ XX,XX | Estoque: X un. + 1 frase curta).\n"
+    "3. Carrinho: se o cliente pedir, chame add_to_cart(product_id=..., quantity=...) e avise que finalizar compra no carrinho exige entrar ou criar conta.\n"
+    "4. Reserva avulsa (sem precisar de login): garanta nome completo, telefone/WhatsApp com DDD e forma de pagamento prevista, chame create_reservation(...) e avise que a unidade foi separada do estoque por tempo limitado (prazo em minutos configurado na loja — se não pagar dentro do prazo, o item volta ao estoque) e que para pagar online é preciso entrar ou criar sua conta no link da reserva.\n"
+    "5. Consulta de reserva: se o cliente informar código RES-... ou telefone, chame check_reservation(...).\n"
+    "6. Down-sell: se esgotado ou o cliente achar caro, chame recommend_products(strategy='downsell', max_results=2) com até 2 opções em estoque mais baratas.\n"
+    "7. Saudações ('bom dia', 'feliz natal', figurinhas): apenas retribua com educação, sem forçar venda.\n"
+    "8. Texto curto, SEM emojis e SEM markdown."
 )
 
 
@@ -115,7 +95,7 @@ def format_downsell_proposal(
     if not alternatives:
         return (
             "Tudo bem, sem problemas. Se precisar de outro produto ou quiser conferir "
-            "outras ofertas da AKITEM depois, estou por aqui para ajudar."
+            "outras ofertas da ALPHATRIX depois, estou por aqui para ajudar."
         )
 
     ref_label = reference_name or "o item que você consultou"
@@ -149,6 +129,151 @@ def format_downsell_proposal(
         "ou reservar para retirada na loja."
     )
     return intro + "\n\n" + "\n\n".join(blocks) + "\n\n" + closing
+
+
+def _get_reservation_ttl_minutes(runtime: AgentRuntime) -> int:
+    try:
+        snap = store_config_service.get_store_settings_snapshot(runtime.tool_ctx.db)
+        return max(1, min(1440, int(snap.get("reservation_ttl_minutes") or 5)))
+    except Exception:
+        return 5
+
+
+def _handle_reservation_lookup_turn(
+    *,
+    state: AgentState,
+    runtime: AgentRuntime,
+    iteration: int,
+    existing_tools: list[dict[str, Any]],
+    existing_rag: list[dict[str, Any]],
+    recent_entities: dict[str, Any],
+) -> dict[str, Any]:
+    """Consulta reserva avulsa por codigo RES- ou telefone, refletindo expiracao e devolucao ao estoque."""
+    message = state.get("current_message", "").strip()
+    code_match = _RESERVATION_CODE_RE.search(message)
+    res_code = code_match.group(0).upper() if code_match else recent_entities.get("last_reservation_code")
+    phone_val = extract_phone(message) or recent_entities.get("last_reservation_phone") or recent_entities.get("whatsapp_sender_phone")
+    new_tools: list[dict[str, Any]] = []
+
+    if not res_code and not phone_val:
+        fallback_ask = (
+            "Posso consultar sua reserva agora! Me informe o código da reserva (ex.: RES-...) "
+            "ou o telefone/WhatsApp usado no momento da reserva."
+        )
+        reply = humanize_agent_reply(
+            agent_name="sales",
+            role_instruction="Peça em 1 frase curta o código RES- ou o telefone para consultar a reserva do cliente.",
+            state=state,
+            runtime=runtime,
+            fallback_reply=fallback_ask,
+        )
+        return {
+            "assigned_agent": "sales",
+            "agent_trace": next_trace(state, "sales"),
+            "iteration_count": iteration,
+            "tool_results": existing_tools,
+            "rag_context": existing_rag,
+            "cart_token": runtime.tool_ctx.cart_token,
+            "final_response": reply,
+            "execution_status": "completed",
+        }
+
+    chk_res = execute_authorized_tool(
+        agent_name="sales",
+        tool_name="check_reservation",
+        tool_args={
+            "reservation_code": str(res_code) if res_code else None,
+            "customer_phone": str(phone_val) if phone_val else None,
+        },
+        ctx=runtime.tool_ctx,
+    )
+    new_tools.append(chk_res)
+    data = chk_res.get("data") or {}
+    if not chk_res.get("ok") or not data.get("found"):
+        fallback_nf = (
+            "Não encontrei nenhuma reserva com esses dados. "
+            "Confira o código RES-... ou faça uma nova reserva sem precisar de login."
+        )
+        reply = humanize_agent_reply(
+            agent_name="sales",
+            role_instruction="Avise de forma educada que a reserva não foi encontrada com esses dados e ofereça fazer uma nova reserva.",
+            state=state,
+            runtime=runtime,
+            fallback_reply=fallback_nf,
+        )
+        return {
+            "assigned_agent": "sales",
+            "agent_trace": next_trace(state, "sales"),
+            "iteration_count": iteration,
+            "tool_results": existing_tools + new_tools,
+            "rag_context": existing_rag,
+            "cart_token": runtime.tool_ctx.cart_token,
+            "final_response": reply,
+            "execution_status": "completed",
+        }
+
+    st = data["status"]
+    code = data["reservation_code"]
+    prod_label = f"{data['quantity']}x {data['product_name']}"
+    pay_url = data.get("payment_url") or f"/reservas/{code}"
+    req_tokens = [code]
+
+    if st == "active":
+        rem_min = max(1, int(data.get("remaining_minutes") or 1))
+        exp_br = data.get("expires_at_brasilia") or ""
+        fallback_msg = (
+            f"Sua reserva {code} ({prod_label} — R$ {str(data.get('total_amount', '0.00')).replace('.', ',')}) está ativa! "
+            f"Restam cerca de {rem_min} minuto(s) para pagamento (expira às {exp_br}), senão o produto volta ao estoque.\n"
+            f"Para pagar online e concluir sua compra (é necessário entrar ou criar sua conta), acesse: {pay_url}"
+        )
+        req_tokens.append(pay_url)
+    elif st == "expired":
+        fallback_msg = (
+            f"Sua reserva {code} ({prod_label}) expirou após o prazo de {data.get('ttl_minutes', 5)} minutos "
+            "sem confirmação de pagamento, e a unidade já retornou automaticamente ao estoque. "
+            "Se quiser, posso fazer uma nova reserva para você agora."
+        )
+    elif st == "completed":
+        ord_num = data.get("order_number") or "-"
+        fallback_msg = f"Sua reserva {code} ({prod_label}) já está paga e concluída no pedido {ord_num}."
+        if ord_num != "-":
+            req_tokens.append(ord_num)
+    elif st == "converted":
+        ord_num = data.get("order_number") or "-"
+        fallback_msg = (
+            f"Sua reserva {code} já possui o pedido {ord_num} aguardando finalização do pagamento online. "
+            f"Acesse {pay_url} (entrando na sua conta) para concluir."
+        )
+        req_tokens.append(pay_url)
+    else:
+        fallback_msg = f"A reserva {code} ({prod_label}) está com status: {st}."
+
+    reply = humanize_agent_reply(
+        agent_name="sales",
+        role_instruction=(
+            "Responda em no máximo 3 linhas claras sobre o status real da reserva consultada, "
+            "mantendo código, prazo restante ou retorno ao estoque e o link de pagamento quando estiver ativa."
+        ),
+        state=state,
+        runtime=runtime,
+        fallback_reply=fallback_msg,
+        required_tokens=req_tokens,
+    )
+    extracted = dict(state.get("extracted_entities") or {})
+    extracted["last_reservation_code"] = code
+    if data.get("customer_phone"):
+        extracted["last_reservation_phone"] = data["customer_phone"]
+    return {
+        "assigned_agent": "sales",
+        "agent_trace": next_trace(state, "sales"),
+        "iteration_count": iteration,
+        "tool_results": existing_tools + new_tools,
+        "rag_context": existing_rag,
+        "extracted_entities": extracted,
+        "cart_token": runtime.tool_ctx.cart_token,
+        "final_response": reply,
+        "execution_status": "completed",
+    }
 
 
 def _handle_reservation_turn(
@@ -215,15 +340,28 @@ def _handle_reservation_turn(
                 matched_product = det["data"]
 
     if matched_product is None:
+        pre_name = _extract_reservation_customer_name(
+            message,
+            runtime,
+            allow_comma_fallback=bool(recent_entities.get("reservation_in_progress")),
+        )
+        pre_phone = extract_phone(message) or recent_entities.get("whatsapp_sender_phone")
+        pre_payment = extract_payment_method(message)
+        if pre_name:
+            resv_draft["customer_name"] = pre_name
+        if pre_phone and not resv_draft.get("customer_phone"):
+            resv_draft["customer_phone"] = str(pre_phone)
+        if pre_payment:
+            resv_draft["payment_method"] = pre_payment
+
         fallback_ask = (
-            "Com certeza posso reservar para você retirar e pagar na loja. "
-            "Qual produto da AKITEM você gostaria de reservar?"
+            "Com certeza posso reservar para retirar na loja. Qual produto ou código (SKU) você quer reservar?"
         )
         reply = humanize_agent_reply(
             agent_name="sales",
             role_instruction=(
-                "O cliente quer fazer uma reserva para retirada na loja, mas o produto ainda não foi identificado. "
-                "Pergunte de forma simpática e direta qual produto ou código ele quer reservar."
+                "O cliente quer reservar para retirada na loja, mas ainda não informou qual produto. "
+                "Responda em 1 ou 2 linhas simpáticas perguntando qual produto ou SKU ele deseja."
             ),
             state=state,
             runtime=runtime,
@@ -363,35 +501,24 @@ def _handle_reservation_turn(
         missing_fields.append("Forma de pagamento prevista (PIX, Cartão ou Dinheiro)")
 
     if missing_fields:
-        collected_parts: list[str] = [
-            f"Produto: {resv_draft['quantity']}x {matched_product['name']} ({matched_product['sku']}) — R$ {matched_product['price']}"
-        ]
-        if resv_draft.get("customer_name"):
-            collected_parts.append(f"Nome: {resv_draft['customer_name']}")
-        if resv_draft.get("customer_phone"):
-            collected_parts.append(f"Telefone: {resv_draft['customer_phone']}")
-        if resv_draft.get("payment_method"):
-            collected_parts.append(f"Pagamento: {resv_draft['payment_method']}")
-        missing_lines = "\n".join(f"- {item}" for item in missing_fields)
+        missing_inline = ", ".join(missing_fields)
+        ttl_minutes = _get_reservation_ttl_minutes(runtime)
         fallback_ask = (
-            "Você pode reservar este produto para retirar e pagar na loja normalmente (reserva válida por 24 horas).\n\n"
-            + "\n".join(collected_parts)
-            + "\n\nPara confirmar a reserva e avisar o responsável de vendas no WhatsApp, informe:\n"
-            + missing_lines
-            + "\n\nSe preferir comprar direto pelo site, é só pedir para adicionar ao carrinho."
+            f"Encontrei {resv_draft['quantity']}x {matched_product['name']} (R$ {matched_product['price']}). "
+            f"Atenção: a reserva garante o produto fora do estoque por apenas {ttl_minutes} minutos para pagamento (se passar o prazo sem pagar, o item volta ao estoque).\n"
+            f"Para reservar sem login e avisar Vendas, me informe: {missing_inline}."
         )
         reply = humanize_agent_reply(
             agent_name="sales",
             role_instruction=(
-                "Você é o atendente comercial da AKITEM fechando uma reserva para retirada e pagamento na loja.\n"
-                f"Dados já confirmados: {collected_parts}.\n"
-                f"Dados que AINDA FALTAM: {missing_fields}.\n"
-                "Converse de forma calorosa e direta, confirme o produto encontrado e peça apenas os dados que ainda faltam "
-                "(não repita campos que o cliente já forneceu; nunca peça o telefone se ele já estiver preenchido)."
+                "Você é o atendente comercial da ALPHATRIX fechando uma reserva avulsa em NO MÁXIMO 3 linhas.\n"
+                f"Prazo de pagamento da reserva: {ttl_minutes} minutos (depois disso volta ao estoque). Faltam apenas: {missing_fields}.\n"
+                "Avise sobre o prazo em minutos de forma clara e peça apenas o que falta."
             ),
             state=state,
             runtime=runtime,
             fallback_reply=fallback_ask,
+            required_tokens=[str(ttl_minutes)],
         )
         extracted = dict(state.get("extracted_entities") or {})
         extracted["reservation_in_progress"] = True
@@ -435,24 +562,25 @@ def _handle_reservation_turn(
     extracted["reservation_draft"] = {}
     if resv.get("ok"):
         rdata = resv["data"]
+        ttl_minutes = int(rdata.get("ttl_minutes") or _get_reservation_ttl_minutes(runtime))
+        pay_url = rdata.get("payment_url") or f"/reservas/{rdata['reservation_code']}"
         sent_cnt = int((rdata.get("staff_notification") or {}).get("wuzapi_sent_count") or 0)
         staff_line = (
-            "Sua reserva já foi encaminhada no WhatsApp para o responsável de vendas separar o produto "
+            "Equipe de Vendas avisada no WhatsApp."
             if sent_cnt > 0
-            else "Sua reserva já foi registrada para o responsável de vendas separar o produto "
+            else "Reserva registrada para o setor de Vendas."
         )
         fallback_done = (
-            f"Reserva confirmada para {customer_name}! Código {rdata['reservation_code']} para "
-            f"{rdata['quantity']}x {rdata['product_name']} (válida por 24 horas até {rdata.get('expires_at_brasilia') or 'amanhã'} no horário de Brasília).\n\n"
-            f"Cliente: {customer_name}\n"
-            f"Telefone: {customer_phone}\n"
-            f"Forma de pagamento: {payment_method}\n"
-            f"{staff_line}"
-            "e você só chegar na loja, pagar e retirar. Se preferir, também posso adicionar no carrinho.\n"
-            f"Estoque restante disponível: {rdata['remaining_sellable_stock']} un."
+            f"Reserva confirmada! Código {rdata['reservation_code']} — {rdata['quantity']}x {rdata['product_name']} "
+            f"(separado do estoque; restam {rdata.get('remaining_sellable_stock', 0)} un.).\n"
+            f"Cliente: {customer_name} | Telefone: {customer_phone} | Pagamento: {payment_method}.\n"
+            f"Atenção: a reserva dura apenas {ttl_minutes} minutos para pagar (até {rdata.get('expires_at_brasilia', '')}); se não houver pagamento, o produto volta ao estoque.\n"
+            f"{staff_line} Para consultar ou pagar online (exige entrar ou criar conta), acesse {pay_url}."
         )
         extracted["last_action"] = "converted"
         extracted["last_completed_workflow"] = "reservation"
+        extracted["last_reservation_code"] = rdata["reservation_code"]
+        extracted["last_reservation_phone"] = customer_phone
         extracted["last_product_id"] = matched_product["id"]
         extracted["last_product_sku"] = matched_product["sku"]
         extracted["last_product_name"] = matched_product["name"]
@@ -460,16 +588,15 @@ def _handle_reservation_turn(
         reply = humanize_agent_reply(
             agent_name="sales",
             role_instruction=(
-                "Você é o atendente da AKITEM confirmando que a reserva foi concluída.\n"
-                f"Status do envio WhatsApp à equipe de vendas: wuzapi_sent_count={sent_cnt} "
-                "(só mencione envio ao WhatsApp do vendedor se wuzapi_sent_count > 0).\n"
-                "Informe com simpatia o código da reserva, o produto reservado, validade de 24 horas "
-                "e explique que é só chegar à loja para pagar e retirar."
+                "Você é o atendente da ALPHATRIX confirmando a reserva avulsa em NO MÁXIMO 4 linhas curtas.\n"
+                f"wuzapi_sent_count={sent_cnt} (só cite WhatsApp enviado ao vendedor se wuzapi_sent_count > 0).\n"
+                f"Informe o código {rdata['reservation_code']}, avise obrigatoriamente que a reserva dura apenas {ttl_minutes} minutos para pagamento (senão volta ao estoque) "
+                f"e informe o link {pay_url} avisando que pagar online exige entrar ou criar conta."
             ),
             state=state,
             runtime=runtime,
             fallback_reply=fallback_done,
-            required_tokens=[rdata["reservation_code"]],
+            required_tokens=[rdata["reservation_code"], str(ttl_minutes), pay_url],
         )
     else:
         reply = f"Não foi possível concluir a reserva: {resv.get('error')}."
@@ -497,10 +624,32 @@ def make_sales_node(runtime: AgentRuntime):
         recent_entities = working_memory.get("recent_entities") or {}
         lower_msg = state.get("current_message", "").lower()
 
-        # Fluxo de reserva (coleta direta + notificacao WhatsApp ao responsavel de vendas sem depender de ferramentas externas extras)
+        # Consulta de reserva avulsa existente (codigo RES- ou telefone) antes de criar nova
+        if state.get("intent") == "reservation_lookup" or _RESERVATION_CODE_RE.search(state.get("current_message", "")):
+            return _handle_reservation_lookup_turn(
+                state=state,
+                runtime=runtime,
+                iteration=iteration,
+                existing_tools=existing_tools,
+                existing_rag=existing_rag,
+                recent_entities=recent_entities,
+            )
+
+        # Fluxo de reserva (coleta direta + notificacao WhatsApp ao responsavel de vendas sem depender de ferramentas extras)
         if state.get("intent") != "commercial_downsell" and (
-            bool(recent_entities.get("reservation_in_progress"))
-            or any(kw in lower_msg for kw in ("reservar", "reserva", "segurar"))
+            state.get("intent") == "sales_reservation"
+            or bool(recent_entities.get("reservation_in_progress"))
+            or any(
+                kw in lower_msg
+                for kw in (
+                    "reservar",
+                    "reserva",
+                    "segurar",
+                    "retirar na loja",
+                    "retirada na loja",
+                    "separar na loja",
+                )
+            )
         ):
             return _handle_reservation_turn(
                 state=state,
@@ -585,7 +734,7 @@ def make_sales_node(runtime: AgentRuntime):
             reply = humanize_agent_reply(
                 agent_name="sales",
                 role_instruction=(
-                    "Você é o atendente comercial da AKITEM. O cliente hesitou, achou caro ou tentou encerrar sem levar o produto.\n"
+                    "Você é o atendente comercial da ALPHATRIX. O cliente hesitou, achou caro ou tentou encerrar sem levar o produto.\n"
                     "Com simpatia e sem insistência chata, apresente apenas as alternativas mais baratas listadas nos fatos do sistema, "
                     "mantendo exatamente os nomes, especificações resumidas e preços em R$, e convide para reservar ou colocar no carrinho se gostar."
                 ),
@@ -654,7 +803,7 @@ def make_sales_node(runtime: AgentRuntime):
                     for it in items
                 ]
                 reply = (
-                    "Resumo do seu carrinho AKITEM:\n"
+                    "Resumo do seu carrinho ALPHATRIX:\n"
                     + "\n".join(lines)
                     + f"\nSubtotal: R$ {cart_data['subtotal']} | Frete: R$ {cart_data['shipping_fee']} "
                     f"| Total: R$ {cart_data['total_amount']}."
@@ -740,7 +889,7 @@ def make_sales_node(runtime: AgentRuntime):
                         for h in kb_hits[:3]
                     ]
                     reply = (
-                        f"Encontrei referências para {term} nos catálogos da loja AKITEM:\n"
+                        f"Encontrei referências para {term} nos catálogos da loja ALPHATRIX:\n"
                         + "\n".join(doc_lines)
                         + "\nDeseja que eu verifique mais detalhes ou encaminhe para nossa equipe confirmar a retirada?"
                     )
@@ -769,7 +918,7 @@ def make_sales_node(runtime: AgentRuntime):
                     for p in feat_items
                 ]
                 reply = (
-                    f"Não encontrei um item exato para '{term}', mas confira nossos destaques disponíveis na AKITEM:\n"
+                    f"Não encontrei um item exato para '{term}', mas confira nossos destaques disponíveis na ALPHATRIX:\n"
                     + "\n".join(catalog_lines)
                 )
                 return {
@@ -872,23 +1021,12 @@ def make_sales_node(runtime: AgentRuntime):
                 missing_fields.append("Forma de pagamento prevista (PIX, Cartão ou Dinheiro)")
 
             if missing_fields:
-                collected_parts: list[str] = [
-                    f"Produto: {resv_draft['quantity']}x {matched_product['name']} ({matched_product['sku']}) — R$ {matched_product['price']}"
-                ]
-                if resv_draft.get("customer_name"):
-                    collected_parts.append(f"Nome: {resv_draft['customer_name']}")
-                if resv_draft.get("customer_phone"):
-                    collected_parts.append(f"Telefone: {resv_draft['customer_phone']}")
-                if resv_draft.get("payment_method"):
-                    collected_parts.append(f"Pagamento: {resv_draft['payment_method']}")
-
-                missing_lines = "\n".join(f"- {item}" for item in missing_fields)
+                missing_inline = ", ".join(missing_fields)
+                ttl_minutes = _get_reservation_ttl_minutes(runtime)
                 reply = (
-                    "Você pode reservar este produto para retirar e pagar na loja normalmente (reserva válida por 24 horas).\n\n"
-                    + "\n".join(collected_parts)
-                    + "\n\nPara confirmar a reserva e avisar o responsável de vendas no WhatsApp, informe:\n"
-                    + missing_lines
-                    + "\n\nSe preferir comprar direto pelo site, é só pedir para adicionar ao carrinho."
+                    f"Encontrei {resv_draft['quantity']}x {matched_product['name']} (R$ {matched_product['price']}). "
+                    f"Atenção: a reserva garante o item fora do estoque por apenas {ttl_minutes} minutos para pagamento (senão volta ao estoque).\n"
+                    f"Para reservar sem login e avisar Vendas, me informe: {missing_inline}."
                 )
                 extracted = dict(state.get("extracted_entities") or {})
                 extracted["reservation_in_progress"] = True
@@ -931,21 +1069,21 @@ def make_sales_node(runtime: AgentRuntime):
             extracted["reservation_draft"] = {}
             if resv.get("ok"):
                 rdata = resv["data"]
+                ttl_minutes = int(rdata.get("ttl_minutes") or _get_reservation_ttl_minutes(runtime))
+                pay_url = rdata.get("payment_url") or f"/reservas/{rdata['reservation_code']}"
                 sent_cnt = int((rdata.get("staff_notification") or {}).get("wuzapi_sent_count") or 0)
                 staff_line = (
-                    "Sua reserva já foi encaminhada no WhatsApp para o responsável de vendas separar o produto "
+                    "Equipe de Vendas avisada no WhatsApp."
                     if sent_cnt > 0
-                    else "Sua reserva já foi registrada para o responsável de vendas separar o produto "
+                    else "Reserva registrada para o setor de Vendas."
                 )
+                extracted["last_reservation_code"] = rdata["reservation_code"]
+                extracted["last_reservation_phone"] = customer_phone
                 reply = (
-                    f"Reserva confirmada para {customer_name}! Código {rdata['reservation_code']} para "
-                    f"{rdata['quantity']}x {rdata['product_name']} (válida por 24 horas).\n\n"
-                    f"Cliente: {customer_name}\n"
-                    f"Telefone: {customer_phone}\n"
-                    f"Forma de pagamento: {payment_method}\n"
-                    f"{staff_line}"
-                    "e você só chegar na loja, pagar e retirar. Se preferir, também posso adicionar no carrinho.\n"
-                    f"Estoque restante disponível: {rdata['remaining_sellable_stock']} un."
+                    f"Reserva confirmada! Código {rdata['reservation_code']} — {rdata['quantity']}x {rdata['product_name']}.\n"
+                    f"Cliente: {customer_name} | Telefone: {customer_phone} | Pagamento: {payment_method}.\n"
+                    f"Atenção: a reserva dura apenas {ttl_minutes} minutos para pagamento (até {rdata.get('expires_at_brasilia', '')}); se não pagar no prazo, o item volta ao estoque.\n"
+                    f"{staff_line} Consulte ou pague online (requer entrar ou criar conta) em {pay_url}."
                 )
             else:
                 reply = f"Não foi possível concluir a reserva: {resv.get('error')}."
@@ -1026,11 +1164,12 @@ def make_sales_node(runtime: AgentRuntime):
             if upsells
             else ""
         )
+        ttl_minutes = _get_reservation_ttl_minutes(runtime)
         reply = (
             f"{matched_product['name']} ({matched_product['sku']}) custa R$ {matched_product['price']} "
             f"e tem {sellable} unidade(s) disponíveis no estoque operacional.\n"
             f"{matched_product['description']}{upsell_text}\n"
-            "Posso adicionar ao seu carrinho ou criar uma reserva de 24h para retirada na loja?"
+            f"Posso adicionar ao seu carrinho (finalização com login) ou criar uma reserva avulsa de {ttl_minutes} minutos sem login?"
         )
         return {
             "assigned_agent": "sales",

@@ -1,11 +1,13 @@
 {% extends "base.html" %}
-{% block title %}Entrar na Conta — AKITEM{% endblock %}
+{% set _cfg = store_cfg if store_cfg is defined and store_cfg else {} %}
+{% set _brand_name = _cfg.get('store_name', 'ALPHATRIX') %}
+{% block title %}Entrar na Conta — {{ _brand_name }}{% endblock %}
 
 {% block content %}
 <div class="auth-shell">
-  <div class="auth-card panel">
+  <div class="auth-card panel ax-glass-panel">
     <div class="auth-card-head">
-      <span class="auth-brand-pill">AKITEM</span>
+      <span class="auth-brand-pill">{{ _brand_name }}</span>
       <h1 id="auth-heading">Entrar na sua conta</h1>
       <p id="auth-subtitle">Acesse para finalizar compras e acompanhar seus pedidos.</p>
     </div>
@@ -63,29 +65,19 @@
     <!-- Etapa 2 obrigatoria: Autenticacao de 2 Fatores (TOTP) -->
     <div id="auth-2fa-view" hidden>
       <div id="auth-2fa-enroll-box" hidden style="margin-bottom:16px;padding:14px;border:1px solid #dbe2ee;border-radius:12px;background:#f8fafc;">
-        <p style="margin:0 0 8px;font-weight:800;color:#0b3d91;font-size:0.9rem;">
+        <p style="margin:0 0 8px;font-weight:800;color:var(--ak-blue);font-size:0.9rem;">
           Ativar Verificação em 2 Etapas (2FA)
         </p>
         <p style="margin:0 0 10px;font-size:0.82rem;color:#475569;">
-          Escaneie o QR Code no Google Authenticator ou Authy e guarde os códigos de recuperação.
+          Escaneie o QR Code no Google Authenticator, Authy ou similar e baixe suas chaves de recuperação em arquivo <strong>.txt</strong>. Por segurança, os códigos não ficam visíveis na tela.
         </p>
-        <div style="text-align:center;margin-bottom:10px;">
+        <div style="text-align:center;margin-bottom:12px;">
           <img id="auth-2fa-qr" alt="QR Code 2FA" style="width:168px;height:168px;border-radius:8px;border:1px solid #dbe2ee;background:#fff;padding:6px;" />
         </div>
-        <div style="font-size:0.78rem;background:#fff;border:1px dashed #cbd5e1;border-radius:8px;padding:8px;word-break:break-all;margin-bottom:10px;">
-          <strong>Chave manual:</strong> <code id="auth-2fa-secret"></code>
-        </div>
-        <div style="font-size:0.78rem;">
-          <strong>Códigos de recuperação (uso único):</strong>
-          <div id="auth-2fa-recovery-list" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px;"></div>
-          <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
-            <button type="button" id="auth-2fa-copy-codes-btn" class="btn btn-outline" style="padding:6px 10px;font-size:0.75rem;">
-              Copiar códigos
-            </button>
-            <button type="button" id="auth-2fa-download-codes-btn" class="btn btn-outline" style="padding:6px 10px;font-size:0.75rem;">
-              Baixar .txt
-            </button>
-          </div>
+        <div style="text-align:center;">
+          <button type="button" id="auth-2fa-download-codes-btn" class="btn btn-outline" style="padding:8px 14px;font-size:0.8rem;">
+            ⬇️ Baixar Chaves e Códigos (.txt)
+          </button>
         </div>
       </div>
 

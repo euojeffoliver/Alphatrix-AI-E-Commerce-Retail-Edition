@@ -62,7 +62,7 @@ def _clean_text_for_speech(text: str) -> str:
         .lstrip("-")
         .strip()
     )
-    return cleaned[:MAX_TTS_CHARS] or "Olá! Como posso ajudar você hoje na AKITEM?"
+    return cleaned[:MAX_TTS_CHARS] or "Olá! Como posso ajudar você hoje na ALPHATRIX?"
 
 
 class MacOSSayTtsProvider:

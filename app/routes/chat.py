@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from sqlalchemy.orm import Session
 
 from app.config import Settings
@@ -48,7 +48,7 @@ def get_chat_service(request: Request) -> ChatService:
 @router.post(
     "/chat/message",
     response_model=ChatMessageResponse,
-    summary="Send a message to the AKITEM LangGraph multi-agent ecosystem",
+    summary="Send a message to the ALPHATRIX LangGraph multi-agent ecosystem",
 )
 def send_chat_message(
     request: Request,
@@ -151,6 +151,7 @@ def get_receiving_calendar_slots(
 def schedule_receiving_slot(
     request: Request,
     payload: ReceivingScheduleRequest,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key", max_length=128),
     db: Session = Depends(get_db),
     current_user: User | None = Depends(get_current_user_optional),
     chat_service: ChatService = Depends(get_chat_service),
@@ -159,6 +160,7 @@ def schedule_receiving_slot(
         db,
         payload=payload,
         requesting_user=current_user,
+        idempotency_key=idempotency_key,
         google_transport=getattr(request.app.state, "google_http_transport", None),
         wuzapi_transport=getattr(request.app.state, "wuzapi_http_transport", None),
     )

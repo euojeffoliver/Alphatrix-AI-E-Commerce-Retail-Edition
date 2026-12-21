@@ -1,145 +1,153 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 430" width="980" height="430" role="img" aria-label="Fluxo multiagente AKITEM AI Commerce">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 440" width="980" height="440" role="img" aria-label="Fluxo multiagente ALPHATRIX AI Commerce">
   <defs>
     <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0B1F4D"/>
-      <stop offset="100%" stop-color="#0B3D91"/>
+      <stop offset="0%" stop-color="#0D0F14"/>
+      <stop offset="100%" stop-color="#171B24"/>
     </linearGradient>
-    <linearGradient id="yellowGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#FFD600"/>
-      <stop offset="100%" stop-color="#FFB800"/>
+    <linearGradient id="orangeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FF4D00"/>
+      <stop offset="100%" stop-color="#FF7A1A"/>
     </linearGradient>
-    <linearGradient id="greenGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#16A34A"/>
-      <stop offset="100%" stop-color="#15803D"/>
+    <linearGradient id="darkCardGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1D222D"/>
+      <stop offset="100%" stop-color="#141820"/>
+    </linearGradient>
+    <linearGradient id="emeraldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#059669"/>
     </linearGradient>
   </defs>
 
-  <!-- Fundo -->
-  <rect width="980" height="430" rx="18" fill="url(#bgGrad)"/>
+  <!-- Fundo Obsidian ALPHATRIX -->
+  <rect width="980" height="440" rx="18" fill="url(#bgGrad)"/>
 
   <!-- Cabecalho -->
-  <rect x="24" y="18" width="932" height="50" rx="12" fill="#133378" stroke="#FFD600" stroke-opacity="0.45" stroke-width="1.2"/>
+  <rect x="24" y="18" width="932" height="54" rx="12" fill="#1A1F2B" stroke="#FF4D00" stroke-opacity="0.45" stroke-width="1.2"/>
+  <rect x="38" y="30" width="32" height="30" rx="8" fill="url(#orangeGrad)"/>
+  <text x="45" y="50" font-family="Arial, Helvetica, sans-serif" font-size="12.5" font-weight="bold" fill="#FFFFFF">AX</text>
   <g stroke="none">
-    <text x="42" y="40" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="bold" fill="#FFD600">AKITEM — Ecossistema Multiagente no WhatsApp, Instagram e E-commerce</text>
-    <text x="42" y="58" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#CBD5E1">Uma entrada única que conversa com naturalidade e redireciona cada assunto para o agente certo</text>
+    <text x="82" y="41" font-family="Arial, Helvetica, sans-serif" font-size="15.5" font-weight="bold" fill="#FFFFFF">ALPHATRIX — Ecossistema Multiagente, RAG (-1), Pagamentos e Despacho Operacional</text>
+    <text x="82" y="59" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#94A3B8">Orquestração LangGraph com regras determinísticas no backend, memória de 10 min e segurança 2FA</text>
   </g>
 
   <!-- Conexoes animadas: Canais -> Orquestrador -->
-  <path d="M 196 232 L 260 232" fill="none" stroke="#FFD600" stroke-width="2.6" stroke-dasharray="7 6">
+  <path d="M 196 242 L 258 242" fill="none" stroke="#FF6B2B" stroke-width="2.6" stroke-dasharray="7 6">
     <animate attributeName="stroke-dashoffset" from="26" to="0" dur="1.1s" repeatCount="indefinite"/>
   </path>
 
   <!-- Conexoes animadas: Orquestrador -> 4 Agentes -->
-  <path d="M 454 206 C 488 206, 488 124, 518 124" fill="none" stroke="#FFD600" stroke-width="2.4" stroke-dasharray="7 6">
+  <path d="M 454 216 C 488 216, 488 130, 518 130" fill="none" stroke="#FF6B2B" stroke-width="2.4" stroke-dasharray="7 6">
     <animate attributeName="stroke-dashoffset" from="26" to="0" dur="1.3s" repeatCount="indefinite"/>
   </path>
-  <path d="M 454 222 C 488 222, 488 200, 518 200" fill="none" stroke="#93C5FD" stroke-width="2" stroke-dasharray="6 6">
+  <path d="M 454 232 C 488 232, 488 206, 518 206" fill="none" stroke="#64748B" stroke-width="2" stroke-dasharray="6 6">
     <animate attributeName="stroke-dashoffset" from="24" to="0" dur="1.5s" repeatCount="indefinite"/>
   </path>
-  <path d="M 454 238 C 488 238, 488 276, 518 276" fill="none" stroke="#93C5FD" stroke-width="2" stroke-dasharray="6 6">
+  <path d="M 454 248 C 488 248, 488 282, 518 282" fill="none" stroke="#64748B" stroke-width="2" stroke-dasharray="6 6">
     <animate attributeName="stroke-dashoffset" from="24" to="0" dur="1.4s" repeatCount="indefinite"/>
   </path>
-  <path d="M 454 254 C 488 254, 488 352, 518 352" fill="none" stroke="#93C5FD" stroke-width="2" stroke-dasharray="6 6">
+  <path d="M 454 264 C 488 264, 488 358, 518 358" fill="none" stroke="#64748B" stroke-width="2" stroke-dasharray="6 6">
     <animate attributeName="stroke-dashoffset" from="24" to="0" dur="1.6s" repeatCount="indefinite"/>
   </path>
 
-  <!-- Conexoes animadas: 4 Agentes -> Equipe / Operacao -->
-  <path d="M 758 124 C 782 124, 782 162, 804 162" fill="none" stroke="#93C5FD" stroke-width="2" stroke-dasharray="6 6">
+  <!-- Conexoes animadas: 4 Agentes -> Operacao & Seguranca -->
+  <path d="M 760 130 C 782 130, 782 146, 802 146" fill="none" stroke="#FF6B2B" stroke-width="2" stroke-dasharray="6 6">
     <animate attributeName="stroke-dashoffset" from="24" to="0" dur="1.3s" repeatCount="indefinite"/>
   </path>
-  <path d="M 758 200 C 782 200, 782 180, 804 180" fill="none" stroke="#93C5FD" stroke-width="2" stroke-dasharray="6 6">
+  <path d="M 760 206 C 782 206, 782 246, 802 246" fill="none" stroke="#64748B" stroke-width="2" stroke-dasharray="6 6">
     <animate attributeName="stroke-dashoffset" from="24" to="0" dur="1.5s" repeatCount="indefinite"/>
   </path>
-  <path d="M 758 276 C 782 276, 782 266, 804 266" fill="none" stroke="#93C5FD" stroke-width="2" stroke-dasharray="6 6">
+  <path d="M 760 282 C 782 282, 782 260, 802 260" fill="none" stroke="#64748B" stroke-width="2" stroke-dasharray="6 6">
     <animate attributeName="stroke-dashoffset" from="24" to="0" dur="1.4s" repeatCount="indefinite"/>
   </path>
-  <path d="M 758 352 C 782 352, 782 352, 804 352" fill="none" stroke="#93C5FD" stroke-width="2" stroke-dasharray="6 6">
+  <path d="M 760 358 C 782 358, 782 356, 802 356" fill="none" stroke="#64748B" stroke-width="2" stroke-dasharray="6 6">
     <animate attributeName="stroke-dashoffset" from="24" to="0" dur="1.6s" repeatCount="indefinite"/>
   </path>
 
-  <!-- Coluna 1: Canais da Loja -->
-  <rect x="24" y="142" width="172" height="182" rx="14" fill="url(#greenGrad)"/>
-  <text x="40" y="170" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="bold" fill="#FFFFFF">CANAIS DA LOJA</text>
-  <rect x="38" y="184" width="144" height="32" rx="8" fill="#15803D" stroke="#86EFAC" stroke-opacity="0.45"/>
-  <text x="50" y="204" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="bold" fill="#FFFFFF">WhatsApp 24h</text>
-  <rect x="38" y="224" width="144" height="32" rx="8" fill="#15803D" stroke="#86EFAC" stroke-opacity="0.45"/>
-  <text x="50" y="244" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="bold" fill="#FFFFFF">Instagram Ofertas</text>
-  <rect x="38" y="264" width="144" height="32" rx="8" fill="#15803D" stroke="#86EFAC" stroke-opacity="0.45"/>
-  <text x="50" y="284" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="bold" fill="#FFFFFF">E-commerce Virtual</text>
-  <text x="40" y="313" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#DCFCE7">Texto · Foto · Microfone</text>
+  <!-- Coluna 1: Canais Multicanal -->
+  <rect x="24" y="148" width="172" height="190" rx="14" fill="url(#darkCardGrad)" stroke="#2E3646" stroke-width="1.2"/>
+  <text x="40" y="174" font-family="Arial, Helvetica, sans-serif" font-size="12.5" font-weight="bold" fill="#FF7A1A">CANAIS DE ENTRADA</text>
+  <rect x="38" y="188" width="144" height="32" rx="8" fill="#10B981" fill-opacity="0.16" stroke="#10B981" stroke-opacity="0.5"/>
+  <text x="48" y="208" font-family="Arial, Helvetica, sans-serif" font-size="11.5" font-weight="bold" fill="#ECFDF5">WhatsApp (Wuzapi/Meta)</text>
+  <rect x="38" y="228" width="144" height="32" rx="8" fill="#252B38" stroke="#475569" stroke-opacity="0.5"/>
+  <text x="48" y="248" font-family="Arial, Helvetica, sans-serif" font-size="11.5" font-weight="bold" fill="#F8FAFC">Vitrine &amp; Chat Web</text>
+  <rect x="38" y="268" width="144" height="32" rx="8" fill="#252B38" stroke="#475569" stroke-opacity="0.5"/>
+  <text x="48" y="288" font-family="Arial, Helvetica, sans-serif" font-size="11.5" font-weight="bold" fill="#F8FAFC">WhatsApp Manager</text>
+  <text x="40" y="320" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#94A3B8">Texto · Foto · Voz (Áudio)</text>
 
   <!-- Coluna 2: Orquestrador -->
-  <rect x="260" y="142" width="194" height="182" rx="14" fill="url(#yellowGrad)"/>
-  <text x="276" y="170" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="bold" fill="#0B3D91">ORQUESTRADOR IA</text>
-  <text x="276" y="189" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1E293B">Entende a intenção real</text>
-  <text x="276" y="204" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1E293B">sem forçar venda à toa.</text>
-  <rect x="274" y="218" width="166" height="44" rx="8" fill="#FDE047" stroke="#0B3D91" stroke-opacity="0.25"/>
-  <text x="284" y="236" font-family="Arial, Helvetica, sans-serif" font-size="10.5" font-weight="bold" fill="#0B3D91" stroke="none">“Bom dia” / Figurinhas:</text>
-  <text x="284" y="252" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#1E293B">Responde naturalmente</text>
-  <rect x="274" y="270" width="166" height="40" rx="8" fill="#0B3D91"/>
-  <text x="284" y="288" font-family="Arial, Helvetica, sans-serif" font-size="11.5" font-weight="bold" fill="#FFFFFF">Memória de 10 min</text>
-  <text x="284" y="302" font-family="Arial, Helvetica, sans-serif" font-size="10" fill="#CBD5E1">Mantém o assunto ativo</text>
+  <rect x="258" y="148" width="196" height="190" rx="14" fill="url(#orangeGrad)"/>
+  <text x="274" y="174" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="bold" fill="#FFFFFF">ORQUESTRADOR IA</text>
+  <text x="274" y="193" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#FFF7ED">LangGraph + Gemini + Guardrails</text>
+  <text x="274" y="208" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#FFEDD5">Anti-Prompt Injection (E.V.O.N)</text>
+  <rect x="272" y="222" width="168" height="44" rx="8" fill="#0F1115" fill-opacity="0.24" stroke="#FFFFFF" stroke-opacity="0.28"/>
+  <text x="282" y="240" font-family="Arial, Helvetica, sans-serif" font-size="10.5" font-weight="bold" fill="#FFFFFF">Conversa Natural:</text>
+  <text x="282" y="255" font-family="Arial, Helvetica, sans-serif" font-size="10.2" fill="#FFF7ED">Sem forçar venda em saudação</text>
+  <rect x="272" y="276" width="168" height="44" rx="8" fill="#0F1115"/>
+  <text x="282" y="294" font-family="Arial, Helvetica, sans-serif" font-size="11.5" font-weight="bold" fill="#FFFFFF">Memória TTL 10 min</text>
+  <text x="282" y="309" font-family="Arial, Helvetica, sans-serif" font-size="10" fill="#94A3B8">RAM / Redis + Reidratação SQL</text>
 
-  <!-- Coluna 3: Os 4 Agentes Especialistas -->
-  <!-- Agente 1: Vendas & Estoque -->
-  <rect x="518" y="90" width="240" height="68" rx="12" fill="#FFFFFF"/>
-  <rect x="518" y="90" width="8" height="68" rx="4" fill="#16A34A"/>
-  <text x="536" y="112" font-family="Arial, Helvetica, sans-serif" font-size="12.5" font-weight="bold" fill="#0B3D91">1. Vendas &amp; Estoque (RAG)</text>
-  <text x="536" y="129" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#334155">Consulta 5.000+ itens via PDF semanal,</text>
-  <text x="536" y="144" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#334155">reserva produto e sugere mais barato.</text>
+  <!-- Coluna 3: Agentes Especialistas -->
+  <!-- Agente 1 -->
+  <rect x="518" y="96" width="242" height="68" rx="12" fill="#F8FAFC"/>
+  <rect x="518" y="96" width="8" height="68" rx="4" fill="#FF4D00"/>
+  <text x="536" y="118" font-family="Arial, Helvetica, sans-serif" font-size="12.2" font-weight="bold" fill="#0F172A">1. Vendas, Reserva 5m &amp; RAG (-1)</text>
+  <text x="536" y="135" font-family="Arial, Helvetica, sans-serif" font-size="10.3" fill="#334155">Busca híbrida SQL/FAISS, margem -1 un.,</text>
+  <text x="536" y="150" font-family="Arial, Helvetica, sans-serif" font-size="10.3" fill="#334155">reserva c/ estorno e Mercado Pago.</text>
 
-  <!-- Agente 2: Trocas -->
-  <rect x="518" y="166" width="240" height="68" rx="12" fill="#FFFFFF"/>
-  <rect x="518" y="166" width="8" height="68" rx="4" fill="#F59E0B"/>
-  <text x="536" y="188" font-family="Arial, Helvetica, sans-serif" font-size="12.5" font-weight="bold" fill="#0B3D91">2. Setor de Trocas</text>
-  <text x="536" y="205" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#334155">Coleta pedido, nome, pagamento, fotos</text>
-  <text x="536" y="220" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#334155">e orienta embalagem + Nota Fiscal.</text>
+  <!-- Agente 2 -->
+  <rect x="518" y="172" width="242" height="68" rx="12" fill="#F8FAFC"/>
+  <rect x="518" y="172" width="8" height="68" rx="4" fill="#F59E0B"/>
+  <text x="536" y="194" font-family="Arial, Helvetica, sans-serif" font-size="12.2" font-weight="bold" fill="#0F172A">2. Trocas (Compra Verificada)</text>
+  <text x="536" y="211" font-family="Arial, Helvetica, sans-serif" font-size="10.3" fill="#334155">Valida pedido real do cliente, agenda</text>
+  <text x="536" y="226" font-family="Arial, Helvetica, sans-serif" font-size="10.3" fill="#334155">perícia em Brasília e orienta NF.</text>
 
-  <!-- Agente 3: Recebimento -->
-  <rect x="518" y="242" width="240" height="68" rx="12" fill="#FFFFFF"/>
-  <rect x="518" y="242" width="8" height="68" rx="4" fill="#2563EB"/>
-  <text x="536" y="264" font-family="Arial, Helvetica, sans-serif" font-size="12.5" font-weight="bold" fill="#0B3D91">3. Recebimento (Fornecedores)</text>
-  <text x="536" y="281" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#334155">Calendário exclusivo de 2 em 2 horas</text>
-  <text x="536" y="296" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#334155">sem 3 ou 4 empresas no mesmo horário.</text>
+  <!-- Agente 3 -->
+  <rect x="518" y="248" width="242" height="68" rx="12" fill="#F8FAFC"/>
+  <rect x="518" y="248" width="8" height="68" rx="4" fill="#10B981"/>
+  <text x="536" y="270" font-family="Arial, Helvetica, sans-serif" font-size="12.2" font-weight="bold" fill="#0F172A">3. Recebimento &amp; Logística</text>
+  <text x="536" y="287" font-family="Arial, Helvetica, sans-serif" font-size="10.3" fill="#334155">Janelas exclusivas de 2h sem colisão</text>
+  <text x="536" y="302" font-family="Arial, Helvetica, sans-serif" font-size="10.3" fill="#334155">no banco e despacho p/ entregadores.</text>
 
-  <!-- Agente 4: Recrutamento -->
-  <rect x="518" y="318" width="240" height="68" rx="12" fill="#FFFFFF"/>
-  <rect x="518" y="318" width="8" height="68" rx="4" fill="#7C3AED"/>
-  <text x="536" y="340" font-family="Arial, Helvetica, sans-serif" font-size="12.5" font-weight="bold" fill="#0B3D91">4. Recrutamento &amp; Talentos</text>
-  <text x="536" y="357" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#334155">Pré-entrevista + DISC e Eneagrama</text>
-  <text x="536" y="372" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#334155">salvos direto no Banco de Talentos.</text>
+  <!-- Agente 4 -->
+  <rect x="518" y="324" width="242" height="68" rx="12" fill="#F8FAFC"/>
+  <rect x="518" y="324" width="8" height="68" rx="4" fill="#6366F1"/>
+  <text x="536" y="346" font-family="Arial, Helvetica, sans-serif" font-size="12.2" font-weight="bold" fill="#0F172A">4. Recrutamento &amp; LGPD</text>
+  <text x="536" y="363" font-family="Arial, Helvetica, sans-serif" font-size="10.3" fill="#334155">Pré-entrevista e anotação preliminar</text>
+  <text x="536" y="378" font-family="Arial, Helvetica, sans-serif" font-size="10.3" fill="#334155">restrita ao /admin sem corte automático.</text>
 
-  <!-- Coluna 4: Equipe Real da Loja -->
-  <rect x="804" y="122" width="152" height="86" rx="12" fill="#133378" stroke="#FFD600" stroke-width="1.5"/>
-  <text x="816" y="147" font-family="Arial, Helvetica, sans-serif" font-size="12.5" font-weight="bold" fill="#FFFFFF">Equipe de Estoque</text>
-  <text x="816" y="166" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#E2E8F0">Recebe reservas para</text>
-  <text x="816" y="181" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#E2E8F0">retirada e avisos de</text>
-  <text x="816" y="196" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#E2E8F0">troca no WhatsApp</text>
+  <!-- Coluna 4: Operacao Real -->
+  <rect x="802" y="104" width="154" height="88" rx="12" fill="#1A1F2B" stroke="#FF4D00" stroke-width="1.4"/>
+  <text x="814" y="128" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="bold" fill="#FFFFFF">Setores &amp; Balcão</text>
+  <text x="814" y="146" font-family="Arial, Helvetica, sans-serif" font-size="10.2" fill="#CBD5E1">Avisos limpos no WhatsApp</text>
+  <text x="814" y="161" font-family="Arial, Helvetica, sans-serif" font-size="10.2" fill="#CBD5E1">p/ Vendas, Trocas, Gestor</text>
+  <text x="814" y="176" font-family="Arial, Helvetica, sans-serif" font-size="10.2" fill="#CBD5E1">e Atendimento Humano</text>
 
-  <rect x="804" y="226" width="152" height="78" rx="12" fill="#133378" stroke="#93C5FD" stroke-width="1.5"/>
-  <text x="816" y="251" font-family="Arial, Helvetica, sans-serif" font-size="12.5" font-weight="bold" fill="#FFFFFF">Setor de Compras</text>
-  <text x="816" y="271" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#E2E8F0">Aviso antecipado de</text>
-  <text x="816" y="286" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#E2E8F0">cada entrega marcada</text>
+  <rect x="802" y="208" width="154" height="84" rx="12" fill="#1A1F2B" stroke="#10B981" stroke-width="1.4"/>
+  <text x="814" y="232" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="bold" fill="#FFFFFF">Até 3 Entregadores</text>
+  <text x="814" y="250" font-family="Arial, Helvetica, sans-serif" font-size="10.2" fill="#CBD5E1">Ordem de coleta e destino</text>
+  <text x="814" y="265" font-family="Arial, Helvetica, sans-serif" font-size="10.2" fill="#CBD5E1">disparada nas vendas</text>
+  <text x="814" y="280" font-family="Arial, Helvetica, sans-serif" font-size="10.2" fill="#CBD5E1">fechadas pelo carrinho</text>
 
-  <rect x="804" y="318" width="152" height="68" rx="12" fill="#133378" stroke="#C4B5FD" stroke-width="1.5"/>
-  <text x="816" y="342" font-family="Arial, Helvetica, sans-serif" font-size="12.5" font-weight="bold" fill="#FFFFFF">Gestor da Loja</text>
-  <text x="816" y="360" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#E2E8F0">Banco de Talentos +</text>
-  <text x="816" y="375" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#E2E8F0">Dashboard &amp; PDFs</text>
+  <rect x="802" y="308" width="154" height="84" rx="12" fill="#1A1F2B" stroke="#818CF8" stroke-width="1.4"/>
+  <text x="814" y="332" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="bold" fill="#FFFFFF">Admin &amp; Website 2FA</text>
+  <text x="814" y="350" font-family="Arial, Helvetica, sans-serif" font-size="10.2" fill="#CBD5E1">Dashboard, Voz, SKU,</text>
+  <text x="814" y="365" font-family="Arial, Helvetica, sans-serif" font-size="10.2" fill="#CBD5E1">Mercado Pago e 9 Temas</text>
+  <text x="814" y="380" font-family="Arial, Helvetica, sans-serif" font-size="10.2" fill="#CBD5E1">protegidos por MFA/2FA</text>
 
   <!-- Pontos pulsantes percorrendo o fluxo -->
-  <circle r="4.5" fill="#FFD600">
-    <animateMotion dur="1.6s" repeatCount="indefinite" path="M 196 232 L 260 232"/>
+  <circle r="4.5" fill="#FF7A1A">
+    <animateMotion dur="1.6s" repeatCount="indefinite" path="M 196 242 L 258 242"/>
   </circle>
-  <circle r="4" fill="#4ADE80">
-    <animateMotion dur="2.2s" repeatCount="indefinite" path="M 454 206 C 488 206, 488 124, 518 124"/>
+  <circle r="4" fill="#FF4D00">
+    <animateMotion dur="2.2s" repeatCount="indefinite" path="M 454 216 C 488 216, 488 130, 518 130"/>
   </circle>
   <circle r="4" fill="#FBBF24">
-    <animateMotion dur="2.6s" repeatCount="indefinite" path="M 454 222 C 488 222, 488 200, 518 200"/>
+    <animateMotion dur="2.6s" repeatCount="indefinite" path="M 454 232 C 488 232, 488 206, 518 206"/>
   </circle>
-  <circle r="4" fill="#60A5FA">
-    <animateMotion dur="2.4s" repeatCount="indefinite" path="M 454 238 C 488 238, 488 276, 518 276"/>
+  <circle r="4" fill="#34D399">
+    <animateMotion dur="2.4s" repeatCount="indefinite" path="M 454 248 C 488 248, 488 282, 518 282"/>
   </circle>
-  <circle r="4" fill="#C084FC">
-    <animateMotion dur="2.8s" repeatCount="indefinite" path="M 454 254 C 488 254, 488 352, 518 352"/>
+  <circle r="4" fill="#818CF8">
+    <animateMotion dur="2.8s" repeatCount="indefinite" path="M 454 264 C 488 264, 488 358, 518 358"/>
   </circle>
 </svg>

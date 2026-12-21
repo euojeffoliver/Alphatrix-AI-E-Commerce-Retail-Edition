@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
@@ -16,6 +17,12 @@ ALLOWED_IMAGE_EXTENSIONS: Final[dict[str, str]] = {
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
     ".webp": "image/webp",
+}
+
+ALLOWED_FAVICON_EXTENSIONS: Final[dict[str, str]] = {
+    **ALLOWED_IMAGE_EXTENSIONS,
+    ".ico": "image/x-icon",
+    ".svg": "image/svg+xml",
 }
 
 ALLOWED_AUDIO_EXTENSIONS: Final[dict[str, str]] = {
@@ -149,6 +156,130 @@ def validate_image_upload(
             details={"filename": filename, "extension": ext},
         )
     return ALLOWED_IMAGE_EXTENSIONS[ext]
+
+
+_SAFE_SVG_TAGS: Final[frozenset[str]] = frozenset(
+    {
+        "svg",
+        "g",
+        "path",
+        "circle",
+        "rect",
+        "line",
+        "polyline",
+        "polygon",
+        "ellipse",
+        "defs",
+        "lineargradient",
+        "radialgradient",
+        "stop",
+        "title",
+        "desc",
+    }
+)
+
+
+def _validate_safe_svg_bytes(content: bytes, *, filename: str) -> None:
+    """Valida SVG com whitelist estrita de tags XML e atributos seguros contra XSS/XXE."""
+    text = content.decode("utf-8", errors="ignore")
+    lowered = text.lower()
+    if "<svg" not in lowered:
+        raise DomainValidationError("Arquivo SVG inválido para favicon.", details={"filename": filename})
+
+    forbidden_markers = (
+        "<!doctype",
+        "<!entity",
+        "<![cdata[",
+        "<?",
+        "<script",
+        "<foreignobject",
+        "<iframe",
+        "<object",
+        "<embed",
+        "<link",
+        "<meta",
+        "<style",
+        "<animate",
+        "<set",
+        "<use",
+        "javascript:",
+        "vbscript:",
+        "data:",
+        "&#",
+    )
+    if any(bad in lowered for bad in forbidden_markers) or re.search(r"\bon[a-z]+\s*=", lowered):
+        raise DomainValidationError(
+            "SVG contém elementos não permitidos por segurança.",
+            details={"filename": filename},
+        )
+
+    try:
+        root = ET.fromstring(text)
+    except ET.ParseError as exc:
+        raise DomainValidationError(
+            "Arquivo SVG malformado.",
+            details={"filename": filename},
+        ) from exc
+
+    def _local_name(tag: str) -> str:
+        return tag.rsplit("}", 1)[-1].strip().lower()
+
+    if _local_name(root.tag) != "svg":
+        raise DomainValidationError("Arquivo SVG inválido para favicon.", details={"filename": filename})
+
+    for elem in root.iter():
+        if _local_name(elem.tag) not in _SAFE_SVG_TAGS:
+            raise DomainValidationError(
+                "SVG contém tag não autorizada por segurança.",
+                details={"filename": filename, "tag": _local_name(elem.tag)},
+            )
+        for attr_name, attr_val in elem.attrib.items():
+            clean_attr = _local_name(attr_name)
+            val_low = str(attr_val).lower()
+            if (
+                clean_attr.startswith("on")
+                or clean_attr in {"href", "style"}
+                or "javascript:" in val_low
+                or "data:" in val_low
+                or "url(" in val_low
+            ):
+                raise DomainValidationError(
+                    "SVG contém atributo ou referência potencialmente insegura.",
+                    details={"filename": filename, "attribute": clean_attr},
+                )
+
+
+def validate_favicon_upload(
+    *, filename: str, content: bytes, max_size_bytes: int = 2 * 1024 * 1024
+) -> str:
+    """Valida upload de favicon (.png, .jpg, .webp, .ico, .svg seguro)."""
+    ext = Path(filename or "").suffix.lower()
+    if ext not in ALLOWED_FAVICON_EXTENSIONS:
+        raise DomainValidationError(
+            "Formato de ícone não suportado. Use PNG, JPG, WEBP, ICO ou SVG.",
+            details={"filename": filename, "allowed": sorted(ALLOWED_FAVICON_EXTENSIONS.keys())},
+        )
+    if not content:
+        raise DomainValidationError("Arquivo de ícone vazio.", details={"filename": filename})
+    bounded_max = min(max_size_bytes, 2 * 1024 * 1024)
+    if len(content) > bounded_max:
+        raise DomainValidationError(
+            "Ícone excede o tamanho máximo permitido (2 MB).",
+            details={"file_size_bytes": len(content), "max_size_bytes": bounded_max},
+        )
+    if ext == ".ico":
+        if not (content.startswith(b"\x00\x00\x01\x00") or content.startswith(b"\x00\x00\x02\x00")):
+            raise DomainValidationError("Assinatura binária inválida para arquivo .ico.", details={"filename": filename})
+        return ALLOWED_FAVICON_EXTENSIONS[ext]
+    if ext == ".svg":
+        _validate_safe_svg_bytes(content, filename=filename)
+        return ALLOWED_FAVICON_EXTENSIONS[ext]
+    if not _has_valid_image_magic(content, ext):
+        raise DomainValidationError(
+            f"Assinatura binária inválida para ícone {ext}.",
+            details={"filename": filename, "extension": ext},
+        )
+    return ALLOWED_FAVICON_EXTENSIONS[ext]
 
 
 def validate_audio_upload(

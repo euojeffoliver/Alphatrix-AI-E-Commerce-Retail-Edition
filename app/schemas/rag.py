@@ -106,3 +106,4 @@ class RagStatusResponse(BaseModel):
     chunk_size: int
     chunk_overlap: int
     retriever_k: int
+    last_updated_at: datetime | None = None

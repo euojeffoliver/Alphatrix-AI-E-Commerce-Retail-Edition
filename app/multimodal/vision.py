@@ -87,7 +87,7 @@ class GeminiVisionProvider:
         messages = [
             SystemMessage(
                 content=(
-                    "Você é um analisador visual de imagens enviadas no WhatsApp da loja AKITEM.\n"
+                    "Você é um analisador visual de imagens enviadas no WhatsApp da loja ALPHATRIX.\n"
                     "Primeiro identifique se a imagem é um produto de varejo, uma imagem casual de cumprimento/feriado/figurinha "
                     "(ex.: 'Bom dia', 'Feliz Páscoa', 'Feliz Natal', meme, flores de saudação) ou foto de produto com defeito para troca.\n"
                     "Retorne APENAS um JSON válido com as chaves:\n"

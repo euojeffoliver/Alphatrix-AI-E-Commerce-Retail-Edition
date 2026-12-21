@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.config import Settings
 from app.database.models import User
 from app.database.session import get_db
+from app.exceptions import AuthenticationError
 from app.routes.deps import (
     CART_COOKIE_NAME,
     CART_HEADER_NAME,
@@ -24,6 +25,8 @@ from app.schemas.multimodal import (
     MultimodalChatResponse,
 )
 from app.services.multimodal_service import MultimodalService
+from app.services.rbac_service import is_panel_role
+from app.services.security import verify_signed_asset_params
 from app.services.upload_security import read_upload_bounded
 
 router = APIRouter(prefix="/api/v1", tags=["Multimodal (Vision, Audio STT & TTS)"])
@@ -78,6 +81,7 @@ async def send_image_chat(
     cart_token: str | None = Depends(get_optional_cart_token),
     mm_service: MultimodalService = Depends(get_multimodal_service),
 ) -> MultimodalChatResponse:
+    safe_channel = channel.strip() if channel.strip() in {"web_whatsapp_sim", "web"} else "web_whatsapp_sim"
     content = await read_upload_bounded(file, max_bytes=settings.max_upload_size_bytes)
     result = await run_in_threadpool(
         mm_service.process_image_message,
@@ -86,7 +90,7 @@ async def send_image_chat(
         content=content,
         caption=caption,
         session_id=session_id,
-        channel=channel,
+        channel=safe_channel,
         user=current_user,
         cart_token=cart_token,
         include_audio_response=include_audio_response,
@@ -113,6 +117,7 @@ async def send_audio_chat(
     cart_token: str | None = Depends(get_optional_cart_token),
     mm_service: MultimodalService = Depends(get_multimodal_service),
 ) -> MultimodalChatResponse:
+    safe_channel = channel.strip() if channel.strip() in {"web_whatsapp_sim", "web"} else "web_whatsapp_sim"
     content = await read_upload_bounded(file, max_bytes=settings.max_upload_size_bytes)
     result = await run_in_threadpool(
         mm_service.process_audio_message,
@@ -120,7 +125,7 @@ async def send_audio_chat(
         filename=file.filename or "voice.wav",
         content=content,
         session_id=session_id,
-        channel=channel,
+        channel=safe_channel,
         transcript_hint=transcript_hint,
         user=current_user,
         cart_token=cart_token,
@@ -144,11 +149,26 @@ def synthesize_tts(
 
 @router.get(
     "/multimodal/audio/{filename}",
-    summary="Download generated TTS audio response safely",
+    summary="Download generated TTS audio response safely (requires valid HMAC signature or panel session)",
 )
 def download_audio(
     filename: str,
+    exp: int | None = Query(default=None),
+    sig: str | None = Query(default=None),
+    settings: Settings = Depends(get_app_settings),
+    current_user: User | None = Depends(get_current_user_optional),
     mm_service: MultimodalService = Depends(get_multimodal_service),
 ) -> FileResponse:
+    has_panel_auth = current_user is not None and is_panel_role(current_user.role)
+    has_sig = verify_signed_asset_params(
+        asset_name=filename,
+        exp=exp,
+        sig=sig,
+        settings=settings,
+    )
+    if not (has_panel_auth or has_sig):
+        # Valida extensao/formato seguro antes do gate para evitar sondagem de arquivos arbitrarios
+        mm_service.validate_audio_filename(filename)
+        raise AuthenticationError("Assinatura temporária inválida ou sessão ausente para download do áudio.")
     file_path = mm_service.resolve_audio_download_path(filename)
     return FileResponse(path=str(file_path), media_type="audio/wav", filename=file_path.name)

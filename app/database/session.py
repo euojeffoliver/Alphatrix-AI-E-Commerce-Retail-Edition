@@ -90,9 +90,18 @@ class DatabaseManager:
     def dialect(self) -> str:
         return self.engine.dialect.name
 
-    def init_db(self) -> None:
-        """Create registered ORM tables if they do not yet exist and sync SQLite indexes."""
+    def init_db(self, *, auto_create: bool = True) -> None:
+        """Initialize DB schema in dev/test or verify Alembic-managed DB in production."""
         import app.database.models  # noqa: F401 — registra todos os modelos no metadata
+
+        if not auto_create:
+            with self.engine.connect() as conn:
+                conn.execute(text("SELECT 1"))
+            logger.info(
+                "Operational database schema managed via Alembic (dialect=%s, skip_create_all=True)",
+                self.dialect,
+            )
+            return
 
         Base.metadata.create_all(bind=self.engine)
         if self.dialect == "sqlite":
@@ -117,6 +126,7 @@ class DatabaseManager:
             }
             if user_cols:
                 for col_ddl in (
+                    ("permissions_json", "JSON NOT NULL DEFAULT '[]'"),
                     ("totp_secret_enc", "TEXT"),
                     ("totp_verified", "BOOLEAN NOT NULL DEFAULT 0"),
                     ("totp_last_step", "INTEGER"),
@@ -138,6 +148,100 @@ class DatabaseManager:
                     if col_ddl[0] not in delivery_cols:
                         conn.execute(text(f"ALTER TABLE deliveries ADD COLUMN {col_ddl[0]} {col_ddl[1]}"))
 
+            cat_cols = {
+                row[1] for row in conn.execute(text("PRAGMA table_info('categories')")).fetchall()
+            }
+            if cat_cols:
+                for col_ddl in (
+                    ("parent_id", "INTEGER"),
+                    ("display_order", "INTEGER NOT NULL DEFAULT 0"),
+                    ("banner_image_key", "VARCHAR(500)"),
+                ):
+                    if col_ddl[0] not in cat_cols:
+                        conn.execute(text(f"ALTER TABLE categories ADD COLUMN {col_ddl[0]} {col_ddl[1]}"))
+
+            prod_cols = {
+                row[1] for row in conn.execute(text("PRAGMA table_info('products')")).fetchall()
+            }
+            if prod_cols:
+                for col_ddl in (
+                    ("workflow_status", "VARCHAR(32) NOT NULL DEFAULT 'PUBLISHED'"),
+                    ("showcase_position", "INTEGER"),
+                    ("has_variants", "BOOLEAN NOT NULL DEFAULT 0"),
+                    ("active_version_id", "INTEGER"),
+                    ("draft_version_id", "INTEGER"),
+                    ("embedding_json", "JSON"),
+                ):
+                    if col_ddl[0] not in prod_cols:
+                        conn.execute(text(f"ALTER TABLE products ADD COLUMN {col_ddl[0]} {col_ddl[1]}"))
+
+            for table_name in ("reservations", "deliveries", "exchange_requests"):
+                t_cols = {
+                    row[1] for row in conn.execute(text(f"PRAGMA table_info('{table_name}')")).fetchall()
+                }
+                if t_cols and "idempotency_key" not in t_cols:
+                    conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN idempotency_key VARCHAR(128)"))
+
+            store_cols = {
+                row[1] for row in conn.execute(text("PRAGMA table_info('store_settings')")).fetchall()
+            }
+            if store_cols and "reservation_ttl_minutes" not in store_cols:
+                conn.execute(
+                    text("ALTER TABLE store_settings ADD COLUMN reservation_ttl_minutes INTEGER NOT NULL DEFAULT 5")
+                )
+
+            resv_cols = {
+                row[1] for row in conn.execute(text("PRAGMA table_info('reservations')")).fetchall()
+            }
+            if resv_cols:
+                for col_ddl in (
+                    ("customer_name", "VARCHAR(160)"),
+                    ("customer_phone", "VARCHAR(32)"),
+                    ("payment_method", "VARCHAR(48)"),
+                    ("order_id", "INTEGER"),
+                ):
+                    if col_ddl[0] not in resv_cols:
+                        conn.execute(text(f"ALTER TABLE reservations ADD COLUMN {col_ddl[0]} {col_ddl[1]}"))
+
+            # Atualiza CHECK constraint de notification_recipients em SQLite legado para aceitar 'courier'
+            nr_sql_row = conn.execute(
+                text("SELECT sql FROM sqlite_master WHERE type='table' AND name='notification_recipients'")
+            ).fetchone()
+            if nr_sql_row and nr_sql_row[0] and "'courier'" not in str(nr_sql_row[0]):
+                conn.execute(text("DROP TABLE IF EXISTS notification_recipients__new"))
+                conn.execute(
+                    text(
+                        "CREATE TABLE notification_recipients__new ("
+                        "id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, "
+                        "event_type VARCHAR(48) NOT NULL, "
+                        "recipient_name VARCHAR(120) NOT NULL, "
+                        "whatsapp_phone VARCHAR(32) NOT NULL, "
+                        "is_active BOOLEAN NOT NULL DEFAULT 1, "
+                        "created_at DATETIME NOT NULL, "
+                        "updated_at DATETIME NOT NULL, "
+                        "CONSTRAINT ck_notification_recipients_event_type "
+                        "CHECK (event_type IN ('sales_reservation', 'exchange', 'delivery_manager', 'human_handoff', 'courier')), "
+                        "CONSTRAINT uq_recipient_event_phone UNIQUE (event_type, whatsapp_phone)"
+                        ")"
+                    )
+                )
+                conn.execute(
+                    text(
+                        "INSERT INTO notification_recipients__new "
+                        "(id, event_type, recipient_name, whatsapp_phone, is_active, created_at, updated_at) "
+                        "SELECT id, event_type, recipient_name, whatsapp_phone, is_active, created_at, updated_at "
+                        "FROM notification_recipients"
+                    )
+                )
+                conn.execute(text("DROP TABLE notification_recipients"))
+                conn.execute(text("ALTER TABLE notification_recipients__new RENAME TO notification_recipients"))
+                conn.execute(
+                    text(
+                        "CREATE INDEX IF NOT EXISTS ix_notification_recipients_event_type "
+                        "ON notification_recipients (event_type)"
+                    )
+                )
+
             index_ddls = (
                 "CREATE INDEX IF NOT EXISTS ix_deliveries_google_event_id ON deliveries (google_event_id)",
                 "CREATE INDEX IF NOT EXISTS ix_orders_cart_id ON orders (cart_id)",
@@ -152,6 +256,26 @@ class DatabaseManager:
                 "ON deliveries (status, scheduled_start, scheduled_end)",
                 "CREATE UNIQUE INDEX IF NOT EXISTS uq_deliveries_active_slot_start "
                 "ON deliveries (scheduled_start) WHERE status IN ('scheduled', 'rescheduled', 'in_transit')",
+                "CREATE UNIQUE INDEX IF NOT EXISTS uq_carts_user_active "
+                "ON carts (user_id) WHERE user_id IS NOT NULL AND status = 'active'",
+                "CREATE INDEX IF NOT EXISTS ix_reservations_status_expires "
+                "ON reservations (status, expires_at)",
+                "CREATE INDEX IF NOT EXISTS ix_reservations_product_status "
+                "ON reservations (product_id, status)",
+                "CREATE INDEX IF NOT EXISTS ix_reservations_customer_phone "
+                "ON reservations (customer_phone)",
+                "CREATE INDEX IF NOT EXISTS ix_reservations_order_id "
+                "ON reservations (order_id)",
+                "CREATE INDEX IF NOT EXISTS ix_human_handoffs_status_priority_created "
+                "ON human_handoffs (status, priority, created_at)",
+                "CREATE INDEX IF NOT EXISTS ix_dispatch_logs_event_created "
+                "ON notification_dispatch_logs (event_type, created_at)",
+                "CREATE UNIQUE INDEX IF NOT EXISTS uq_reservations_idempotency_key "
+                "ON reservations (idempotency_key)",
+                "CREATE UNIQUE INDEX IF NOT EXISTS uq_deliveries_idempotency_key "
+                "ON deliveries (idempotency_key)",
+                "CREATE UNIQUE INDEX IF NOT EXISTS uq_exchange_requests_idempotency_key "
+                "ON exchange_requests (idempotency_key)",
             )
             for ddl in index_ddls:
                 try:

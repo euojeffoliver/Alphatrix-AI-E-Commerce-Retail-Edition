@@ -1,25 +1,54 @@
 <!DOCTYPE html>
+{% set _cfg = store_cfg if store_cfg is defined and store_cfg else {} %}
+{% set _brand_name = _cfg.get('store_name', 'ALPHATRIX') %}
+{% set _brand_tagline = _cfg.get('tagline', 'Curadoria & Inovação') %}
+{% set _tokens = _cfg.get('theme_tokens', {}) %}
+{% set _brand_mark = _tokens.get('logo_mark', _brand_name[:2].upper()) %}
+{% set _logo_url = _cfg.get('logo_url') or _tokens.get('logo_url') or '' %}
+{% set _favicon_url = _cfg.get('favicon_url') or _tokens.get('favicon_url') or _logo_url or '/static/images/favicon.svg' %}
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <link rel="icon" type="image/svg+xml" href="/static/images/favicon.svg" />
-  <title>Acesso Administrativo — AKITEM</title>
-  <link rel="stylesheet" href="/static/css/admin.css?v=20261212-2" />
+  <link rel="icon" id="site-favicon-link" href="{{ _favicon_url }}" />
+  <title>Acesso Administrativo — {{ _brand_name }}</title>
+  <link rel="stylesheet" href="/static/css/admin.css?v=20261215-ax8" />
+  <style>
+    :root {
+      --ax-primary: {{ _tokens.get('primary_color', '#0f1115') }};
+      --ax-secondary: {{ _tokens.get('secondary_color', '#1e2430') }};
+      --ax-accent: {{ _tokens.get('accent_color', '#ff4d00') }};
+      --ax-accent-end: {{ _tokens.get('accent_end_color', _tokens.get('accent_color', '#ff7a1a')) }};
+      --ax-accent-hover: {{ _tokens.get('accent_hover_color', _tokens.get('accent_color', '#d94100')) }};
+      --ax-accent-contrast: {{ _tokens.get('accent_contrast_color', '#ffffff') }};
+      --ax-accent-gradient: linear-gradient(135deg, var(--ax-accent) 0%, var(--ax-accent-end) 100%);
+      --ax-accent-gradient-hover: linear-gradient(135deg, var(--ax-accent-hover) 0%, var(--ax-accent) 100%);
+      --ax-accent-glow: color-mix(in srgb, var(--ax-accent) 34%, transparent);
+      --ax-accent-soft: color-mix(in srgb, var(--ax-accent) 14%, transparent);
+      --ax-bg: {{ _tokens.get('bg_color', '#eef1f6') }};
+      --ax-surface: {{ _tokens.get('surface_color', '#ffffff') }};
+      --ax-text: {{ _tokens.get('text_color', '#0f1115') }};
+      --ax-text-muted: {{ _tokens.get('text_muted_color', '#5b6472') }};
+    }
+  </style>
 </head>
 <body class="admin-body">
   <div class="admin-login-wrap">
     <div class="admin-login-card">
       <div class="admin-brand" style="margin-bottom:10px;">
-        <span class="admin-brand-mark">AK</span>
-        <span class="admin-brand-name">AKITEM</span>
-        <span class="admin-badge">Painel Admin</span>
+        {% if _logo_url %}
+          <img src="{{ _logo_url }}" alt="{{ _brand_name }}" class="admin-brand-img" />
+        {% else %}
+          <span class="admin-brand-mark">{{ _brand_mark }}</span>
+        {% endif %}
+        <span class="admin-brand-name" style="color:var(--ak-blue);">{{ _brand_name }}</span>
+        <span class="admin-badge" style="color:var(--ink);border-color:var(--border);background:var(--surface-alt);">Painel Admin</span>
       </div>
       <p style="color:var(--muted);font-size:0.9rem;margin:0 0 22px;">
         {% if needs_admin_setup %}
-        Nenhum administrador cadastrado ainda. Crie o primeiro acesso administrativo para gerenciar a loja e a base vetorial.
+        Nenhum administrador cadastrado ainda. Crie o primeiro acesso administrativo para gerenciar produtos, estoque e configurações.
         {% else %}
-        Entre com sua conta administrativa para enviar documentos PDF e gerenciar a base de conhecimento da loja.
+        {{ _brand_tagline }} · Entre com sua conta administrativa para gerenciar produtos, estoque e identidade do website.
         {% endif %}
       </p>
 
@@ -61,29 +90,19 @@
 
       <div id="admin-2fa-panel" hidden>
         <div id="admin-2fa-enroll-box" hidden style="margin-bottom:16px;padding:14px;border:1px solid var(--border);border-radius:12px;background:#f8fafc;">
-          <p style="margin:0 0 10px;font-size:0.86rem;font-weight:800;color:var(--ak-blue);">
+          <p style="margin:0 0 8px;font-size:0.86rem;font-weight:800;color:var(--ak-blue);">
             Configurar Autenticação de 2 Fatores (TOTP)
           </p>
           <p style="margin:0 0 10px;font-size:0.82rem;color:var(--muted);">
-            Escaneie o QR Code no Google Authenticator / Authy ou copie a chave manual abaixo:
+            Escaneie o QR Code no Google Authenticator, Authy ou similar e baixe o arquivo <strong>.txt</strong> com suas chaves de recuperação. Por segurança, nenhum código é exibido em texto na tela.
           </p>
-          <div style="text-align:center;margin-bottom:10px;">
+          <div style="text-align:center;margin-bottom:12px;">
             <img id="admin-2fa-qr" alt="QR Code 2FA" style="width:168px;height:168px;border-radius:8px;border:1px solid var(--border);background:#fff;padding:6px;" />
           </div>
-          <div style="font-size:0.78rem;background:#fff;border:1px dashed var(--border);border-radius:8px;padding:8px;word-break:break-all;margin-bottom:10px;">
-            <strong>Chave manual:</strong> <code id="admin-2fa-secret"></code>
-          </div>
-          <div id="admin-2fa-recovery-wrap" style="font-size:0.78rem;color:var(--ink);">
-            <strong>Códigos de recuperação (guarde em local seguro, uso único):</strong>
-            <div id="admin-2fa-recovery-list" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px;"></div>
-            <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
-              <button type="button" id="admin-2fa-copy-codes-btn" class="admin-btn" style="padding:6px 10px;font-size:0.75rem;">
-                Copiar códigos
-              </button>
-              <button type="button" id="admin-2fa-download-codes-btn" class="admin-btn" style="padding:6px 10px;font-size:0.75rem;">
-                Baixar .txt
-              </button>
-            </div>
+          <div style="text-align:center;">
+            <button type="button" id="admin-2fa-download-codes-btn" class="admin-btn admin-btn-ghost" style="padding:8px 14px;font-size:0.8rem;">
+              ⬇️ Baixar Chaves e Códigos (.txt)
+            </button>
           </div>
         </div>
 
@@ -106,6 +125,6 @@
       </div>
     </div>
   </div>
-  <script src="/static/js/admin.js?v=20261215-2" defer></script>
+  <script src="/static/js/admin.js?v=20261215-ax8" defer></script>
 </body>
 </html>

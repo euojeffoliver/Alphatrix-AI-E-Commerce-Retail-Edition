@@ -7,6 +7,7 @@ from typing import Any
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 
+from app.agents.catalog_manager_agent import make_catalog_manager_node
 from app.agents.communication_agent import make_communication_node
 from app.agents.delivery_agent import make_delivery_node
 from app.agents.exchange_agent import make_exchange_node
@@ -28,6 +29,7 @@ SPECIALIST_NODE_NAMES: tuple[str, ...] = (
     "recruitment",
     "communication",
     "institutional",
+    "catalog_manager",
 )
 
 
@@ -64,6 +66,7 @@ def build_multi_agent_graph(
     workflow.add_node("recruitment", make_recruitment_node(runtime))
     workflow.add_node("communication", make_communication_node(runtime))
     workflow.add_node("institutional", make_institutional_node(runtime))
+    workflow.add_node("catalog_manager", make_catalog_manager_node(runtime))
     workflow.add_node("human_handoff", make_human_handoff_node(runtime))
 
     workflow.add_edge(START, "orchestrator")
@@ -80,6 +83,7 @@ def build_multi_agent_graph(
             "recruitment": "recruitment",
             "communication": "communication",
             "institutional": "institutional",
+            "catalog_manager": "catalog_manager",
             "human_handoff": "human_handoff",
         },
     )

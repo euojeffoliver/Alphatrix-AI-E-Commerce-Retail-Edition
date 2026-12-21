@@ -1,4 +1,4 @@
-"""Shared Pytest fixtures for isolated, repeatable AKITEM AI Commerce tests."""
+"""Shared Pytest fixtures for isolated, repeatable ALPHATRIX AI Commerce tests."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ def test_settings(tmp_path: Path) -> Settings:
         app_env="testing",
         debug=True,
         log_level="INFO",
-        database_url=f"sqlite:///{data_dir / 'test_akitem.db'}",
+        database_url=f"sqlite:///{data_dir / 'test_alphatrix.db'}",
         google_api_key=None,
         data_dir=data_dir,
         documents_dir=data_dir / "documents",

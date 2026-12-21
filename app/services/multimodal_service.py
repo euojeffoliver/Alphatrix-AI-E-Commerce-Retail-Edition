@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import secrets
+import time
 from pathlib import Path
 
 from sqlalchemy.orm import Session
@@ -25,6 +26,7 @@ from app.multimodal.capabilities import (
     validate_audio_upload,
     validate_image_upload,
 )
+from app.services.security import create_signed_asset_params
 from app.multimodal.vision import (
     GeminiVisionProvider,
     OfflineMetadataVisionProvider,
@@ -104,14 +106,20 @@ class MultimodalService:
     ) -> AudioSynthesisResponse:
         """Synthesize spoken WAV audio using the configured provider-agnostic TTS backend."""
         self.settings.ensure_directories()
+        prune_expired_uploads_throttled(self.settings.resolved_uploads_dir)
         result = self._tts_provider.synthesize(
             text=text,
             output_dir=self.settings.resolved_uploads_dir,
             language=language,
         )
+        exp, sig = create_signed_asset_params(
+            asset_name=result.filename,
+            settings=self.settings,
+            ttl_seconds=1800,
+        )
         return AudioSynthesisResponse(
             filename=result.filename,
-            audio_url=f"/api/v1/multimodal/audio/{result.filename}",
+            audio_url=f"/api/v1/multimodal/audio/{result.filename}?exp={exp}&sig={sig}",
             mime_type=result.mime_type,
             size_bytes=result.size_bytes,
             provider=result.provider,
@@ -252,12 +260,16 @@ class MultimodalService:
             audio_response=audio_resp,
         )
 
-    def resolve_audio_download_path(self, filename: str) -> Path:
-        """Safely resolve a generated audio filename inside `uploads_dir` preventing path traversal."""
+    def validate_audio_filename(self, filename: str) -> None:
+        """Valida formato e extensao segura do arquivo de audio antes de checar existencia."""
         if not filename or Path(filename).name != filename or ".." in filename:
             raise DomainValidationError("Invalid audio filename")
         if Path(filename).suffix.lower() not in {".wav", ".mp3", ".ogg"}:
             raise DomainValidationError("Unsupported audio download format")
+
+    def resolve_audio_download_path(self, filename: str) -> Path:
+        """Safely resolve a generated audio filename inside `uploads_dir` preventing path traversal."""
+        self.validate_audio_filename(filename)
 
         uploads_root = self.settings.resolved_uploads_dir.resolve()
         candidate = (uploads_root / filename).resolve()
@@ -283,3 +295,39 @@ class MultimodalService:
             allowed_image_extensions=sorted(ALLOWED_IMAGE_EXTENSIONS.keys()),
             allowed_audio_extensions=sorted(ALLOWED_AUDIO_EXTENSIONS.keys()),
         )
+
+
+_LAST_PRUNE_MONO: float = 0.0
+
+
+def prune_expired_uploads(uploads_dir: Path, *, max_age_seconds: int = 86400) -> int:
+    """Remove arquivos temporarios e WAVs gerados em uploads/ acima do TTL."""
+    if not uploads_dir.exists() or not uploads_dir.is_dir():
+        return 0
+    cutoff = time.time() - max(60, max_age_seconds)
+    removed = 0
+    for item in uploads_dir.iterdir():
+        if not item.is_file() or item.name.startswith("."):
+            continue
+        try:
+            if item.stat().st_mtime < cutoff:
+                item.unlink(missing_ok=True)
+                removed += 1
+        except OSError:
+            continue
+    return removed
+
+
+def prune_expired_uploads_throttled(
+    uploads_dir: Path,
+    *,
+    max_age_seconds: int = 86400,
+    min_interval_seconds: float = 900.0,
+) -> int:
+    """Executa limpeza TTL em uploads/ no maximo uma vez a cada intervalo configurado."""
+    global _LAST_PRUNE_MONO
+    now_m = time.monotonic()
+    if now_m - _LAST_PRUNE_MONO < min_interval_seconds:
+        return 0
+    _LAST_PRUNE_MONO = now_m
+    return prune_expired_uploads(uploads_dir, max_age_seconds=max_age_seconds)

@@ -39,7 +39,7 @@ def _make_clean_settings(
         "app_env": env,
         "debug": True,
         "secret_key": f"test-secret-{secrets.token_hex(24)}",
-        "database_url": f"sqlite:///{(data_dir / 'akitem.db').resolve()}",
+        "database_url": f"sqlite:///{(data_dir / 'alphatrix.db').resolve()}",
         "data_dir": data_dir,
         "documents_dir": data_dir / "documents",
         "vector_store_dir": data_dir / "vector_store",
@@ -76,7 +76,7 @@ def _minimal_pdf() -> bytes:
         b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
         b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
         b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n"
-        b"4 0 obj\n<< /Length 44 >>\nstream\nBT /F1 12 Tf 50 750 Td (Produto Teste AKITEM) Tj ET\nendstream\nendobj\n"
+        b"4 0 obj\n<< /Length 44 >>\nstream\nBT /F1 12 Tf 50 750 Td (Produto Teste ALPHATRIX) Tj ET\nendstream\nendobj\n"
         b"5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n"
         b"xref\n0 6\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n0000000115 00000 n \n0000000241 00000 n \n0000000334 00000 n \n"
         b"trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n402\n%%EOF\n"
@@ -126,7 +126,7 @@ def test_fresh_app_starts_zeroed_even_in_development_and_supports_first_admin_se
             client,
             {
                 "full_name": "Administrador Inicial",
-                "email": "dono-test@akitem.local",
+                "email": "dono-test@alphatrix.local",
                 "password": TEST_ADMIN_PASSWORD,
             },
         )
@@ -141,7 +141,7 @@ def test_fresh_app_starts_zeroed_even_in_development_and_supports_first_admin_se
             "/api/v1/auth/setup-admin",
             json={
                 "full_name": "Invasor",
-                "email": "invasor-test@akitem.local",
+                "email": "invasor-test@alphatrix.local",
                 "password": TEST_ADMIN_PASSWORD,
             },
         )
@@ -174,7 +174,7 @@ def test_missing_or_placeholder_api_key_raises_explicit_error_in_chat_rag_and_mu
                 client,
                 {
                     "full_name": "Admin",
-                    "email": "admin-clean@akitem.local",
+                    "email": "admin-clean@alphatrix.local",
                     "password": TEST_ADMIN_PASSWORD,
                 },
             )
@@ -293,7 +293,7 @@ def test_real_order_updates_analytics_without_demo_baseline(tmp_path: Path) -> N
             client,
             {
                 "full_name": "Admin Real",
-                "email": "adminreal@akitem.local",
+                "email": "adminreal@alphatrix.local",
                 "password": TEST_ADMIN_PASSWORD,
             },
         )
@@ -326,7 +326,7 @@ def test_real_order_updates_analytics_without_demo_baseline(tmp_path: Path) -> N
             client2,
             {
                 "full_name": "Cliente Real",
-                "email": "clientereal@akitem.local",
+                "email": "clientereal@alphatrix.local",
                 "password": TEST_CUSTOMER_PASSWORD,
             },
         )
@@ -342,8 +342,10 @@ def test_real_order_updates_analytics_without_demo_baseline(tmp_path: Path) -> N
         chk = client2.post(
             "/api/v1/checkout",
             json={
-                "shipping_address": "Rua Real 123, Centro",
-                "payment_method": "simulated_pix",
+                "fulfillment_mode": "store_pickup",
+                "customer_name": "Cliente Real",
+                "customer_phone": "11999998888",
+                "payment_method": "pickup_pix",
             },
             headers=cust_headers,
         )

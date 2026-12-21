@@ -324,7 +324,7 @@ class TestClientTrustPiiBolaAndPersistenceRemediation:
         assert "uq_deliveries_active_slot_start" in deliv_indexes
 
         # Backup WAL-safe e teste automatizado de restauracao
-        db_file = Path(seeded_client.app.state.settings.resolved_data_dir) / "test_akitem.db"
+        db_file = Path(seeded_client.app.state.settings.resolved_data_dir) / "test_alphatrix.db"
         backup_file = create_wal_safe_backup(db_file, tmp_path / "backups")
         report = verify_backup_restore(backup_file)
         assert report["integrity_check"] == "ok"

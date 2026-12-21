@@ -6,11 +6,13 @@ from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.config import Settings
+from app.core.audit import record_audit_log
 from app.database.models import User
 from app.database.session import get_db
 from app.exceptions import AuthenticationError
 from app.routes.deps import (
     CART_COOKIE_NAME,
+    WEBSITE_2FA_COOKIE_NAME,
     extract_session_token,
     get_app_settings,
     get_current_user,
@@ -29,6 +31,7 @@ from app.schemas.auth import (
 )
 from app.services import auth_service, cart_service
 from app.services.security import (
+    compute_auth_version,
     create_challenge_token,
     create_session_token,
     revoke_session_token,
@@ -51,6 +54,30 @@ def _set_session_cookie(response: Response, token: str, settings: Settings) -> N
     )
 
 
+def _clear_pending_session(
+    request: Request,
+    response: Response,
+    settings: Settings,
+    db: Session,
+) -> None:
+    """Revoga tokens de sessao e step-up preexistentes e limpa cookies no servidor."""
+    for candidate in (
+        extract_session_token(request, settings),
+        request.cookies.get("akitem_session"),
+    ):
+        if candidate:
+            revoke_session_token(candidate, settings, db=db)
+    stepup_candidate = (
+        request.cookies.get(WEBSITE_2FA_COOKIE_NAME)
+        or request.headers.get("X-Website-2FA-Token")
+    )
+    if stepup_candidate:
+        revoke_session_token(stepup_candidate, settings, db=db, allow_challenge=True)
+    response.delete_cookie(key=settings.session_cookie_name, path="/")
+    response.delete_cookie(key="akitem_session", path="/")
+    response.delete_cookie(key=WEBSITE_2FA_COOKIE_NAME, path="/")
+
+
 def _complete_authenticated_session(
     *,
     response: Response,
@@ -60,6 +87,8 @@ def _complete_authenticated_session(
     cart_token: str | None,
     message: str,
 ) -> AuthSessionResponse:
+    if not user.totp_verified or not user.totp_secret_enc:
+        raise AuthenticationError("Autenticação em 2 fatores (MFA) ainda não foi verificada.")
     if cart_token:
         merged_cart = cart_service.get_or_create_active_cart(db, cart_token=cart_token, user=user)
         response.set_cookie(
@@ -70,8 +99,16 @@ def _complete_authenticated_session(
             secure=settings.app_env == "production",
             path="/",
         )
-    token = create_session_token(user_id=user.id, role=user.role, settings=settings)
+    token = create_session_token(
+        user_id=user.id,
+        role=user.role,
+        settings=settings,
+        mfa_verified=True,
+        auth_version=compute_auth_version(user),
+    )
     _set_session_cookie(response, token, settings)
+    if settings.session_cookie_name != "akitem_session":
+        response.delete_cookie(key="akitem_session", path="/")
     return AuthSessionResponse(
         user=UserPublicResponse.model_validate(user),
         access_token=token,
@@ -114,10 +151,13 @@ def _issue_enrollment_challenge(
 )
 def register(
     payload: UserRegisterRequest,
+    request: Request,
+    response: Response,
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_app_settings),
 ) -> AuthSessionResponse:
     user = auth_service.register_customer(db, payload, settings=settings)
+    _clear_pending_session(request, response, settings, db)
     return _issue_enrollment_challenge(
         db=db,
         settings=settings,
@@ -134,10 +174,13 @@ def register(
 )
 def setup_admin(
     payload: AdminSetupRequest,
+    request: Request,
+    response: Response,
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_app_settings),
 ) -> AuthSessionResponse:
     admin_user = auth_service.setup_initial_admin(db, payload, settings=settings)
+    _clear_pending_session(request, response, settings, db)
     return _issue_enrollment_challenge(
         db=db,
         settings=settings,
@@ -153,12 +196,15 @@ def setup_admin(
 )
 def login(
     payload: UserLoginRequest,
+    request: Request,
     response: Response,
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_app_settings),
     cart_token: str | None = Depends(get_optional_cart_token),
 ) -> AuthSessionResponse:
     user = auth_service.authenticate_user(db, email=payload.email, password=payload.password)
+    # Limpa/revoga eventual sessao preexistente ao iniciar desafio de segundo fator
+    _clear_pending_session(request, response, settings, db)
 
     if not user.totp_verified or not user.totp_secret_enc:
         return _issue_enrollment_challenge(
@@ -200,6 +246,7 @@ def login(
 )
 def verify_two_factor(
     payload: TwoFactorVerifyRequest,
+    request: Request,
     response: Response,
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_app_settings),
@@ -218,10 +265,11 @@ def verify_two_factor(
         raise AuthenticationError("Usuário não encontrado ou inativo.")
 
     jti = str(challenge.get("jti") or "")
+    redis_client = getattr(request.app.state, "redis_client", None)
     if not auth_service.verify_user_second_factor(
         db, user=user, code=payload.code, settings=settings
     ):
-        locked = register_challenge_failure(jti)
+        locked = register_challenge_failure(jti, redis_client=redis_client)
         if locked:
             revoke_session_token(payload.challenge_token, settings, db=db, allow_challenge=True)
             raise AuthenticationError(
@@ -229,7 +277,7 @@ def verify_two_factor(
             )
         raise AuthenticationError("Código 2FA inválido ou já utilizado.")
 
-    clear_challenge_failures(jti)
+    clear_challenge_failures(jti, redis_client=redis_client)
     revoke_session_token(payload.challenge_token, settings, db=db, allow_challenge=True)
     return _complete_authenticated_session(
         response=response,
@@ -259,6 +307,8 @@ def get_two_factor_status(current_user: User = Depends(get_current_user)) -> dic
 )
 def rotate_two_factor(
     payload: TwoFactorRotateRequest,
+    request: Request,
+    response: Response,
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_app_settings),
     current_user: User = Depends(get_current_user),
@@ -267,6 +317,16 @@ def rotate_two_factor(
         db, user=current_user, code=payload.current_code, settings=settings
     ):
         raise AuthenticationError("Código 2FA atual inválido.")
+    # Revoga imediatamente o token da sessao antiga e cookies antes de emitir novo desafio 2FA
+    _clear_pending_session(request, response, settings, db)
+    record_audit_log(
+        db,
+        action="auth.2fa_rotated",
+        entity_type="user",
+        entity_id=current_user.id,
+        actor_user=current_user,
+        commit=True,
+    )
     return _issue_enrollment_challenge(
         db=db,
         settings=settings,
@@ -286,10 +346,7 @@ def logout(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_app_settings),
 ) -> LogoutResponse:
-    token = extract_session_token(request, settings)
-    if token:
-        revoke_session_token(token, settings, db=db)
-    response.delete_cookie(key=settings.session_cookie_name, path="/")
+    _clear_pending_session(request, response, settings, db)
     return LogoutResponse(message="Logged out successfully")
 
 

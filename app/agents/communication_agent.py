@@ -9,7 +9,7 @@ from app.agents.state import AgentRuntime, AgentState
 from app.tools.registry import execute_authorized_tool
 
 COMMUNICATION_SYSTEM_PROMPT = (
-    "Você é o Communication Agent (Agente de Relacionamento e Campanhas) da AKITEM AI Commerce.\n"
+    "Você é o Communication Agent (Agente de Relacionamento e Campanhas) da ALPHATRIX AI Commerce.\n"
     "Responsabilidades:\n"
     "- Preparar campanhas sazonais e de datas comemorativas (Dia das Mães, Black Friday, Natal, Dia dos Pais, etc.).\n"
     "- Consultar produtos em destaque via search_products para personalizar sugestões comerciais.\n"
@@ -26,8 +26,8 @@ _SEASON_KEYWORDS: tuple[tuple[str, str], ...] = (
     ("dia dos namorados", "Dia dos Namorados"),
     ("páscoa", "Páscoa"),
     ("pascoa", "Páscoa"),
-    ("aniversário", "Aniversário AKITEM"),
-    ("aniversario", "Aniversário AKITEM"),
+    ("aniversário", "Aniversário ALPHATRIX"),
+    ("aniversario", "Aniversário ALPHATRIX"),
 )
 
 
@@ -36,7 +36,7 @@ def _detect_season(text: str) -> str:
     for kw, label in _SEASON_KEYWORDS:
         if kw in lower:
             return label
-    return "Campanha Sazonal AKITEM"
+    return "Campanha Sazonal ALPHATRIX"
 
 
 def make_communication_node(runtime: AgentRuntime):
@@ -84,7 +84,7 @@ def make_communication_node(runtime: AgentRuntime):
         )
 
         template = (
-            f"Olá {{nome}}! Chegou o especial {season} na AKITEM! "
+            f"Olá {{nome}}! Chegou o especial {season} na ALPHATRIX! "
             f"Separamos ofertas exclusivas para você, incluindo {highlights}. "
             "Aproveite frete grátis acima de R$ 299,90 e garanta já seus favoritos!"
         )
@@ -92,7 +92,7 @@ def make_communication_node(runtime: AgentRuntime):
             agent_name="communication",
             tool_name="prepare_campaign",
             tool_args={
-                "title": f"Campanha {season} — AKITEM",
+                "title": f"Campanha {season} — ALPHATRIX",
                 "season_or_event": season,
                 "message_template": template,
                 "target_segment": "all_customers",

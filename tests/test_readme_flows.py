@@ -13,6 +13,7 @@ from tests.seed_fixtures import (
     login_admin_with_2fa,
     login_customer_with_2fa,
     seed_database,
+    seed_verified_order,
 )
 from app.multimodal.vision import VisionAnalysisResult
 from app.rag.rag_service import RagService
@@ -151,6 +152,14 @@ class TestReadmeProcessAlignment:
         with TestClient(test_app) as client:
             with test_app.state.db_manager.session_factory() as db:
                 seed_database(db)
+                seed_verified_order(
+                    db,
+                    order_number="8841",
+                    customer_name="Maria Oliveira",
+                    customer_phone="11977776655",
+                    product_sku="AKI-001",
+                    payment_method="PIX",
+                )
 
             # 1. Inicia troca
             t1 = client.post("/api/v1/chat/message", json={"message": "Quero trocar uma cafeteira com defeito"})

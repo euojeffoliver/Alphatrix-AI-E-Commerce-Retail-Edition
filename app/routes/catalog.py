@@ -15,6 +15,7 @@ from app.schemas.catalog import (
     ProductResponse,
 )
 from app.services import catalog_service
+from app.services.hybrid_search_service import HybridSearchService
 
 router = APIRouter(prefix="/api/v1", tags=["Catalog"])
 
@@ -55,6 +56,33 @@ def get_products(
         limit=limit,
         offset=offset,
     )
+
+
+@router.get(
+    "/catalog/hybrid-search",
+    response_model=ProductListResponse,
+    summary="Hybrid SQL + semantic catalog search validated against live relational inventory",
+)
+def hybrid_search_catalog(
+    q: str | None = Query(default=None, max_length=120),
+    category: str | None = Query(default=None, max_length=140),
+    min_price: Decimal | None = Query(default=None, ge=0),
+    max_price: Decimal | None = Query(default=None, ge=0),
+    in_stock_only: bool = Query(default=False),
+    limit: int = Query(default=20, ge=1, le=100),
+    db: Session = Depends(get_db),
+) -> ProductListResponse:
+    res = HybridSearchService().search(
+        db,
+        query=q,
+        category_slug=category,
+        min_price=min_price,
+        max_price=max_price,
+        in_stock_only=in_stock_only,
+        include_drafts=False,
+        limit=limit,
+    )
+    return res["product_list"]
 
 
 @router.get(

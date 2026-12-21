@@ -1,5 +1,7 @@
 {% extends "base.html" %}
-{% block title %}{{ product.name }} — AKITEM{% endblock %}
+{% set _cfg = store_cfg if store_cfg is defined and store_cfg else {} %}
+{% set _brand_name = _cfg.get('store_name', 'ALPHATRIX') %}
+{% block title %}{{ product.name }} — {{ _brand_name }}{% endblock %}
 
 {% block content %}
 {% set cutout_img = product.image_url or '/static/images/products/cafeteira-italiana-3-xicaras.png' %}
@@ -281,6 +283,20 @@
         </button>
       </div>
 
+      {% if product.variants %}
+      <div style="margin:18px 0;">
+        <h3 style="margin:0 0 8px;font-size:0.95rem;color:var(--ak-blue);">Opções e Variantes Disponíveis</h3>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          {% for v in product.variants %}
+            <span class="category-tag" style="padding:6px 10px;">
+              {{ v.title }} ({{ v.sellable_quantity }} un.)
+              {% if v.price_override is not none %} · R$ {{ "%.2f"|format(v.price_override)|replace(".", ",") }}{% endif %}
+            </span>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+
       <h3 id="detail-specs" style="margin:24px 0 8px;font-size:1rem;color:var(--ak-blue);">Detalhes do Produto</h3>
       <table class="specs-table">
         <tbody>
@@ -288,6 +304,12 @@
             <tr>
               <td>{{ key|replace("_", " ") }}</td>
               <td>{{ val }}</td>
+            </tr>
+          {% endfor %}
+          {% for attr in product.attributes %}
+            <tr>
+              <td>{{ attr.attribute_key|replace("_", " ") }}</td>
+              <td>{{ attr.attribute_value }}{% if attr.unit %} {{ attr.unit }}{% endif %}</td>
             </tr>
           {% endfor %}
           <tr>

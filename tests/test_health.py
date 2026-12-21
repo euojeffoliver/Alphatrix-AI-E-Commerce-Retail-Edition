@@ -28,7 +28,7 @@ class TestHealthEndpoints:
         assert response.status_code == 200
         payload = response.json()
         assert payload["status"] == "healthy"
-        assert payload["app_name"] == "AKITEM AI Commerce"
+        assert payload["app_name"] == "ALPHATRIX AI Commerce"
         assert payload["environment"] == "testing"
 
         components = payload["components"]

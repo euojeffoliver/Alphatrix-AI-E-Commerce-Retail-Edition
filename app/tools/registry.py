@@ -13,12 +13,17 @@ from langchain_core.tools import StructuredTool
 from sqlalchemy.orm import Session
 
 from app.database.models import User
-from app.exceptions import AkitemBaseError
+from app.exceptions import AlphatrixBaseError
 from app.services import cart_service, catalog_service, operations_service
+from app.tools.catalog_manager_tools import (
+    CATALOG_MANAGER_TOOL_NAMES,
+    build_catalog_manager_tools,
+)
 from app.tools.schemas import (
     AddToCartInput,
     CheckDeliveryScheduleInput,
     CheckInventoryInput,
+    CheckReservationInput,
     CreateHumanHandoffInput,
     CreateReservationInput,
     GetCartInput,
@@ -31,6 +36,7 @@ from app.tools.schemas import (
     ScheduleDeliveryInput,
     SearchKnowledgeBaseInput,
     SearchProductsInput,
+    VerifyExchangeOrderInput,
 )
 
 logger = logging.getLogger(__name__)
@@ -48,6 +54,7 @@ AGENT_TOOL_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "add_to_cart",
         "get_cart",
         "create_reservation",
+        "check_reservation",
         "search_knowledge_base",
         "create_human_handoff",
     ),
@@ -73,6 +80,7 @@ AGENT_TOOL_PERMISSIONS: dict[str, tuple[str, ...]] = {
     "exchange": (
         "get_product_details",
         "search_products",
+        "verify_exchange_order",
         "register_exchange_request",
         "create_human_handoff",
     ),
@@ -92,6 +100,7 @@ AGENT_TOOL_PERMISSIONS: dict[str, tuple[str, ...]] = {
     "human_handoff": (
         "create_human_handoff",
     ),
+    "catalog_manager": CATALOG_MANAGER_TOOL_NAMES,
 }
 
 MANDATORY_TOOL_NAMES: tuple[str, ...] = (
@@ -102,6 +111,7 @@ MANDATORY_TOOL_NAMES: tuple[str, ...] = (
     "add_to_cart",
     "get_cart",
     "create_reservation",
+    "check_reservation",
     "check_delivery_schedule",
     "schedule_delivery",
     "reschedule_delivery",
@@ -125,6 +135,18 @@ class ToolContext:
     conversation_id: int | None = None
     google_transport: Any = None
     wuzapi_transport: Any = None
+    settings: Any = None
+    storage: Any = None
+    channel: str = "web_whatsapp_sim"
+    sender_phone_e164: str | None = None
+    verified_manager: Any = None
+    media_bytes: bytes | None = None
+    media_mime_type: str | None = None
+    media_filename: str | None = None
+    vision_provider: Any = None
+    copy_provider: Any = None
+    image_provider: Any = None
+    whatsapp_sender: Any = None
 
 
 def _parse_iso_date(raw: str) -> date:
@@ -150,7 +172,7 @@ def _safe_tool_call(tool_name: str, fn: Any, **kwargs: Any) -> dict[str, Any]:
     try:
         data = fn(**kwargs)
         return {"ok": True, "tool": tool_name, "data": data}
-    except AkitemBaseError as exc:
+    except AlphatrixBaseError as exc:
         logger.info("Tool %s rejected by business rule: %s", tool_name, exc.message)
         return {
             "ok": False,
@@ -284,6 +306,40 @@ def build_all_tools(ctx: ToolContext) -> dict[str, StructuredTool]:
             payment_method=payment_method,
             notes=notes,
             wuzapi_transport=ctx.wuzapi_transport,
+            settings=ctx.settings,
+        )
+        return json.dumps(result, ensure_ascii=False)
+
+    def _check_reservation(
+        reservation_code: str | None = None,
+        customer_phone: str | None = None,
+    ) -> str:
+        result = _safe_tool_call(
+            "check_reservation",
+            operations_service.lookup_reservation_logic,
+            db=ctx.db,
+            reservation_code=reservation_code,
+            customer_phone=customer_phone,
+        )
+        return json.dumps(result, ensure_ascii=False)
+
+    def _verify_exchange_order(
+        order_number: str,
+        customer_name: str | None = None,
+        customer_phone: str | None = None,
+        product_id: int | None = None,
+        product_description: str | None = None,
+    ) -> str:
+        result = _safe_tool_call(
+            "verify_exchange_order",
+            operations_service.verify_purchase_for_exchange_logic,
+            db=ctx.db,
+            order_number=order_number,
+            customer_name=customer_name,
+            customer_phone=customer_phone,
+            product_id=product_id,
+            product_description=product_description,
+            user_id=ctx.user.id if ctx.user else None,
         )
         return json.dumps(result, ensure_ascii=False)
 
@@ -323,6 +379,7 @@ def build_all_tools(ctx: ToolContext) -> dict[str, StructuredTool]:
                 notes=notes,
                 google_transport=ctx.google_transport,
                 wuzapi_transport=ctx.wuzapi_transport,
+                settings=ctx.settings,
             ),
         )
         return json.dumps(result, ensure_ascii=False)
@@ -339,6 +396,7 @@ def build_all_tools(ctx: ToolContext) -> dict[str, StructuredTool]:
                 notes=notes,
                 google_transport=ctx.google_transport,
                 wuzapi_transport=ctx.wuzapi_transport,
+                settings=ctx.settings,
             ),
         )
         return json.dumps(result, ensure_ascii=False)
@@ -373,8 +431,10 @@ def build_all_tools(ctx: ToolContext) -> dict[str, StructuredTool]:
             product_description=product_description,
             order_id=order_id,
             customer_id=ctx.customer_id,
+            user_id=ctx.user.id if ctx.user else None,
             notes=notes,
             wuzapi_transport=ctx.wuzapi_transport,
+            settings=ctx.settings,
         )
         return json.dumps(result, ensure_ascii=False)
 
@@ -392,7 +452,7 @@ def build_all_tools(ctx: ToolContext) -> dict[str, StructuredTool]:
     def _register_candidate(
         full_name: str,
         email: str | None = None,
-        position_applied: str = "Banco de Talentos AKITEM",
+        position_applied: str = "Banco de Talentos ALPHATRIX",
         age: int | None = None,
         stock_or_sales_experience: str | None = None,
         phone: str | None = None,
@@ -443,6 +503,7 @@ def build_all_tools(ctx: ToolContext) -> dict[str, StructuredTool]:
             channel=channel,
             dispatch_whatsapp=dispatch_whatsapp,
             wuzapi_transport=ctx.wuzapi_transport,
+            settings=ctx.settings,
         )
         return json.dumps(result, ensure_ascii=False)
 
@@ -467,7 +528,7 @@ def build_all_tools(ctx: ToolContext) -> dict[str, StructuredTool]:
         StructuredTool.from_function(
             func=_search_products,
             name="search_products",
-            description="Search the AKITEM product catalog by keyword, category, stock, or price.",
+            description="Search the ALPHATRIX product catalog by keyword, category, stock, or price.",
             args_schema=SearchProductsInput,
         ),
         StructuredTool.from_function(
@@ -503,8 +564,20 @@ def build_all_tools(ctx: ToolContext) -> dict[str, StructuredTool]:
         StructuredTool.from_function(
             func=_create_reservation,
             name="create_reservation",
-            description="Create a 24-hour operational stock reservation for an available product.",
+            description="Create a time-limited operational stock reservation (default configurable in /admin, 5 min) for an available product.",
             args_schema=CreateReservationInput,
+        ),
+        StructuredTool.from_function(
+            func=_check_reservation,
+            name="check_reservation",
+            description="Consult an existing avulso product reservation status, remaining payment timer, and stock status by RES- code or phone.",
+            args_schema=CheckReservationInput,
+        ),
+        StructuredTool.from_function(
+            func=_verify_exchange_order,
+            name="verify_exchange_order",
+            description="Verify whether an order number, buyer details, and product correspond to a real completed purchase before allowing an exchange.",
+            args_schema=VerifyExchangeOrderInput,
         ),
         StructuredTool.from_function(
             func=_check_delivery_schedule,
@@ -554,6 +627,7 @@ def build_all_tools(ctx: ToolContext) -> dict[str, StructuredTool]:
             description="Prepare and save a seasonal commercial campaign template in the database (no external dispatch).",
             args_schema=PrepareCampaignInput,
         ),
+        *build_catalog_manager_tools(ctx, _safe_tool_call),
     ]
     return {t.name: t for t in tools}
 
@@ -586,6 +660,27 @@ def execute_authorized_tool(
             "error_code": "TOOL_PERMISSION_DENIED",
             "error": f"Agent '{agent_name}' is not authorized to execute '{tool_name}'.",
         }
+
+    # Protecao estrita: ferramentas de catalogo exijem vinculo WhatsApp verificado + RBAC no backend
+    if agent_name == "catalog_manager" or tool_name in CATALOG_MANAGER_TOOL_NAMES:
+        mgr = getattr(ctx, "verified_manager", None)
+        is_allowed = (
+            getattr(mgr, "can_approve_publish", False)
+            if tool_name == "publish_product"
+            else getattr(mgr, "can_manage_catalog", False)
+        )
+        if mgr is None or not is_allowed:
+            logger.warning(
+                "Blocked unverified manager tool call: channel='%s' tool='%s'",
+                ctx.channel,
+                tool_name,
+            )
+            return {
+                "ok": False,
+                "tool": tool_name,
+                "error_code": "MANAGER_VERIFICATION_REQUIRED",
+                "error": "Operação permitida apenas para gestores com WhatsApp verificado e permissão RBAC.",
+            }
 
     all_tools = build_all_tools(ctx)
     tool = all_tools.get(tool_name)

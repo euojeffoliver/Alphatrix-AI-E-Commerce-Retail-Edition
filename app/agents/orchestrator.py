@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any, Final
 
 from langchain_core.output_parsers import JsonOutputParser
@@ -11,6 +12,7 @@ from langchain_core.runnables import RunnableSequence
 
 from app.agents.base import bump_iteration, extract_iso_date, extract_sku, next_trace
 from app.agents.state import AgentRuntime, AgentState
+from app.core.channels.approval_handler import parse_whatsapp_approval_command
 from app.services.llm_factory import classify_gemini_error
 
 logger = logging.getLogger(__name__)
@@ -25,6 +27,7 @@ VALID_AGENTS: Final[frozenset[str]] = frozenset(
         "recruitment",
         "communication",
         "institutional",
+        "catalog_manager",
         "human_handoff",
     }
 )
@@ -34,7 +37,7 @@ ORCHESTRATOR_PROMPT = ChatPromptTemplate.from_messages(
         (
             "system",
             (
-                "Você é o Orchestrator Agent do ecossistema multiagente AKITEM AI Commerce.\n"
+                "Você é o Orchestrator Agent do ecossistema multiagente ALPHATRIX AI Commerce.\n"
                 "Sua ÚNICA função é interpretar a intenção do usuário e rotear para o agente "
                 "especializado correto. Nunca tente responder diretamente como chatbot único.\n\n"
                 "Agentes disponíveis:\n"
@@ -76,13 +79,59 @@ _CASUAL_GREETING_PHRASES: Final[tuple[str, ...]] = (
 
 _SALES_OR_OP_CUES: Final[tuple[str, ...]] = (
     "preço", "preco", "valor", "custa", "comprar", "produto", "estoque", "reservar",
-    "reserva", "carrinho", "oferta", "promoção", "promocao", "catálogo", "catalogo",
-    "campanha", "troca", "trocar", "defeito", "entrega", "entregador", "recebimento",
-    "fornecedor", "agendar", "vaga", "emprego", "currículo", "curriculo", "endereço",
-    "endereco", "horário", "horario", "fidelidade", "cafeteira", "chaleira", "garrafa",
-    "panela", "caçarola", "cacarola", "caixa", "fone", "luminária", "luminaria",
-    "difusor", "filtro", "aki-",
+    "reserva", "retirar", "retirada", "separar", "segurar", "carrinho", "oferta",
+    "promoção", "promocao", "catálogo", "catalogo", "campanha", "troca", "trocar",
+    "defeito", "entrega", "entregador", "recebimento", "fornecedor", "agendar",
+    "vaga", "emprego", "currículo", "curriculo", "endereço", "endereco", "horário",
+    "horario", "fidelidade", "cafeteira", "chaleira", "garrafa", "panela", "caçarola",
+    "cacarola", "caixa", "fone", "luminária", "luminaria", "difusor", "filtro", "aki-",
 )
+
+
+_MANAGER_CATALOG_CUES: Final[tuple[str, ...]] = (
+    "cadastrar produto",
+    "adicionar produto",
+    "criar produto",
+    "editar produto",
+    "atualizar produto",
+    "atualizar preco",
+    "atualizar preço",
+    "mudar preco",
+    "mudar preço",
+    "alterar preco",
+    "alterar preço",
+    "preco do ",
+    "preço do ",
+    "atualizar estoque",
+    "estoque do ",
+    "gerar imagem",
+    "foto studio",
+    "nano banana",
+    "gerar descricao",
+    "gerar descrição",
+    "listar produtos",
+    "remover da vitrine",
+    "remover do catalogo",
+    "remover do catálogo",
+    "atualizar banner",
+    "submeter aprovacao",
+    "submeter aprovação",
+    "enviar para aprovacao",
+    "enviar para aprovação",
+    "publicar produto",
+)
+
+
+def _is_manager_catalog_intent(message: str, *, runtime: AgentRuntime) -> bool:
+    if parse_whatsapp_approval_command(message) is not None:
+        return True
+    lower = (message or "").lower()
+    if any(cue in lower for cue in _MANAGER_CATALOG_CUES):
+        return True
+    has_media = bool(getattr(runtime.tool_ctx, "media_bytes", None))
+    if has_media and any(w in lower for w in ("cadastrar", "adicionar", "novo", "produto", "preco", "preço")):
+        return True
+    return False
 
 
 def _is_casual_greeting_or_holiday(message: str) -> bool:
@@ -96,6 +145,37 @@ def _is_casual_greeting_or_holiday(message: str) -> bool:
         return True
     words = cleaned.split()
     return len(words) <= 8 and any(p in cleaned for p in _CASUAL_GREETING_PHRASES)
+
+
+_RESERVATION_CODE_RE = re.compile(r"\bRES-\d{8}-[A-Z0-9]{4,8}\b", re.IGNORECASE)
+
+_RESERVATION_LOOKUP_CUES: Final[tuple[str, ...]] = (
+    "consultar reserva",
+    "consultar minha reserva",
+    "ver reserva",
+    "ver minha reserva",
+    "status da reserva",
+    "status reserva",
+    "minha reserva",
+    "reserva está lá",
+    "reserva esta la",
+    "reserva ainda está",
+    "reserva ainda esta",
+    "reserva está ativa",
+    "reserva esta ativa",
+    "pagar reserva",
+    "pagar minha reserva",
+    "finalizar reserva",
+    "finalizar minha reserva",
+    "onde pago a reserva",
+)
+
+
+def _is_reservation_lookup_cue(message: str) -> bool:
+    low = (message or "").lower()
+    if _RESERVATION_CODE_RE.search(message or ""):
+        return True
+    return any(cue in low for cue in _RESERVATION_LOOKUP_CUES)
 
 
 def classify_intent_deterministic(
@@ -249,13 +329,24 @@ def classify_intent_deterministic(
             "que horas fecha", "que horas são", "que horas sao", "que hora é", "que hora e",
             "qual a data", "que dia é hoje", "que dia e hoje", "horário de brasília",
             "horario de brasilia", "está aberto", "esta aberto", "abre hoje",
-            "institucional", "sobre a akitem", "telefone da loja",
+            "institucional", "sobre a alphatrix", "telefone da loja",
         )
     ):
         return {
             "intent": "institutional_info",
             "assigned_agent": "institutional",
             "confidence": 0.92,
+            "requires_human_handoff": False,
+            "handoff_reason": None,
+            "handoff_priority": "low",
+        }
+
+    # 6b. Standalone reservation status / payment lookup (no login required to check)
+    if _is_reservation_lookup_cue(message):
+        return {
+            "intent": "reservation_lookup",
+            "assigned_agent": "sales",
+            "confidence": 0.96,
             "requires_human_handoff": False,
             "handoff_reason": None,
             "handoff_priority": "low",
@@ -296,8 +387,22 @@ def classify_intent_deterministic(
             "handoff_priority": "low",
         }
 
-    # 8b. Explicit Store Pickup Reservation (fast path straight to sales reservation without extra roundtrip)
-    if any(kw in text for kw in ("reservar", "fazer reserva", "fazer uma reserva", "quero reserva")):
+        # 8b. Explicit Store Pickup Reservation (fast path straight to sales reservation without extra roundtrip)
+    if any(
+        kw in text
+        for kw in (
+            "reservar",
+            "fazer reserva",
+            "fazer uma reserva",
+            "quero reserva",
+            "retirar na loja",
+            "retirada na loja",
+            "separar na loja",
+            "separar um",
+            "separar uma",
+            "segurar",
+        )
+    ):
         return {
             "intent": "sales_reservation",
             "assigned_agent": "sales",
@@ -412,11 +517,24 @@ def make_orchestrator_node(runtime: AgentRuntime):
             message, modality=modality, media_context=media_context
         )
 
+        # Gestor verificado via WhatsApp tem prioridade para comandos operacionais de catalogo
+        lock_active_workflow = False
+        if state.get("is_verified_manager") and _is_manager_catalog_intent(message, runtime=runtime):
+            decision = {
+                **decision,
+                "intent": "catalog_management",
+                "assigned_agent": "catalog_manager",
+                "confidence": 0.99,
+                "requires_human_handoff": False,
+            }
+            lock_active_workflow = True
+
         # Continuidade de coleta guiada multi-turno (reserva, troca, recebimento ou pre-entrevista)
         recent_entities = working_memory.get("recent_entities") or {}
-        lock_active_workflow = False
-        if not decision["requires_human_handoff"]:
-            if recent_entities.get("exchange_in_progress") and not _is_downsell_objection(message):
+        if not decision["requires_human_handoff"] and not lock_active_workflow:
+            if decision["intent"] == "reservation_lookup":
+                lock_active_workflow = True
+            elif recent_entities.get("exchange_in_progress") and not _is_downsell_objection(message):
                 decision = {
                     **decision,
                     "intent": "exchange_request",
@@ -452,7 +570,10 @@ def make_orchestrator_node(runtime: AgentRuntime):
         # Fluxos operacionais com regra fixa e saudacoes naturais nao devem ser desviados para venda forcada
         if (
             decision["assigned_agent"] in {"exchange", "delivery", "recruitment"}
-            or (decision["assigned_agent"] == "sales" and decision["intent"] == "sales_reservation")
+            or (
+                decision["assigned_agent"] == "sales"
+                and decision["intent"] in {"sales_reservation", "reservation_lookup"}
+            )
         ) and decision["confidence"] >= 0.92 or decision["intent"] == "casual_greeting":
             lock_active_workflow = True
 
@@ -551,6 +672,8 @@ def make_orchestrator_node(runtime: AgentRuntime):
                     }
                 )
                 candidate_agent = str(llm_decision.get("assigned_agent", "")).strip().lower()
+                if candidate_agent == "catalog_manager" and not state.get("is_verified_manager"):
+                    candidate_agent = "sales"
                 if candidate_agent in VALID_AGENTS:
                     decision = {
                         "intent": str(llm_decision.get("intent", decision["intent"])),
@@ -606,4 +729,6 @@ def route_from_orchestrator(state: AgentState) -> str:
     if state.get("requires_human_handoff"):
         return "human_handoff"
     assigned = str(state.get("assigned_agent", "sales"))
+    if assigned == "catalog_manager" and not state.get("is_verified_manager"):
+        return "sales"
     return assigned if assigned in VALID_AGENTS else "sales"

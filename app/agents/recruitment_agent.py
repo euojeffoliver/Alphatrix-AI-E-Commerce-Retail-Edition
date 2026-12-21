@@ -16,7 +16,7 @@ from app.agents.state import AgentRuntime, AgentState
 from app.tools.registry import execute_authorized_tool
 
 RECRUITMENT_SYSTEM_PROMPT = (
-    "Você é o Agente de Recrutamento da AKITEM. Conduza a pré-entrevista coletando nome, idade, "
+    "Você é o Agente de Recrutamento da ALPHATRIX. Conduza a pré-entrevista coletando nome, idade, "
     "se já trabalhou com estoque ou vendas e breve perfil comportamental para análise DISC e Eneagrama. "
     "Armazene no banco de talentos e informe educadamente que no momento não há vaga aberta, mas ficará "
     "salvo no banco de talentos e encaminhado ao responsável. Sem emojis e sem markdown."
@@ -135,7 +135,7 @@ def make_recruitment_node(runtime: AgentRuntime):
             llm_fields = extract_json_fields_with_llm(
                 runtime=runtime,
                 extraction_goal=(
-                    "Extraia dados do candidato em pré-entrevista de emprego para a loja AKITEM."
+                    "Extraia dados do candidato em pré-entrevista de emprego para a loja ALPHATRIX."
                 ),
                 state=state,
                 schema_hint=(
@@ -190,20 +190,17 @@ def make_recruitment_node(runtime: AgentRuntime):
                 )
 
             intro = (
-                "Que ótimo saber do seu interesse em trabalhar conosco na AKITEM. "
-                "Vou encaminhar seu contato para o setor responsável, que faz uma rápida pré-entrevista por aqui mesmo."
+                "Que bom ter interesse em trabalhar na ALPHATRIX! Para nossa pré-entrevista rápida, informe:"
                 if len(answers_list) <= 1
-                else "Obrigado pelas informações já enviadas. Para finalizar sua pré-entrevista e montar seu perfil, falta só informar:"
+                else "Anotado! Para finalizar seu cadastro, falta só:"
             )
-            missing_block = "\n".join(f"- {item}" for item in missing)
-            fallback_ask = f"{intro}\n\nPor favor, me informe:\n{missing_block}"
+            missing_inline = "; ".join(missing)
+            fallback_ask = f"{intro} {missing_inline}."
             reply = humanize_agent_reply(
                 agent_name="recruitment",
                 role_instruction=(
-                    "Você é o atendente de RH / recrutamento da loja AKITEM conduzindo uma pré-entrevista simpática.\n"
-                    f"Dados que AINDA FALTAM: {missing}.\n"
-                    "Converse naturalmente, reconheça brevemente o que a pessoa já contou e peça com cordialidade "
-                    "apenas as informações pendentes (nome, idade e se já atuou com estoque ou vendas)."
+                    "Você é o atendente de RH / recrutamento da loja ALPHATRIX respondendo em NO MÁXIMO 2 ou 3 linhas curtas.\n"
+                    f"Falta informar apenas: {missing}."
                 ),
                 state=state,
                 runtime=runtime,
@@ -226,9 +223,9 @@ def make_recruitment_node(runtime: AgentRuntime):
         full_name = draft.get("full_name") or (
             draft["email"].split("@")[0].replace(".", " ").title()
             if draft.get("email")
-            else "Candidato AKITEM"
+            else "Candidato ALPHATRIX"
         )
-        position = draft.get("position_applied") or "Banco de Talentos AKITEM (Estoque / Vendas)"
+        position = draft.get("position_applied") or "Banco de Talentos ALPHATRIX (Estoque / Vendas)"
         combined_answers = " ".join(draft.get("raw_answers") or [message])
 
         reg_res = execute_authorized_tool(
@@ -258,25 +255,18 @@ def make_recruitment_node(runtime: AgentRuntime):
 
         if reg_res.get("ok"):
             cdata = reg_res["data"]
-            age_line = f"Idade: {cdata['age']} anos\n" if cdata.get("age") is not None else ""
+            age_line = f"{cdata['age']} anos, " if cdata.get("age") is not None else ""
             fallback_done = (
-                f"Muito obrigado pelo envio dos seus dados, {cdata['full_name']}.\n\n"
-                f"Cadastro registrado no sistema (#{cdata['candidate_id']}):\n"
-                f"{age_line}"
-                f"Perfil comportamental preliminar DISC: {cdata['disc_profile']}\n"
-                f"Referência preliminar Eneagrama: {cdata['enneagram_profile']}\n\n"
-                "Suas respostas foram armazenadas no nosso sistema e encaminhadas para o responsável. "
-                "Neste momento não estamos precisando para contratação imediata, mas o seu perfil "
-                "ficará salvo no nosso banco de talentos para futuras oportunidades na AKITEM."
+                f"Obrigado, {cdata['full_name']}! Cadastro #{cdata['candidate_id']} salvo ({age_line}DISC: {cdata['disc_profile']} | Eneagrama: {cdata['enneagram_profile']}).\n"
+                "No momento não estamos precisando para contratação imediata, mas seu perfil ficou salvo no nosso banco de talentos para futuras vagas."
             )
             extracted["last_completed_workflow"] = "recruitment"
             reply = humanize_agent_reply(
                 agent_name="recruitment",
                 role_instruction=(
-                    "Você é o atendente de RH da AKITEM agradecendo o candidato pela pré-entrevista.\n"
-                    "Apresente de forma humana e cordial a leitura comportamental preliminar (DISC e Eneagrama), "
-                    "agradeça pelo envio dos dados e diga com educação que neste momento não estamos precisando para contratação imediata, "
-                    "mas o perfil ficará salvo no banco de talentos e encaminhado ao responsável."
+                    "Você é o atendente de RH / recrutamento da ALPHATRIX respondendo em NO MÁXIMO 3 linhas curtas.\n"
+                    "Mostre brevemente a leitura preliminar DISC e Eneagrama e avise com educação que no momento não estamos precisando, "
+                    "mas o perfil ficou no banco de talentos."
                 ),
                 state=state,
                 runtime=runtime,

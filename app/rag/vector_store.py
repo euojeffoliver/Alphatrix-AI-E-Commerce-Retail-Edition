@@ -11,6 +11,8 @@ import hashlib
 import hmac
 import logging
 import os
+import secrets
+import shutil
 import threading
 from pathlib import Path
 from typing import Any, Callable
@@ -72,20 +74,26 @@ class FaissVectorStoreManager:
     def checksum_file_path(self) -> Path:
         return self.vector_store_dir / FAISS_CHECKSUM_FILENAME
 
-    def _compute_disk_mac(self) -> str:
+    def _compute_disk_mac(self, directory: Path | None = None) -> str:
         """Compute keyed HMAC-SHA256 over persisted FAISS index & pickle docstore."""
+        target_dir = directory or self.vector_store_dir
+        idx_path = target_dir / f"{FAISS_INDEX_NAME}.faiss"
+        pkl_path = target_dir / f"{FAISS_INDEX_NAME}.pkl"
         key = self._settings.secret_key.get_secret_value().encode("utf-8")
         mac = hmac.new(key, digestmod=hashlib.sha256)
-        mac.update(self.index_file_path.read_bytes())
+        mac.update(idx_path.read_bytes())
         mac.update(b"|")
-        mac.update(self.docstore_file_path.read_bytes())
+        mac.update(pkl_path.read_bytes())
         return mac.hexdigest()
 
     def _verify_disk_integrity(self) -> None:
-        """Valida o selo HMAC-SHA256 antes de desserializar o pickle local do FAISS."""
+        """Valida o selo HMAC-SHA256 obrigatorio antes de desserializar o pickle local do FAISS."""
         if not self.checksum_file_path.exists():
-            # Indice antigo salvo antes do selo de integridade
-            return
+            logger.error("FAISS vector store integrity seal missing; refusing deserialization.")
+            raise DomainValidationError(
+                "Vector store integrity check failed; integrity seal file is missing.",
+                details={"component": "faiss_vector_store"},
+            )
         expected = self.checksum_file_path.read_text(encoding="utf-8").strip()
         actual = self._compute_disk_mac()
         if not hmac.compare_digest(expected, actual):
@@ -126,13 +134,21 @@ class FaissVectorStoreManager:
             if self._store is None:
                 return
             self.vector_store_dir.mkdir(parents=True, exist_ok=True)
-            self._store.save_local(
-                folder_path=str(self.vector_store_dir),
-                index_name=FAISS_INDEX_NAME,
-            )
-            tmp_checksum = self.vector_store_dir / f".{FAISS_CHECKSUM_FILENAME}.tmp"
-            tmp_checksum.write_text(self._compute_disk_mac(), encoding="utf-8")
-            os.replace(tmp_checksum, self.checksum_file_path)
+            stage_dir = self.vector_store_dir / f".stage_{os.getpid()}_{secrets.token_hex(4)}"
+            stage_dir.mkdir(parents=True, exist_ok=True)
+            try:
+                self._store.save_local(
+                    folder_path=str(stage_dir),
+                    index_name=FAISS_INDEX_NAME,
+                )
+                staged_checksum = stage_dir / FAISS_CHECKSUM_FILENAME
+                staged_checksum.write_text(self._compute_disk_mac(stage_dir), encoding="utf-8")
+
+                os.replace(stage_dir / f"{FAISS_INDEX_NAME}.faiss", self.index_file_path)
+                os.replace(stage_dir / f"{FAISS_INDEX_NAME}.pkl", self.docstore_file_path)
+                os.replace(staged_checksum, self.checksum_file_path)
+            finally:
+                shutil.rmtree(stage_dir, ignore_errors=True)
 
     def clear_disk_index(self) -> None:
         """Remove persisted FAISS files and clear in-memory store."""
@@ -264,7 +280,7 @@ class FaissVectorStoreManager:
             "tem", "temos", "quero", "queria", "qual", "quais", "quanto", "custa", "preco",
             "valor", "estoque", "produto", "produtos", "voce", "voces", "para", "com", "sem",
             "uma", "uns", "das", "dos", "que", "como", "sobre", "buscar", "procurar", "loja",
-            "comprar", "ver", "disponivel", "unidades", "akitem",
+            "comprar", "ver", "disponivel", "unidades", "alphatrix",
         }
         norm_query = _norm(query)
         tokens = [

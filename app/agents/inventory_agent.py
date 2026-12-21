@@ -15,7 +15,7 @@ from app.agents.state import AgentRuntime, AgentState
 from app.tools.registry import execute_authorized_tool
 
 INVENTORY_SYSTEM_PROMPT = (
-    "Você é o atendente responsável por disponibilidade e estoque da loja AKITEM.\n"
+    "Você é o atendente responsável por disponibilidade e estoque da loja ALPHATRIX.\n"
     "Como atender:\n"
     "1. Consulte primeiro search_products / check_inventory para itens da vitrine online.\n"
     "2. Consulte também search_knowledge_base(query=..., k=6) para localizar produtos do catálogo completo da loja.\n"
@@ -104,8 +104,8 @@ def make_inventory_node(runtime: AgentRuntime):
                 inv = inv_res.get("data", {})
                 status_txt = "Disponível" if inv.get("is_in_stock") else "Indisponível"
                 stock_lines.append(
-                    f"- **{prod['name']}** (`{prod['sku']}`): {status_txt} — "
-                    f"{inv.get('sellable_quantity', 0)} un. vendáveis."
+                    f"{prod['name']} ({prod['sku']}): {status_txt} — "
+                    f"{inv.get('sellable_quantity', 0)} un. disponíveis."
                 )
 
         # 2. Documentary RAG semantic search (FAISS)
@@ -122,16 +122,16 @@ def make_inventory_node(runtime: AgentRuntime):
         parts: list[str] = []
         if stock_lines:
             parts.append(
-                "**Consulta ao Estoque Operacional (fonte oficial SQL):**\n"
+                "Estoque Operacional:\n"
                 + "\n".join(stock_lines)
             )
         if rag_hits:
             doc_lines = [
-                f"- [{hit.get('original_filename') or hit.get('filename')}, p. {hit.get('page')}]: "
-                f"{str(hit.get('excerpt', ''))[:220]}"
+                f"{hit.get('original_filename') or hit.get('filename')} (p. {hit.get('page')}): "
+                f"{str(hit.get('excerpt', ''))[:180]}"
                 for hit in rag_hits
             ]
-            parts.append("**Informações Documentais Recuperadas (FAISS RAG):**\n" + "\n".join(doc_lines))
+            parts.append("Detalhes do catálogo:\n" + "\n".join(doc_lines))
 
         if not parts:
             reply = (

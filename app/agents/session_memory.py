@@ -5,12 +5,22 @@ Segue um protocolo simples para permitir trocar facilmente por Redis sem mexer n
 
 from __future__ import annotations
 
+import json
+import logging
 import threading
 import time
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from typing import Any, Protocol
+from typing import Any, Callable, Protocol
+
+logger = logging.getLogger(__name__)
+
+try:
+    from redis.exceptions import WatchError as _RedisWatchError
+except ImportError:
+    class _RedisWatchError(Exception):
+        pass
 
 
 @dataclass
@@ -222,6 +232,223 @@ class InMemoryTTLSessionStore:
         with self._lock:
             self._evict_expired_locked(self._now())
             return len(self._entries)
+
+
+class RedisSessionMemoryStore:
+    """Adaptador Redis do SessionMemoryStore para compartilhar janela de 10 min entre workers."""
+
+    def __init__(
+        self,
+        redis_client: Any,
+        *,
+        ttl_seconds: int = 600,
+        max_messages: int = 24,
+        key_prefix: str = "alphatrix:sess:",
+    ) -> None:
+        self._client = redis_client
+        self.ttl_seconds = max(30, int(ttl_seconds))
+        self.max_messages = max(4, int(max_messages))
+        self._prefix = key_prefix
+        self._lock = threading.RLock()
+
+    def _key(self, session_id: str) -> str:
+        return f"{self._prefix}{session_id}"
+
+    def _load(self, session_id: str) -> dict[str, Any] | None:
+        raw = self._client.get(self._key(session_id))
+        if not raw:
+            return None
+        try:
+            data = json.loads(raw)
+            return data if isinstance(data, dict) else None
+        except json.JSONDecodeError:
+            return None
+
+    def _format_clean(self, session_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        msgs = list(payload.get("messages") or [])[-self.max_messages :]
+        return {
+            "session_id": session_id,
+            "messages": msgs,
+            "last_agent": payload.get("last_agent"),
+            "last_intent": payload.get("last_intent"),
+            "recent_entities": dict(payload.get("recent_entities") or {}),
+        }
+
+    def _save(self, session_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        clean = self._format_clean(session_id, payload)
+        self._client.setex(self._key(session_id), self.ttl_seconds, json.dumps(clean, ensure_ascii=False))
+        return {
+            **clean,
+            "ttl_remaining_seconds": self.ttl_seconds,
+            "message_count": len(clean["messages"]),
+        }
+
+    def _mutate_atomic(
+        self,
+        session_id: str,
+        mutator: Callable[[dict[str, Any]], dict[str, Any]],
+    ) -> dict[str, Any]:
+        key = self._key(session_id)
+        if not hasattr(self._client, "pipeline"):
+            with self._lock:
+                data = self._load(session_id) or {"messages": [], "recent_entities": {}}
+                updated = mutator(data)
+                return self._save(session_id, updated)
+
+        with self._lock:
+            for attempt in range(5):
+                pipe = None
+                try:
+                    try:
+                        pipe = self._client.pipeline(transaction=True)
+                    except TypeError:
+                        pipe = self._client.pipeline()
+                    if not hasattr(pipe, "watch") or not hasattr(pipe, "multi"):
+                        data = self._load(session_id) or {"messages": [], "recent_entities": {}}
+                        return self._save(session_id, mutator(data))
+                    pipe.watch(key)
+                    raw = pipe.get(key)
+                    if isinstance(raw, bytes):
+                        raw = raw.decode("utf-8", errors="ignore")
+                    data = None
+                    if raw:
+                        try:
+                            parsed = json.loads(raw)
+                            if isinstance(parsed, dict):
+                                data = parsed
+                        except json.JSONDecodeError:
+                            data = None
+                    base = data or {"messages": [], "recent_entities": {}}
+                    clean = self._format_clean(session_id, mutator(base))
+                    pipe.multi()
+                    pipe.setex(key, self.ttl_seconds, json.dumps(clean, ensure_ascii=False))
+                    pipe.execute()
+                    return {
+                        **clean,
+                        "ttl_remaining_seconds": self.ttl_seconds,
+                        "message_count": len(clean["messages"]),
+                    }
+                except _RedisWatchError:
+                    if attempt == 4:
+                        raise
+                except Exception as exc:
+                    if exc.__class__.__name__ == "WatchError":
+                        if attempt == 4:
+                            raise
+                        continue
+                    # Fallback seguro caso mock de pipeline em teste nao implemente watch/multi
+                    data = self._load(session_id) or {"messages": [], "recent_entities": {}}
+                    updated = mutator(data)
+                    return self._save(session_id, updated)
+                finally:
+                    if pipe is not None and hasattr(pipe, "reset"):
+                        try:
+                            pipe.reset()
+                        except Exception:
+                            pass
+            data = self._load(session_id) or {"messages": [], "recent_entities": {}}
+            return self._save(session_id, mutator(data))
+
+    def get_snapshot(self, session_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            data = self._load(session_id)
+            if data is None:
+                return None
+            ttl_raw = self._client.ttl(self._key(session_id))
+            ttl_remaining = max(0, int(ttl_raw)) if isinstance(ttl_raw, int) and ttl_raw > 0 else self.ttl_seconds
+            msgs = list(data.get("messages") or [])[-self.max_messages :]
+            return {
+                "session_id": session_id,
+                "messages": msgs,
+                "last_agent": data.get("last_agent"),
+                "last_intent": data.get("last_intent"),
+                "recent_entities": dict(data.get("recent_entities") or {}),
+                "ttl_remaining_seconds": ttl_remaining,
+                "message_count": len(msgs),
+            }
+
+    def hydrate_if_missing(
+        self,
+        session_id: str,
+        *,
+        messages: list[dict[str, Any]],
+        last_agent: str | None = None,
+        last_intent: str | None = None,
+        recent_entities: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        with self._lock:
+            existing = self.get_snapshot(session_id)
+            if existing is not None:
+                return existing
+            return self._save(
+                session_id,
+                {
+                    "messages": messages[-self.max_messages :],
+                    "last_agent": last_agent,
+                    "last_intent": last_intent,
+                    "recent_entities": dict(recent_entities or {}),
+                },
+            )
+
+    def append_message(
+        self,
+        session_id: str,
+        *,
+        sender: str,
+        content: str,
+        agent_name: str | None = None,
+        modality: str = "text",
+    ) -> dict[str, Any]:
+        def _mutator(data: dict[str, Any]) -> dict[str, Any]:
+            msgs = list(data.get("messages") or [])
+            msgs.append(
+                {
+                    "sender": sender,
+                    "content": content,
+                    "agent_name": agent_name,
+                    "modality": modality,
+                }
+            )
+            data["messages"] = msgs[-self.max_messages :]
+            if agent_name:
+                data["last_agent"] = agent_name
+            return data
+
+        return self._mutate_atomic(session_id, _mutator)
+
+    def update_working_memory(
+        self,
+        session_id: str,
+        *,
+        last_agent: str | None = None,
+        last_intent: str | None = None,
+        entities_patch: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        def _mutator(data: dict[str, Any]) -> dict[str, Any]:
+            if last_agent is not None:
+                data["last_agent"] = last_agent
+            if last_intent is not None:
+                data["last_intent"] = last_intent
+            entities = dict(data.get("recent_entities") or {})
+            if entities_patch:
+                for key, val in entities_patch.items():
+                    if val is not None:
+                        entities[key] = val
+            data["recent_entities"] = entities
+            return data
+
+        return self._mutate_atomic(session_id, _mutator)
+
+    def delete(self, session_id: str) -> None:
+        self._client.delete(self._key(session_id))
+
+    def clear(self) -> None:
+        keys = list(self._client.scan_iter(match=f"{self._prefix}*"))
+        if keys:
+            self._client.delete(*keys)
+
+    def active_session_count(self) -> int:
+        return len(list(self._client.scan_iter(match=f"{self._prefix}*")))
 
 
 def cutoff_utc_for_ttl(ttl_seconds: int) -> datetime:

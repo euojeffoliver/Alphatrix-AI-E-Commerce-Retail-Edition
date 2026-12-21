@@ -20,10 +20,9 @@ from app.timezone_utils import format_brasilia_clock_context, validate_store_vis
 from app.tools.registry import execute_authorized_tool
 
 EXCHANGE_SYSTEM_PROMPT = (
-    "Você é o Agente de Trocas da AKITEM. Colete número do pedido, nome do cliente, telefone/WhatsApp, "
-    "forma de pagamento, produto solicitado para troca, motivo da troca e dia/horário (horário de Brasília) "
-    "para ir até a loja; oriente levar o produto na embalagem original com nota fiscal para perícia técnica na loja "
-    "para verificar se é defeito de fabricação ou mau uso. Sem emojis e sem markdown."
+    "Você é o Agente de Trocas da ALPHATRIX. Valide primeiro se o pedido existe, está confirmado/pago e pertence ao comprador "
+    "usando verify_exchange_order; só então colete e confirme dados faltantes (número do pedido, nome do cliente, telefone/WhatsApp, "
+    "forma de pagamento, produto, motivo da troca e dia/horário em Brasília) e oriente levar na embalagem original com nota fiscal para perícia técnica na loja. Sem emojis e sem markdown."
 )
 
 _SCHEDULE_RE = re.compile(
@@ -79,11 +78,11 @@ def _extract_order_number(text: str) -> str | None:
         raw = m.group(1) or m.group(2) or m.group(3)
         if raw and any(ch.isdigit() for ch in raw):
             return raw.strip().upper()
-    # Evita confundir horario (ex: 14:00) ou telefone com pedido
+    # Evita confundir horario (ex: 14:00) ou telefone com pedido; captura tambem AKI-/PED-
     scrubbed = re.sub(r"\b\d{1,2}[:h]\d{0,2}\b", " ", text, flags=re.IGNORECASE)
-    nums = re.findall(r"\b\d{4,7}\b", scrubbed)
+    nums = re.findall(r"\b(?:AKI|PED)-[A-Z0-9-]{4,24}\b|\b\d{4,7}\b", scrubbed, re.IGNORECASE)
     if nums:
-        return nums[0]
+        return nums[0].upper()
     return None
 
 
@@ -304,6 +303,71 @@ def make_exchange_node(runtime: AgentRuntime):
                 draft.pop("preferred_schedule", None)
                 schedule_notice = sched_err
 
+        # Reconhece e valida a compra real assim que o cliente informa o pedido ou dados do comprador
+        if draft.get("order_number"):
+            ver_res = execute_authorized_tool(
+                agent_name="exchange",
+                tool_name="verify_exchange_order",
+                tool_args={
+                    "order_number": str(draft["order_number"]),
+                    "customer_name": draft.get("customer_name"),
+                    "customer_phone": draft.get("customer_phone"),
+                    "product_id": draft.get("product_id"),
+                    "product_description": draft.get("product_description"),
+                },
+                ctx=runtime.tool_ctx,
+            )
+            new_tools.append(ver_res)
+            if not ver_res.get("ok"):
+                err_details = ver_res.get("details") or {}
+                v_code = str(err_details.get("verification_error") or "")
+                err_msg = str(ver_res.get("error") or "Não foi possível validar sua compra para troca.")
+                if v_code in {"order_not_found", "order_not_eligible"}:
+                    draft.pop("order_number", None)
+                    draft.pop("order_id", None)
+                elif v_code in {"buyer_phone_mismatch", "buyer_name_mismatch", "buyer_identity_mismatch"}:
+                    if v_code == "buyer_phone_mismatch":
+                        draft.pop("customer_phone", None)
+                    elif v_code == "buyer_name_mismatch":
+                        draft.pop("customer_name", None)
+                    else:
+                        draft.pop("customer_name", None)
+                        draft.pop("customer_phone", None)
+                elif v_code == "product_not_in_order":
+                    draft.pop("product_id", None)
+                    draft.pop("product_description", None)
+
+                extracted = dict(state.get("extracted_entities") or {})
+                extracted["exchange_in_progress"] = True
+                extracted["exchange_draft"] = draft
+                reply = humanize_agent_reply(
+                    agent_name="exchange",
+                    role_instruction=(
+                        "Você é o atendente do setor de trocas da ALPHATRIX.\n"
+                        f"Explique em no máximo 2 linhas claras que não foi possível validar a compra pelos dados informados: {err_msg} "
+                        "Peça o dado correto da compra real para continuar."
+                    ),
+                    state=state,
+                    runtime=runtime,
+                    fallback_reply=err_msg,
+                )
+                return {
+                    "assigned_agent": "exchange",
+                    "agent_trace": next_trace(state, "exchange"),
+                    "iteration_count": iteration,
+                    "tool_results": existing_tools + new_tools,
+                    "extracted_entities": extracted,
+                    "final_response": reply,
+                    "execution_status": "completed",
+                }
+            verified_order = ver_res["data"]
+            draft["order_id"] = verified_order["order_id"]
+            draft["order_number"] = verified_order["order_number"]
+            if verified_order.get("product_id"):
+                draft["product_id"] = verified_order["product_id"]
+            if verified_order.get("product_description"):
+                draft["product_description"] = verified_order["product_description"]
+
         missing: list[str] = []
         if not draft.get("order_number"):
             missing.append("Número do pedido")
@@ -344,35 +408,26 @@ def make_exchange_node(runtime: AgentRuntime):
                 schedule_notice
                 if schedule_notice
                 else (
-                    "Vou redirecionar seu atendimento para o setor responsável de trocas. "
-                    "Antes de encaminhar, preciso confirmar alguns dados com você:"
+                    "Para encaminhar sua troca, me envie em uma mensagem:"
                     if not collected_lines
-                    else "Anotei os dados que você já enviou. Para concluir o encaminhamento ao setor de trocas, só falta confirmar:"
+                    else "Anotado! Para finalizar e encaminhar sua troca, só falta:"
                 )
             )
-            collected_block = (
-                "\n\nDados já informados:\n" + "\n".join(collected_lines)
-                if collected_lines
-                else ""
-            )
-            missing_block = "\n".join(f"- {item}" for item in missing)
+            missing_inline = ", ".join(missing)
+            photo_status = "Foto do produto: anexada. " if draft.get("photo_received") else ""
             reminder = (
-                "Se quiser, você também pode enviar uma foto do produto por aqui.\n"
-                "Lembrando que, para a perícia técnica presencial, é necessário levar o produto até a loja "
-                "na embalagem original com a nota fiscal, para avaliarmos se o problema veio de fábrica ou por mau uso."
+                f"{photo_status}Se puder, envie foto do produto. Na loja, leve na embalagem original com nota fiscal para perícia."
+                if not draft.get("photo_received")
+                else f"{photo_status}Na loja, leve na embalagem original com nota fiscal para perícia."
             )
-            fallback_reply = f"{intro}{collected_block}\n\n{missing_block}\n\n{reminder}"
+            fallback_reply = f"{intro} {missing_inline}.\n{reminder}"
             reply = humanize_agent_reply(
                 agent_name="exchange",
                 role_instruction=(
-                    "Você é o atendente do setor de trocas da loja AKITEM. Converse de forma humana, natural e acolhedora.\n"
-                    f"Dados já coletados nesta conversa: {collected_lines or 'nenhum ainda'}.\n"
-                    f"Dados que AINDA FALTAM para encaminhar a troca: {missing}.\n"
+                    "Você é o atendente do setor de trocas da loja ALPHATRIX respondendo em NO MÁXIMO 3 linhas curtas.\n"
+                    f"Dados que AINDA FALTAM: {missing}.\n"
                     + (f"Aviso de horário de Brasília fora do expediente: {schedule_notice}\n" if schedule_notice else "")
-                    + "Regras:\n"
-                    "- Confirme brevemente apenas o que o cliente acabou de mandar (sem reler tudo como formulário).\n"
-                    "- Peça de forma natural APENAS os dados que ainda faltam (incluindo produto, motivo da troca e dia/horário em Brasília caso faltem).\n"
-                    "- Explique com gentileza que na loja será feita uma perícia para verificar se o defeito é de fabricação ou de uso, devendo levar na embalagem original com nota fiscal."
+                    + "Peça apenas o que falta numa frase direta e lembre rapidamente: levar na embalagem original com nota fiscal para perícia."
                 ),
                 state=state,
                 runtime=runtime,
@@ -408,6 +463,7 @@ def make_exchange_node(runtime: AgentRuntime):
             tool_args={
                 "reason": "Solicitação de troca — Perícia na loja",
                 "defect_description": observation,
+                "order_id": draft.get("order_id"),
                 "order_number": draft["order_number"],
                 "customer_name": draft["customer_name"],
                 "customer_phone": draft["customer_phone"],
@@ -449,32 +505,22 @@ def make_exchange_node(runtime: AgentRuntime):
                 else ""
             )
             channel_status = (
-                "e encaminhada via WhatsApp para o setor responsável de trocas e para a equipe do estoque."
+                "enviada no WhatsApp para o setor de trocas e estoque."
                 if wuzapi_sent_count > 0
-                else "e encaminhada na fila interna para o setor responsável de trocas e para a equipe do estoque."
+                else "encaminhada para o setor de trocas e estoque."
             )
             draft_reply = (
-                f"Perfeito, {draft['customer_name']}. Sua solicitação de troca foi registrada sob o protocolo {edata['protocol']} "
-                f"{channel_status}\n\n"
-                f"Número do pedido: {draft['order_number']}\n"
-                f"Nome do cliente: {draft['customer_name']}\n"
-                f"Telefone: {draft['customer_phone']}\n"
-                f"Forma de pagamento: {draft['payment_method']}"
-                f"{prod_line}{sched_line}{photo_line}{obs_line}\n\n"
-                "Orientação importante: leve o produto até a loja na embalagem original com a nota fiscal "
-                "para a perícia técnica presencial, onde avaliaremos se o problema veio de fábrica ou por mau uso. "
-                "Os responsáveis pelo setor de trocas já foram avisados e estarão aguardando você."
+                f"Troca {edata['protocol']} registrada e {channel_status}\n"
+                f"Pedido: {draft['order_number']} | Cliente: {draft['customer_name']} ({draft['customer_phone']}) | Pagamento: {draft['payment_method']}"
+                f"{prod_line}{sched_line}{photo_line}{obs_line}\n"
+                "Leve na embalagem original com a nota fiscal para perícia técnica na loja."
             )
             final_text = humanize_agent_reply(
                 agent_name="exchange",
                 role_instruction=(
-                    "Você é o atendente do setor de trocas da loja AKITEM confirmando a abertura da troca.\n"
-                    f"Status real da notificação externa à equipe: wuzapi_sent_count={wuzapi_sent_count} "
-                    "(só diga que foi enviada mensagem no WhatsApp para a equipe se wuzapi_sent_count > 0; "
-                    "caso seja 0, diga que foi registrada para o setor de trocas).\n"
-                    "Confirme os dados resumidos de maneira simpática e humana (protocolo, pedido, produto, motivo e horário em Brasília) "
-                    "e reforce claramente que o cliente deve levar à loja o produto na embalagem original com a nota fiscal "
-                    "para a perícia que verificará se o defeito é de fabricação ou mau uso."
+                    "Você é o atendente do setor de trocas da loja ALPHATRIX confirmando a troca em NO MÁXIMO 3 linhas curtas.\n"
+                    f"wuzapi_sent_count={wuzapi_sent_count} (só cite WhatsApp enviado à equipe se wuzapi_sent_count > 0).\n"
+                    "Confirme protocolo, horário na loja e avise: levar embalagem original com nota fiscal para perícia."
                 ),
                 state=state,
                 runtime=runtime,

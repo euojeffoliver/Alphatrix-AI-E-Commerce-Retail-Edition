@@ -21,7 +21,7 @@ from app.timezone_utils import now_brasilia, resolve_relative_iso_date_brasilia
 from app.tools.registry import execute_authorized_tool
 
 DELIVERY_SYSTEM_PROMPT = (
-    "Você é o Agente de Recebimento e Entregas da AKITEM. Organize entregas de fornecedores em janelas "
+    "Você é o Agente de Recebimento e Entregas da ALPHATRIX. Organize entregas de fornecedores em janelas "
     "exclusivas de 2 em 2 horas no mesmo dia, coletando nome da empresa, nome do entregador e quantidade de "
     "itens ou caixas, lembrando sempre da obrigatoriedade da Nota Fiscal."
 )
@@ -99,12 +99,9 @@ def format_receiving_confirmation(data: dict[str, Any]) -> str:
     )
 
     return (
-        f"Agendamento de recebimento #{data['delivery_id']} confirmado.\n\n"
-        f"Data: {date_label}\n"
-        f"Horário exclusivo (janela de 2 horas): {start_t} às {end_t}\n"
+        f"Recebimento #{data['delivery_id']} confirmado: {date_label}, janela de 2 horas ({start_t} às {end_t}).\n"
         f"{company_line}{driver_line}{qty_line}{g_link}"
-        "Aviso obrigatório: não esqueça de trazer a Nota Fiscal. Sem a nota fiscal a loja não consegue efetuar o recebimento dos produtos.\n\n"
-        "Seu agendamento já foi encaminhado para o setor responsável pelo recebimento e o gestor de compras já foi notificado."
+        "Obrigatório trazer Nota Fiscal. Encaminhado ao setor responsável pelo recebimento e gestor de compras."
     )
 
 
@@ -156,7 +153,7 @@ def make_delivery_node(runtime: AgentRuntime):
                 reply = humanize_agent_reply(
                     agent_name="delivery",
                     role_instruction=(
-                        "Você é o atendente do setor de recebimento de mercadorias da AKITEM confirmando um reagendamento.\n"
+                        "Você é o atendente do setor de recebimento de mercadorias da ALPHATRIX confirmando um reagendamento.\n"
                         "Confirme de forma clara e amigável o número do recebimento, a nova janela exclusiva de 2 horas "
                         "e lembre da obrigatoriedade da Nota Fiscal."
                     ),
@@ -254,7 +251,7 @@ def make_delivery_node(runtime: AgentRuntime):
                 tool_name="schedule_delivery",
                 tool_args={
                     "scheduled_start": draft["scheduled_start"],
-                    "address": draft.get("address") or "Recebimento Loja AKITEM — Setor de Estoque",
+                    "address": draft.get("address") or "Recebimento Loja ALPHATRIX — Setor de Estoque",
                     "company_name": draft.get("company_name"),
                     "driver_name": draft.get("driver_name"),
                     "item_quantity": draft.get("item_quantity"),
@@ -274,7 +271,7 @@ def make_delivery_node(runtime: AgentRuntime):
                 reply = humanize_agent_reply(
                     agent_name="delivery",
                     role_instruction=(
-                        "Você é o atendente do setor de recebimento de mercadorias da AKITEM confirmando um agendamento.\n"
+                        "Você é o atendente do setor de recebimento de mercadorias da ALPHATRIX confirmando um agendamento.\n"
                         "Comunique de forma clara e amigável o número do agendamento, a data, a janela exclusiva de 2 horas "
                         "e lembre da obrigatoriedade da Nota Fiscal para receber os produtos."
                     ),
@@ -316,7 +313,7 @@ def make_delivery_node(runtime: AgentRuntime):
             reply = humanize_agent_reply(
                 agent_name="delivery",
                 role_instruction=(
-                    "Você é o atendente de recebimento da AKITEM explicando educadamente que o horário escolhido já está ocupado "
+                    "Você é o atendente de recebimento da ALPHATRIX explicando educadamente que o horário escolhido já está ocupado "
                     "por outra entrega. Explique que trabalhamos com janelas exclusivas de 2 em 2 horas e convide o entregador "
                     "a escolher um dos horários livres no calendário exibido logo abaixo."
                 ),
@@ -352,24 +349,14 @@ def make_delivery_node(runtime: AgentRuntime):
         extracted["widget_data"] = {**sdata, "draft": draft}
 
         fallback_calendar = (
-            "Vou encaminhar seu agendamento para o setor de recebimento de mercadorias da AKITEM.\n\n"
-            "Para manter a organização da loja, os recebimentos no mesmo dia acontecem de 2 em 2 horas "
-            "(janelas exclusivas, sem sobrepor outra entrega já agendada).\n"
-            f"Horários livres em {sdata.get('date', iso_date)}: {', '.join(free_times) if free_times else 'sem vagas nesta data'}.\n\n"
-            "Preencha no calendário abaixo (ou informe por aqui):\n"
-            "- Nome da empresa responsável pela entrega\n"
-            "- Nome do entregador\n"
-            "- Quantidade de produtos ou caixas (opcional)\n"
-            "- Data e horário livre desejado\n\n"
-            "Importante: não esqueça a Nota Fiscal. Sem a nota fiscal, a loja não consegue efetuar o recebimento."
+            f"Agendamento de recebimento (janelas de 2 em 2 horas) em {sdata.get('date', iso_date)} — livres: {', '.join(free_times) if free_times else 'sem vagas'}.\n"
+            "Informe no calendário abaixo: empresa, entregador, horário e volumes. Obrigatório trazer Nota Fiscal."
         )
         reply = humanize_agent_reply(
             agent_name="delivery",
             role_instruction=(
-                "Você é o atendente do setor de recebimento de mercadorias da AKITEM orientando uma empresa ou entregador. "
-                "Explique de maneira natural que abriu o calendário logo abaixo, mencione a regra de horários de 2 em 2 horas, "
-                "peça apenas os dados ainda não informados (empresa, entregador, horário e opcionalmente quantidade de caixas) "
-                "e reforce com clareza que é obrigatório trazer a Nota Fiscal."
+                "Você é o atendente do setor de recebimento de mercadorias da ALPHATRIX respondendo em NO MÁXIMO 3 linhas curtas. "
+                "Diga que abriu o calendário abaixo (janelas de 2h), peça empresa/entregador/horário e lembre da Nota Fiscal obrigatória."
             ),
             state=state,
             runtime=runtime,

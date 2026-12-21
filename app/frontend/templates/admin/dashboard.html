@@ -1,19 +1,48 @@
 <!DOCTYPE html>
+{% set _cfg = store_cfg if store_cfg is defined and store_cfg else {} %}
+{% set _brand_name = _cfg.get('store_name', 'ALPHATRIX') %}
+{% set _brand_tagline = _cfg.get('tagline', 'Curadoria & Inovação') %}
+{% set _tokens = _cfg.get('theme_tokens', {}) %}
+{% set _brand_mark = _tokens.get('logo_mark', _brand_name[:2].upper()) %}
+{% set _logo_url = _cfg.get('logo_url') or _tokens.get('logo_url') or '' %}
+{% set _favicon_url = _cfg.get('favicon_url') or _tokens.get('favicon_url') or _logo_url or '/static/images/favicon.svg' %}
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <link rel="icon" type="image/svg+xml" href="/static/images/favicon.svg" />
-  <title>Painel Administrativo — AKITEM</title>
-  <link rel="stylesheet" href="/static/css/admin.css?v=20261212-2" />
+  <link rel="icon" id="site-favicon-link" href="{{ _favicon_url }}" />
+  <title>Painel Administrativo — {{ _brand_name }}</title>
+  <link rel="stylesheet" href="/static/css/admin.css?v=20261221-ax13" />
+  <style>
+    :root {
+      --ax-primary: {{ _tokens.get('primary_color', '#0f1115') }};
+      --ax-secondary: {{ _tokens.get('secondary_color', '#252932') }};
+      --ax-accent: {{ _tokens.get('accent_color', '#ff4d00') }};
+      --ax-accent-end: {{ _tokens.get('accent_end_color', _tokens.get('accent_color', '#ff7a1a')) }};
+      --ax-accent-hover: {{ _tokens.get('accent_hover_color', _tokens.get('accent_color', '#d94100')) }};
+      --ax-accent-contrast: {{ _tokens.get('accent_contrast_color', '#ffffff') }};
+      --ax-accent-gradient: linear-gradient(135deg, var(--ax-accent) 0%, var(--ax-accent-end) 100%);
+      --ax-accent-gradient-hover: linear-gradient(135deg, var(--ax-accent-hover) 0%, var(--ax-accent) 100%);
+      --ax-accent-glow: color-mix(in srgb, var(--ax-accent) 34%, transparent);
+      --ax-accent-soft: color-mix(in srgb, var(--ax-accent) 14%, transparent);
+      --ax-bg: {{ _tokens.get('bg_color', '#eceff4') }};
+      --ax-surface: {{ _tokens.get('surface_color', '#ffffff') }};
+      --ax-text: {{ _tokens.get('text_color', '#0f1115') }};
+      --ax-text-muted: {{ _tokens.get('text_muted_color', '#556070') }};
+    }
+  </style>
 </head>
 <body class="admin-body">
   <header class="admin-header">
     <div class="admin-header-inner">
       <a href="/admin" class="admin-brand">
-        <span class="admin-brand-mark">AK</span>
-        <span class="admin-brand-name">AKITEM</span>
-        <span class="admin-badge">Painel Admin</span>
+        {% if _logo_url %}
+          <img src="{{ _logo_url }}" alt="{{ _brand_name }}" class="admin-brand-img" id="admin-header-logo-img" />
+        {% else %}
+          <span class="admin-brand-mark" id="admin-header-logo-mark">{{ _brand_mark }}</span>
+        {% endif %}
+        <span class="admin-brand-name" id="admin-header-brand-name">{{ _brand_name }}</span>
+        <span class="admin-badge" id="admin-header-tagline">{{ _brand_tagline }}</span>
       </a>
 
       <div class="admin-header-actions">
@@ -25,7 +54,7 @@
   </header>
 
   <main class="admin-container">
-    <!-- Navegacao por abas: Dashboard Comercial inicial e Base Vetorial secundaria -->
+    <!-- Hierarquia enxuta: Dashboard, Gestao de Estoque (Manual + PDF), Central de Solicitacoes, Configuracoes (Geral + Integracoes + Website 2FA) -->
     <div class="admin-topbar-row">
       <nav class="admin-tabs-bar" role="tablist" aria-label="Seções do painel administrativo">
         <button
@@ -37,19 +66,19 @@
           aria-controls="tab-panel-dashboard"
           data-admin-tab="dashboard"
         >
-          📊 Dashboard Comercial
+          Dashboard
         </button>
         <button
           type="button"
           class="admin-tab-btn"
           role="tab"
-          id="tab-btn-vectors"
+          id="tab-btn-stock"
           aria-selected="false"
-          aria-controls="tab-panel-vectors"
-          data-admin-tab="vectors"
+          aria-controls="tab-panel-products"
+          data-admin-tab="stock"
         >
-          🧩 Base Vetorial &amp; Documentos
-          <span class="admin-tab-count" id="tab-vectors-count">{{ rag_status.indexed_vectors }}</span>
+          Gestão de Estoque
+          <span class="admin-tab-count" id="tab-website-count">0</span>
         </button>
         <button
           type="button"
@@ -60,20 +89,19 @@
           aria-controls="tab-panel-operations"
           data-admin-tab="operations"
         >
-          🗂️ Operações &amp; Talentos
+          Central de Solicitações
           <span class="admin-tab-count" id="tab-operations-count">0</span>
         </button>
         <button
           type="button"
           class="admin-tab-btn"
           role="tab"
-          id="tab-btn-integrations"
+          id="tab-btn-settings"
           aria-selected="false"
-          aria-controls="tab-panel-integrations"
-          data-admin-tab="integrations"
+          aria-controls="tab-panel-settings"
+          data-admin-tab="settings"
         >
-          🔌 Integrações &amp; WhatsApp
-          <span class="admin-tab-count" id="tab-integrations-count">0</span>
+          Configurações
         </button>
       </nav>
 
@@ -83,12 +111,38 @@
       </div>
     </div>
 
-    <!-- ABA 1 (INICIAL): DASHBOARD COMERCIAL INTERATIVO -->
+    <!-- SUB-ABAS: GESTÃO DE ESTOQUE -->
+    <div id="stock-subtabs-bar" class="admin-subtabs-bar" role="tablist" aria-label="Seções de Gestão de Estoque" hidden>
+      <button type="button" id="tab-btn-products" class="admin-subtab-btn active" role="tab" aria-selected="true" aria-controls="tab-panel-products" data-admin-subtab="products" data-parent-tab="stock">
+        Produtos
+      </button>
+      <button type="button" id="tab-btn-vectors" class="admin-subtab-btn" role="tab" aria-selected="false" aria-controls="tab-panel-vectors" data-admin-subtab="vectors" data-parent-tab="stock">
+        Base PDF
+        <span class="admin-tab-count" id="tab-vectors-count">{{ rag_status.total_documents }}</span>
+      </button>
+    </div>
+
+    <!-- SUB-ABAS: CONFIGURAÇÕES -->
+    <div id="settings-subtabs-bar" class="admin-subtabs-bar" role="tablist" aria-label="Seções de Configurações" hidden>
+      <button type="button" class="admin-subtab-btn active" role="tab" aria-selected="true" aria-controls="tab-panel-settings" data-admin-subtab="settings" data-parent-tab="settings">
+        Geral
+      </button>
+      <button type="button" id="tab-btn-integrations" class="admin-subtab-btn" role="tab" aria-selected="false" aria-controls="tab-panel-integrations" data-admin-subtab="integrations" data-parent-tab="settings">
+        Integrações
+        <span class="admin-tab-count" id="tab-integrations-count">0</span>
+      </button>
+      <button type="button" id="tab-btn-website" class="admin-subtab-btn" role="tab" aria-selected="false" aria-controls="tab-panel-website" data-admin-subtab="website" data-parent-tab="settings">
+        Website
+        <span class="admin-tab-count" id="tab-branding-lock-badge">🔒</span>
+      </button>
+    </div>
+
+    <!-- ABA 1: DASHBOARD -->
     <div id="tab-panel-dashboard" class="admin-tab-panel" role="tabpanel" aria-labelledby="tab-btn-dashboard" data-tab-panel="dashboard">
       <section class="admin-hero-bar dashboard-hero">
         <div>
           <span class="hero-demo-tag">Painel Executivo · Dados Reais</span>
-          <h1>Dashboard Comercial AKITEM</h1>
+          <h1>Dashboard Comercial {{ _brand_name }}</h1>
           <p>Visualize faturamento, volume de vendas, clientes atendidos e giro de estoque com filtros interativos.</p>
         </div>
         <div class="hero-action-group">
@@ -96,12 +150,27 @@
             ↻ Atualizar Dados
           </button>
           <button type="button" class="admin-btn admin-btn-primary" data-admin-tab="vectors">
-            Base Vetorial →
+            Gestão de Estoque →
           </button>
         </div>
       </section>
 
-      <!-- Barra de filtros dinamicos (Periodo + Canal) -->
+      <!-- Saúde das Integrações & Onboarding Guiado -->
+      <section class="admin-card" id="health-onboarding-card" style="margin-bottom:18px;padding:16px 20px;">
+        <div class="card-head-row" style="margin-bottom:12px;align-items:center;">
+          <div>
+            <h2 class="admin-card-title" style="font-size:1rem;margin-bottom:2px;">Status do Ecossistema</h2>
+            <p class="admin-card-sub" style="margin-bottom:0;" id="onboarding-summary-text">Carregando verificação de integrações e configuração inicial...</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;" id="integration-health-badges">
+            <span class="status-pill pickup" id="health-badge-whatsapp">WhatsApp: —</span>
+            <span class="status-pill pickup" id="health-badge-mp">Mercado Pago: —</span>
+            <span class="status-pill pickup" id="health-badge-gemini">IA Gemini: —</span>
+          </div>
+        </div>
+        <div id="onboarding-steps-strip" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;"></div>
+      </section>
+
       <section class="filter-toolbar" aria-label="Filtros do dashboard">
         <div class="filter-group">
           <span class="filter-label">Período</span>
@@ -123,7 +192,6 @@
         </div>
       </section>
 
-      <!-- 4 KPI Cards personalizados com sparklines SVG e contadores animados -->
       <section class="sales-kpi-grid">
         <article class="sales-kpi-card kpi-accent-blue">
           <div class="sales-kpi-top">
@@ -174,7 +242,6 @@
         </article>
       </section>
 
-      <!-- Linha Principal de Graficos: Area/Linha Interativo + Donut de Canais -->
       <section class="dashboard-analytics-grid">
         <div class="admin-card chart-card">
           <div class="card-head-row">
@@ -216,13 +283,12 @@
         </div>
       </section>
 
-      <!-- Linha Secundaria: Ranking Visual com Fotos Reais + Feed Interativo de Pedidos -->
       <section class="dashboard-bottom-grid">
         <div class="admin-card" style="margin-bottom:0;">
           <div class="card-head-row">
             <div>
               <h2 class="admin-card-title">Produtos Mais Vendidos</h2>
-              <p class="admin-card-sub" style="margin-bottom:0;">Itens reais da vitrine AKITEM com maior saída no período.</p>
+              <p class="admin-card-sub" style="margin-bottom:0;">Itens reais da vitrine {{ _brand_name }} com maior saída no período.</p>
             </div>
             <span class="period-pill" id="top-products-period-pill">Últimos 7 dias</span>
           </div>
@@ -258,43 +324,298 @@
       </section>
     </div>
 
-    <!-- ABA 2 (SECUNDARIA): BASE VETORIAL E DOCUMENTOS -->
+    <!-- ABA 2: PRODUTOS (INDEPENDENTE DO MODULO WEBSITE, COM REVISAO INTELIGENTE E NANO BANANA) -->
+    <div id="tab-panel-products" class="admin-tab-panel" role="tabpanel" aria-labelledby="tab-btn-products" data-tab-panel="products" hidden>
+      <section class="admin-hero-bar dashboard-hero">
+        <div>
+          <span class="hero-demo-tag">Gestão Inteligente de Produtos · Nano Banana</span>
+          <h1>Produtos &amp; Revisão Comercial com IA</h1>
+          <p>Cadastre produtos com título, descrição e foto originais. A IA otimiza apresentação e imagem sem alterar preço, SKU ou estoque, e só publica após sua aprovação.</p>
+        </div>
+        <div class="hero-action-group">
+          <span class="status-pill pickup" id="wm-showcase-pill">Vitrine: 0 / 10</span>
+        </div>
+      </section>
+
+      <section class="admin-card">
+        <h2 class="admin-card-title" id="wm-product-form-title">Cadastrar ou Revisar Produto</h2>
+        <p class="admin-card-sub">Envie a foto do produto do jeito que preferir e otimize título e descrição gratuitamente com Gemini antes de publicar.</p>
+
+        <form id="wm-category-form" class="wuzapi-test-row" style="margin-bottom:14px;padding-top:0;border-top:none;">
+          <input type="text" id="wm-new-category" class="admin-input" placeholder="Nova categoria (ex.: Cozinha, Tecnologia, Casa)" />
+          <button type="submit" class="admin-btn admin-btn-ghost">+ Criar Categoria</button>
+        </form>
+
+        <form id="wm-product-form" class="integration-form">
+          <input type="hidden" id="wm-edit-product-id" value="" />
+          <div class="integration-field-grid">
+            <div>
+              <label class="admin-label" for="wm-prod-image">1. Foto do Produto (PNG / JPG / WEBP — pronta ou original)</label>
+              <input type="file" id="wm-prod-image" class="admin-input" accept="image/png,image/jpeg,image/webp" />
+            </div>
+            <div>
+              <label class="admin-label" for="wm-desc-mic-btn">Ditar Descrição por Voz (Microfone)</label>
+              <div class="wm-mic-row">
+                <button
+                  type="button"
+                  id="wm-desc-mic-btn"
+                  class="wm-mic-btn"
+                  title="Ativar microfone do navegador ou celular para preencher a descrição"
+                  aria-label="Gravar descrição do produto pelo microfone"
+                >
+                  &#127908; Falar Descrição
+                </button>
+                <span id="wm-desc-mic-status" style="font-size:0.82rem;color:var(--muted);">
+                  Clique, fale e preencha automaticamente
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div class="integration-field-grid">
+            <div>
+              <label class="admin-label" for="wm-prod-name">Título Original do Produto</label>
+              <input type="text" id="wm-prod-name" class="admin-input" placeholder="Ex.: Cafeteira Italiana Alumínio" required />
+            </div>
+            <div>
+              <label class="admin-label" for="wm-prod-sku">SKU / Código Oficial</label>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <input type="text" id="wm-prod-sku" class="admin-input" placeholder="Ex.: CAF-2026" required style="flex:1;" />
+                <button type="button" id="wm-prod-sku-random-btn" class="admin-btn admin-btn-ghost" title="Gerar próximo código na sequência dos produtos existentes" style="white-space:nowrap;">
+                  Gerar próximo
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="integration-field-grid">
+            <div>
+              <label class="admin-label" for="wm-prod-category">Categoria</label>
+              <select id="wm-prod-category" class="admin-input" required></select>
+            </div>
+            <div>
+              <label class="admin-label" for="wm-prod-price">Preço Oficial (R$)</label>
+              <input type="number" step="0.01" min="0" id="wm-prod-price" class="admin-input" required />
+            </div>
+          </div>
+
+          <div class="integration-field-grid">
+            <div>
+              <label class="admin-label" for="wm-prod-stock">Estoque Disponível</label>
+              <input type="number" min="0" id="wm-prod-stock" class="admin-input" value="1" required />
+            </div>
+          </div>
+
+          <div>
+            <label class="admin-label" for="wm-prod-desc">Descrição Original</label>
+            <textarea id="wm-prod-desc" class="admin-input" rows="3" placeholder="Descreva materiais, medidas, voltagem e características reais..." required></textarea>
+          </div>
+
+          <div>
+            <label class="admin-label" for="wm-prod-ai-instructions">Orientação para Texto Comercial (opcional)</label>
+            <input type="text" id="wm-prod-ai-instructions" class="admin-input" placeholder="Ex.: Destacar material em inox e facilidade de limpeza" />
+          </div>
+
+          <details class="admin-details" id="wm-prod-ai-image-details">
+            <summary>
+              <span>🎨 Opcional: gerar nova imagem de estúdio com IA (requer plano pago no Gemini)</span>
+              <span style="font-size:0.8rem;color:var(--muted);">Expandir ▾</span>
+            </summary>
+            <div style="margin-top:12px;">
+              <label style="display:inline-flex;align-items:center;gap:8px;font-size:0.84rem;font-weight:700;margin-bottom:10px;cursor:pointer;">
+                <input type="checkbox" id="wm-prod-generate-image-opt" />
+                Tentar gerar também uma nova imagem de estúdio com IA (Nano Banana)
+              </label>
+              <div>
+                <label class="admin-label" for="wm-prod-ai-style">Estilo Visual Opcional</label>
+                <select id="wm-prod-ai-style" class="admin-input">
+                  <option value="clean_studio">Estúdio Clean E-commerce</option>
+                  <option value="hero_white">Fundo Branco Puro de Vitrine</option>
+                  <option value="warm_editorial">Editorial Minimalista</option>
+                </select>
+              </div>
+            </div>
+          </details>
+
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+            <button type="button" id="wm-review-ai-btn" class="admin-btn admin-btn-primary">
+              ✨ Otimizar Título e Descrição com IA
+            </button>
+            <button type="submit" id="wm-submit-direct-btn" class="admin-btn admin-btn-ghost">
+              Salvar / Publicar Direto
+            </button>
+            <button type="button" id="wm-cancel-edit-btn" class="admin-btn admin-btn-danger" hidden>
+              Cancelar Edição
+            </button>
+          </div>
+        </form>
+        <div id="wm-product-feedback" style="margin-top:10px;font-size:0.86rem;font-weight:700;"></div>
+      </section>
+
+      <!-- ETAPA 1.4: PRE-VISUALIZACAO E APROVACAO ANTES DE PUBLICAR -->
+      <section class="admin-card ai-review-card" id="wm-ai-review-panel" hidden>
+        <div class="card-head-row">
+          <div>
+            <span class="hero-demo-tag">Revisão Antes da Publicação</span>
+            <h2 class="admin-card-title" id="wm-rev-heading" style="margin:6px 0 2px;">Prévia Inteligente do Produto</h2>
+            <p class="admin-card-sub" style="margin:0;">Compare os dados originais com a proposta gerada pela IA. Ajuste texto ou prompt e aprove somente quando estiver pronto.</p>
+          </div>
+          <span id="wm-ai-preview-status" class="status-pill pending">Aguardando aprovação</span>
+        </div>
+
+        <div class="ai-protected-strip">
+          <span class="ai-protected-chip">SKU protegido: <strong id="wm-rev-sku">-</strong></span>
+          <span class="ai-protected-chip">Preço oficial inalterado: <strong id="wm-rev-price">R$ 0,00</strong></span>
+          <span class="ai-protected-chip">Estoque preservado: <strong id="wm-rev-stock">0 un.</strong></span>
+        </div>
+
+        <div class="ai-review-split">
+          <!-- Coluna Original -->
+          <div class="ai-review-col">
+            <h3 style="margin:0 0 10px;font-size:0.95rem;">Dados &amp; Foto Originais</h3>
+            <div class="ai-review-img-frame">
+              <img id="wm-ai-img-original" alt="Fotografia Original" />
+            </div>
+            <div style="margin-bottom:10px;">
+              <span class="admin-label">Título Original</span>
+              <div id="wm-rev-orig-title" style="font-weight:700;font-size:0.9rem;"></div>
+            </div>
+            <div>
+              <span class="admin-label">Descrição Original</span>
+              <div id="wm-rev-orig-desc" style="font-size:0.84rem;color:var(--muted);white-space:pre-wrap;"></div>
+            </div>
+          </div>
+
+          <!-- Coluna Otimizada com IA -->
+          <div class="ai-review-col is-proposed">
+            <h3 style="margin:0 0 10px;font-size:0.95rem;">Proposta Otimizada &amp; Foto do Produto</h3>
+            <div class="ai-review-img-frame">
+              <img id="wm-ai-img-generated" alt="Foto do Produto" />
+            </div>
+            <div id="wm-ai-image-warning" hidden style="margin-bottom:10px;padding:10px 12px;border-radius:10px;border:1px solid #fed7aa;background:#fff7ed;color:#9a3412;font-size:0.8rem;font-weight:700;"></div>
+            <div style="margin-bottom:10px;">
+              <label class="admin-label" for="wm-rev-ai-title">
+                <input type="checkbox" id="wm-rev-apply-title" checked /> Título Comercial Otimizado (editável)
+              </label>
+              <input type="text" id="wm-rev-ai-title" class="admin-input" />
+            </div>
+            <div style="margin-bottom:10px;">
+              <label class="admin-label" for="wm-rev-ai-desc">
+                <input type="checkbox" id="wm-rev-apply-desc" checked /> Descrição Comercial Otimizada (editável)
+              </label>
+              <textarea id="wm-rev-ai-desc" class="admin-input" rows="4"></textarea>
+            </div>
+            <label id="wm-rev-apply-image-wrap" style="display:inline-flex;align-items:center;gap:6px;font-size:0.82rem;font-weight:700;margin-bottom:10px;">
+              <input type="checkbox" id="wm-rev-apply-image" checked /> Usar foto exibida acima como imagem principal da loja
+            </label>
+            <div id="wm-ai-preview-meta" style="font-size:0.8rem;color:var(--muted);"></div>
+          </div>
+        </div>
+
+        <!-- Opcional: gerar nova imagem via IA -->
+        <details class="admin-details" id="wm-rev-ai-image-details" style="margin-top:14px;">
+          <summary>
+            <span>🎨 Opcional: gerar nova imagem com IA (requer plano pago no Gemini)</span>
+            <span style="font-size:0.8rem;color:var(--muted);">Expandir ▾</span>
+          </summary>
+          <div style="margin-top:12px;">
+            <label class="admin-label" for="wm-rev-custom-prompt">Prompt Visual para Geração Opcional</label>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+              <input type="text" id="wm-rev-custom-prompt" class="admin-input" style="flex:1;min-width:240px;" placeholder="Ex.: Fundo branco puro, iluminação lateral mais suave, foco no detalhe do produto" />
+              <button type="button" id="wm-rev-regenerate-btn" class="admin-btn admin-btn-ghost">
+                🎨 Gerar Nova Imagem (Opcional)
+              </button>
+            </div>
+          </div>
+        </details>
+
+        <div id="wm-rev-feedback" style="margin-top:10px;font-size:0.86rem;font-weight:700;"></div>
+
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">
+          <button type="button" id="wm-rev-approve-btn" class="admin-btn admin-btn-primary">
+            ✅ Aprovar e Publicar Produto
+          </button>
+          <button type="button" id="wm-rev-reject-btn" class="admin-btn admin-btn-danger">
+            ✕ Rejeitar Proposta
+          </button>
+        </div>
+      </section>
+
+      <section class="admin-card">
+        <div class="panel-card-head">
+          <div>
+            <h2 class="admin-card-title">Catálogo de Produtos</h2>
+            <p class="admin-card-sub">Gerencie rascunhos, revisões com IA e destaques exibidos na vitrine.</p>
+          </div>
+          <button type="button" id="wm-refresh-btn" class="admin-btn admin-btn-ghost">↻ Atualizar Produtos</button>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>SKU</th>
+                <th>Produto</th>
+                <th>Preço</th>
+                <th>Estoque</th>
+                <th>Status</th>
+                <th>Vitrine</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody id="wm-products-tbody">
+              <tr><td colspan="7" style="color:var(--muted);">Carregando produtos...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <pre id="wm-history-box" class="console-box" hidden style="margin-top:12px;max-height:220px;overflow:auto;"></pre>
+      </section>
+    </div>
+
+    <!-- ABA 3: GESTAO DE ESTOQUE (SIMPLIFICADA, SEM TERMOS TECNICOS DESNECESSARIOS) -->
     <div id="tab-panel-vectors" class="admin-tab-panel" role="tabpanel" aria-labelledby="tab-btn-vectors" data-tab-panel="vectors" hidden>
-      <!-- Cabecalho da base vetorial -->
       <section class="admin-hero-bar">
         <div>
-          <h1>Central de Documentos &amp; Base de Conhecimento</h1>
-          <p>Envie seus catálogos, manuais e regras em PDF — o sistema vetoriza e atualiza o índice automaticamente.</p>
+          <h1>Base de Estoque (PDF) &amp; Sincronização</h1>
+          <p>Importe documentos e catálogos de estoque para o atendimento. Por segurança operacional, o sistema exibe sempre <strong>1 unidade a menos</strong> do que o saldo bruto do PDF (ex.: 10 no arquivo → 9 exibidas ao cliente).</p>
         </div>
         <button type="button" id="admin-refresh-all" class="admin-btn admin-btn-primary">
-          ↻ Atualizar
+          🔄 Sincronizar Informações
         </button>
       </section>
 
-      <!-- Resumo da base documental -->
       <section class="kpi-grid">
         <div class="kpi-card">
           <div class="kpi-icon">📄</div>
           <div>
-            <small>Documentos Anexados</small>
+            <small>Documentos Importados</small>
             <div class="kpi-value" id="kpi-docs">{{ rag_status.indexed_documents }} / {{ rag_status.total_documents }}</div>
           </div>
         </div>
 
         <div class="kpi-card">
-          <div class="kpi-icon">🧩</div>
+          <div class="kpi-icon">📦</div>
           <div>
-            <small>Vetores no Índice</small>
+            <small>Registros na Base</small>
             <div class="kpi-value" id="kpi-vectors">{{ rag_status.indexed_vectors }}</div>
+          </div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-icon">🕒</div>
+          <div>
+            <small>Última Atualização</small>
+            <div class="kpi-value" id="kpi-last-updated" style="font-size:1.02rem;">
+              {% if rag_status.last_updated_at %}{{ rag_status.last_updated_at.strftime('%d/%m/%Y %H:%M') }}{% else %}Aguardando importação{% endif %}
+            </div>
           </div>
         </div>
 
         <div class="kpi-card">
           <div class="kpi-icon">⚡</div>
           <div>
-            <small>Status do Índice</small>
-            <div class="kpi-value" id="kpi-index-state" style="font-size:1.25rem;">
-              {% if rag_status.vector_store_exists %}Ativo ✓{% else %}Pronto para PDFs{% endif %}
+            <small>Status da Base de Dados</small>
+            <div class="kpi-value" id="kpi-index-state" style="font-size:1.15rem;">
+              {% if rag_status.vector_store_exists %}Atualizada ✓{% else %}Pronta para importar{% endif %}
             </div>
           </div>
         </div>
@@ -305,14 +626,41 @@
         {% if rag_status.gemini_api_key_configured %}hidden{% endif %}
         style="margin-bottom:18px;padding:14px 18px;border-radius:12px;border:1px solid #fecaca;background:#fef2f2;color:#991b1b;font-weight:700;font-size:0.92rem;"
       >
-        Erro de API KEY: GOOGLE_API_KEY não está configurada no arquivo .env. A vetorização de PDFs, a busca no RAG e o chat IA exigem uma chave Gemini válida.
+        Erro de API KEY: configure GOOGLE_API_KEY no arquivo .env para importar documentos e atualizar consultas inteligentes.
       </div>
 
-      <!-- Area de upload de PDFs -->
+      <!-- Consulta rapida e ajuste de estoque do catalogo -->
       <section class="admin-card">
-        <h2 class="admin-card-title">Enviar Novo Documento (PDF)</h2>
+        <h2 class="admin-card-title">Consultar Produtos e Estoque</h2>
+        <p class="admin-card-sub">Pesquise rapidamente por nome ou código para conferir preços e atualizar quantidades disponíveis.</p>
+        <form id="stock-search-form" class="stock-search-bar">
+          <input type="search" id="stock-search-query" class="admin-input" style="flex:1;min-width:220px;" placeholder="Digite o nome ou SKU do produto..." />
+          <button type="submit" class="admin-btn admin-btn-primary">Consultar Estoque</button>
+        </form>
+        <div style="overflow-x:auto;">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>SKU</th>
+                <th>Produto</th>
+                <th>Preço Oficial</th>
+                <th>Quantidade</th>
+                <th>Atualizar Saldo</th>
+              </tr>
+            </thead>
+            <tbody id="stock-search-tbody">
+              <tr><td colspan="5" style="color:var(--muted);">Carregando produtos em estoque...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div id="stock-adjust-feedback" style="margin-top:8px;font-size:0.84rem;font-weight:700;"></div>
+      </section>
+
+      <!-- Importacao de dados / documentos -->
+      <section class="admin-card">
+        <h2 class="admin-card-title">Importar Estoque e Documentos (PDF)</h2>
         <p class="admin-card-sub">
-          Selecione ou arraste um arquivo PDF abaixo. A extração de texto, divisão em trechos e vetorização no índice acontecem automaticamente.
+          Envie planilhas em PDF, listas de inventário, manuais ou regras da loja para manter o atendimento sempre atualizado.
         </p>
 
         <form id="pdf-upload-form">
@@ -321,14 +669,14 @@
           <div id="pdf-dropzone" class="upload-dropzone" role="button" tabindex="0" aria-label="Área para enviar documento PDF">
             <div class="upload-dropzone-icon">📤</div>
             <strong>Arraste seu arquivo PDF aqui ou clique para selecionar</strong>
-            <span>Aceita catálogos, tabelas de produtos, manuais e políticas da loja (PDF até 10 MB)</span>
+            <span>Aceita catálogos, tabelas de estoque, manuais e políticas da loja (PDF até 10 MB)</span>
             <div id="pdf-selected-badge" style="display:none;" class="upload-selected-file"></div>
           </div>
 
           <div class="upload-controls-row">
             <div class="upload-options">
               <select id="pdf-category" class="admin-select" style="width:auto;min-width:220px;">
-                <option value="catalogo">Catálogo &amp; Produtos</option>
+                <option value="catalogo">Estoque &amp; Catálogo</option>
                 <option value="politicas">Políticas &amp; Trocas</option>
                 <option value="manuais">Manuais</option>
                 <option value="institucional">Institucional</option>
@@ -342,7 +690,7 @@
             </div>
 
             <button type="submit" class="admin-btn admin-btn-primary" id="pdf-upload-btn" style="padding:12px 24px;">
-              ⚡ Enviar e Vetorizar PDF
+              📦 Importar e Atualizar Estoque
             </button>
           </div>
 
@@ -350,47 +698,47 @@
         </form>
       </section>
 
-      <!-- Lista de documentos enviados -->
+      <!-- Lista de arquivos importados -->
       <section class="admin-card">
-        <h2 class="admin-card-title">Documentos Anexados no Banco</h2>
-        <p class="admin-card-sub">Acompanhe a quantidade de páginas, vetores gerados e gerencie os documentos indexados.</p>
+        <h2 class="admin-card-title">Arquivos &amp; Tabelas Importadas</h2>
+        <p class="admin-card-sub">Acompanhe os documentos sincronizados, faça nova leitura ou remova arquivos antigos.</p>
 
         <div style="overflow-x:auto;">
           <table class="admin-table">
             <thead>
               <tr>
-                <th>Documento</th>
+                <th>Arquivo</th>
                 <th>Categoria</th>
-                <th>Páginas / Vetores</th>
+                <th>Conteúdo</th>
                 <th>Status</th>
                 <th>Ações</th>
               </tr>
             </thead>
             <tbody id="documents-tbody">
-              <tr><td colspan="5" style="color:var(--muted);">Carregando documentos...</td></tr>
+              <tr><td colspan="5" style="color:var(--muted);">Carregando arquivos...</td></tr>
             </tbody>
           </table>
         </div>
       </section>
 
-      <!-- Teste de busca nos documentos -->
+      <!-- Consulta na base -->
       <section class="admin-card">
-        <h2 class="admin-card-title">Consultar Base de Documentos</h2>
-        <p class="admin-card-sub">Faça uma pergunta para conferir quais informações e páginas dos seus PDFs estão sendo recuperadas.</p>
+        <h2 class="admin-card-title">Consultar Informações da Base</h2>
+        <p class="admin-card-sub">Digite uma dúvida para conferir rapidamente o que está registrado nos documentos importados.</p>
 
         <form id="rag-test-form" style="display:flex;flex-direction:column;gap:12px;">
           <textarea
             id="rag-question"
             rows="2"
             class="admin-textarea"
-            placeholder="Ex.: Qual o prazo de troca ou garantia informado no manual?"
+            placeholder="Ex.: Qual o prazo de troca ou disponibilidade informada no catálogo?"
             required
           ></textarea>
           <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;">
             <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;">
               <select id="rag-category-filter" class="admin-select" style="width:auto;min-width:190px;">
                 <option value="">Todas as categorias</option>
-                <option value="catalogo">Catálogo &amp; Produtos</option>
+                <option value="catalogo">Estoque &amp; Catálogo</option>
                 <option value="politicas">Políticas &amp; Trocas</option>
                 <option value="manuais">Manuais</option>
                 <option value="institucional">Institucional</option>
@@ -398,12 +746,12 @@
               </select>
               <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.82rem;color:var(--muted);">
                 <input type="checkbox" id="rag-structured" />
-                Retornar JSON estruturado
+                Detalhar resposta em formato técnico
               </label>
             </div>
             <div style="display:flex;gap:8px;">
               <button type="button" class="admin-btn admin-btn-ghost" id="rag-search-only-btn">Buscar Trechos</button>
-              <button type="submit" class="admin-btn admin-btn-primary" id="rag-query-btn">Perguntar aos Documentos</button>
+              <button type="submit" class="admin-btn admin-btn-primary" id="rag-query-btn">Consultar Base</button>
             </div>
           </div>
         </form>
@@ -438,7 +786,213 @@
       </details>
     </div>
 
-    <!-- ABA 3: OPERACOES DA LOJA (BANCO DE TALENTOS, RECEBIMENTOS, RESERVAS E TROCAS) -->
+    <!-- ABA 4: ADMINISTRACAO -> WEBSITE (PROTEGIDA POR 2FA) -->
+    <div id="tab-panel-website" class="admin-tab-panel" role="tabpanel" aria-labelledby="tab-btn-website" data-tab-panel="website" hidden>
+      <section class="admin-hero-bar dashboard-hero">
+        <div>
+          <span class="hero-demo-tag">Administração → Website · Protegido por 2FA</span>
+          <h1>Identidade Visual &amp; Personalização do Website</h1>
+          <p>Centralize nome da empresa, slogan, logotipo (manual ou Nano Banana) e paleta de cores HEX aplicada em todo o sistema.</p>
+        </div>
+        <div class="hero-action-group">
+          <span class="status-pill pending" id="website-2fa-status-pill">🔒 Protegido por 2FA</span>
+          <button type="button" id="website-lock-btn" class="admin-btn admin-btn-ghost" hidden>Bloquear Edição</button>
+        </div>
+      </section>
+
+      <!-- 2.1 Barreira obrigatoria de 2FA antes de liberar edicao -->
+      <section class="admin-card website-2fa-gate" id="website-2fa-gate">
+        <h2 class="admin-card-title">Autenticação em 2 Fatores Exigida</h2>
+        <p class="admin-card-sub">
+          Para proteger logotipo, ícone do navegador, nome institucional, slogan e paleta de cores, confirme o código atual de 6 dígitos do seu aplicativo autenticador (Google Authenticator, Authy etc.) ou use uma chave do arquivo <strong>.txt</strong> baixado.
+        </p>
+        <form id="website-2fa-unlock-form" style="display:flex;flex-direction:column;gap:12px;margin-top:16px;">
+          <input
+            type="text"
+            id="website-2fa-code"
+            class="admin-input"
+            placeholder="Código do autenticador (6 dígitos) ou chave do .txt"
+            autocomplete="one-time-code"
+            required
+          />
+          <button type="submit" id="website-2fa-unlock-btn" class="admin-btn admin-btn-primary">
+            🔓 Verificar 2FA e Acessar Configurações do Website
+          </button>
+        </form>
+        <div id="website-2fa-feedback" style="margin-top:10px;font-size:0.86rem;font-weight:700;"></div>
+      </section>
+
+      <!-- Conteudo liberado somente apos desbloqueio 2FA no backend -->
+      <div id="website-config-workspace" hidden>
+        <!-- 2.2 Identidade Institucional -->
+        <section class="admin-card">
+          <h2 class="admin-card-title">Identidade Institucional Global</h2>
+          <p class="admin-card-sub">Alterações salvas aqui refletem automaticamente no cabeçalho, rodapé, login, painel admin e atendimento.</p>
+          <form id="website-identity-form" class="integration-form">
+            <div class="integration-field-grid">
+              <div>
+                <label class="admin-label" for="ws-store-name">Nome Principal da Empresa</label>
+                <input type="text" id="ws-store-name" class="admin-input" required minlength="2" placeholder="Ex.: AKITEM ou ALPHATRIX" />
+              </div>
+              <div>
+                <label class="admin-label" for="ws-tagline">Slogan / Frase Secundária</label>
+                <input type="text" id="ws-tagline" class="admin-input" required minlength="2" placeholder="Ex.: Tudo para o seu lar." />
+              </div>
+            </div>
+            <div class="integration-field-grid">
+              <div>
+                <label class="admin-label" for="ws-legal-name">Razão Social / Nome Comercial Completo</label>
+                <input type="text" id="ws-legal-name" class="admin-input" />
+              </div>
+              <div>
+                <label class="admin-label" for="ws-address">Endereço Oficial</label>
+                <input type="text" id="ws-address" class="admin-input" />
+              </div>
+            </div>
+            <div>
+              <label class="admin-label" for="ws-hero-title">Título da Janela Principal (Banner Hero da Página Inicial)</label>
+              <input type="text" id="ws-hero-title" class="admin-input" placeholder="Ex.: Sua Loja (deixe em branco para usar o Nome Principal)" />
+            </div>
+            <div>
+              <label class="admin-label" for="ws-support-channels">Texto de Atendimento / Rodapé</label>
+              <input type="text" id="ws-support-channels" class="admin-input" />
+            </div>
+            <div>
+              <button type="submit" class="admin-btn admin-btn-primary">Salvar Identidade em Todo o Projeto</button>
+            </div>
+          </form>
+          <div id="website-identity-feedback" style="margin-top:8px;font-size:0.85rem;font-weight:700;"></div>
+        </section>
+
+        <!-- 2.3 Gerenciamento de Logotipo (Upload Direto + Opcao IA) -->
+        <section class="admin-card">
+          <div class="panel-card-head">
+            <div>
+              <h2 class="admin-card-title">Gerenciamento de Logotipo</h2>
+              <p class="admin-card-sub">Envie o logotipo pronto da sua loja (PNG, JPG ou WEBP) — aplicado no cabeçalho, login e na janela principal da página inicial.</p>
+            </div>
+            <button type="button" id="ws-logo-clear-btn" class="admin-btn admin-btn-ghost">Usar Monograma</button>
+          </div>
+
+          <div style="display:flex;align-items:center;gap:14px;padding:12px;border:1px solid var(--border);border-radius:14px;background:var(--surface-alt);margin-bottom:16px;">
+            <div id="ws-active-logo-preview" class="logo-proposal-thumb" style="width:92px;height:72px;"></div>
+            <div>
+              <strong style="display:block;font-size:0.9rem;">Logotipo Ativo no Sistema</strong>
+              <small id="ws-active-logo-caption" style="color:var(--muted);">Aplicado em todas as páginas</small>
+            </div>
+          </div>
+
+          <!-- Fluxo principal: Upload manual -->
+          <form id="ws-logo-upload-form" class="integration-form" style="padding:14px;border:1px solid var(--border);border-radius:16px;background:#fff;margin-bottom:12px;">
+            <h3 style="margin:0;font-size:0.94rem;">Enviar Logotipo Próprio (Recomendado)</h3>
+            <p style="margin:0;font-size:0.8rem;color:var(--muted);">Crie ou exporte seu logotipo no editor de preferência e envie PNG, JPG ou WEBP para prévia e aplicação.</p>
+            <input type="file" id="ws-logo-file" class="admin-input" accept="image/png,image/jpeg,image/webp" required />
+            <div>
+              <button type="submit" id="ws-logo-upload-btn" class="admin-btn admin-btn-primary">Enviar Logotipo para Prévia</button>
+            </div>
+          </form>
+
+          <!-- Opcao secundaria: Criacao com IA -->
+          <details class="admin-details" id="ws-logo-ai-optional-details" style="margin-bottom:14px;">
+            <summary>
+              <span>🎨 Opcional: criar logotipo com IA (requer plano pago no Gemini)</span>
+              <span style="font-size:0.8rem;color:var(--muted);">Expandir ▾</span>
+            </summary>
+            <form id="ws-logo-ai-form" class="integration-form" style="margin-top:12px;">
+              <select id="ws-logo-ai-style" class="admin-input">
+                <option value="minimal_modern">Minimalista Moderno</option>
+                <option value="emblem_luxury">Monograma &amp; Emblema</option>
+                <option value="tech_retail">Tecnologia &amp; Varejo</option>
+              </select>
+              <textarea id="ws-logo-ai-prompt" class="admin-input" rows="2" placeholder="Descreva o estilo do logotipo (ex.: símbolo geométrico elegante para loja de casa e tecnologia)" required></textarea>
+              <div>
+                <button type="submit" id="ws-logo-ai-btn" class="admin-btn admin-btn-ghost">✨ Gerar Proposta de Logotipo com IA (Opcional)</button>
+              </div>
+            </form>
+          </details>
+
+          <div id="ws-logo-feedback" style="margin-bottom:10px;font-size:0.85rem;font-weight:700;"></div>
+
+          <h3 style="margin:10px 0 6px;font-size:0.92rem;">Propostas para Comparação &amp; Aprovação</h3>
+          <div id="ws-logo-proposals-grid" class="logo-proposals-grid"></div>
+        </section>
+
+        <!-- 2.3B Icone da Aba do Navegador (Favicon) -->
+        <section class="admin-card" id="ws-favicon-card">
+          <div class="panel-card-head">
+            <div>
+              <h2 class="admin-card-title">Ícone da Aba do Navegador (Favicon)</h2>
+              <p class="admin-card-sub">Substitua o pequeno ícone exibido ao lado do título na aba do navegador em toda a loja e painel admin.</p>
+            </div>
+            <button type="button" id="ws-favicon-clear-btn" class="admin-btn admin-btn-ghost">Restaurar Padrão</button>
+          </div>
+
+          <div style="display:flex;align-items:center;gap:14px;padding:12px;border:1px solid var(--border);border-radius:14px;background:var(--surface-alt);margin-bottom:14px;flex-wrap:wrap;">
+            <div style="display:inline-flex;align-items:center;gap:8px;padding:8px 14px;background:#fff;border:1px solid var(--border);border-radius:10px 10px 0 0;box-shadow:0 2px 6px rgba(15,17,21,0.06);">
+              <img id="ws-favicon-preview-img" src="{{ _favicon_url }}" alt="Ícone da aba" style="width:18px;height:18px;object-fit:contain;border-radius:4px;" />
+              <span id="ws-favicon-preview-title" style="font-size:0.82rem;font-weight:700;">{{ _brand_name }} — Aba do Navegador</span>
+            </div>
+            <small id="ws-active-favicon-caption" style="color:var(--muted);">Ícone ativo nas abas do site</small>
+          </div>
+
+          <form id="ws-favicon-form" class="integration-form">
+            <label class="admin-label" for="ws-favicon-file">Selecionar Ícone (.png, .ico, .svg, .jpg ou .webp — recomendado 64×64 ou quadrado)</label>
+            <input type="file" id="ws-favicon-file" class="admin-input" accept=".ico,.png,.jpg,.jpeg,.webp,.svg,image/x-icon,image/png,image/svg+xml,image/webp,image/jpeg" required />
+            <div>
+              <button type="submit" id="ws-favicon-upload-btn" class="admin-btn admin-btn-primary">🌐 Substituir Ícone da Aba</button>
+            </div>
+          </form>
+          <div id="ws-favicon-feedback" style="margin-top:8px;font-size:0.85rem;font-weight:700;"></div>
+        </section>
+
+        <!-- 2.4 & 2.5 Temas Visuais Fixos do Website -->
+        <section class="admin-card">
+          <h2 class="admin-card-title">Temas Visuais Fixos do Website</h2>
+          <p class="admin-card-sub">Escolha um dos 9 temas pré-configurados inspirados nas referências visuais do projeto. Ao aplicar, a janela principal, os botões de destaque e o contraste de leitura são atualizados em todo o sistema preservando nome, slogan, logotipo e favicon.</p>
+
+          <div id="ws-themes-grid" class="theme-presets-grid" role="list"></div>
+
+          <!-- Previa em tempo real do tema selecionado + janela principal -->
+          <div id="ws-live-preview-card" class="palette-preview-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+              <div>
+                <strong id="ws-prev-brand" style="font-size:1.05rem;">{{ _brand_name }}</strong>
+                <span id="ws-prev-slogan" style="font-size:0.82rem;margin-left:8px;opacity:0.8;">{{ _brand_tagline }}</span>
+              </div>
+              <span id="ws-prev-badge" style="padding:5px 12px;border-radius:999px;font-size:0.76rem;font-weight:800;">Tema Fixo</span>
+            </div>
+            <div id="ws-prev-hero-box" style="padding:14px 16px;border-radius:14px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+              <div>
+                <div style="font-size:0.72rem;font-weight:800;letter-spacing:0.06em;opacity:0.86;">JANELA PRINCIPAL (PÁGINA INICIAL)</div>
+                <div id="ws-prev-hero-title" style="font-weight:900;font-size:1.08rem;">{{ _brand_name }}</div>
+              </div>
+              <span id="ws-theme-selected-label" style="font-size:0.78rem;font-weight:700;opacity:0.9;">Tema selecionado</span>
+            </div>
+            <div id="ws-prev-surface-box" style="padding:14px;border-radius:14px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+              <div>
+                <div style="font-weight:800;font-size:0.95rem;">Pré-visualização do Sistema</div>
+                <div id="ws-prev-muted-text" style="font-size:0.82rem;">Exemplo de leitura com os textos, superfícies e destaque do tema escolhido.</div>
+              </div>
+              <button type="button" id="ws-prev-cta" style="border:none;border-radius:999px;padding:9px 18px;font-weight:800;cursor:default;">
+                Botão Principal
+              </button>
+            </div>
+          </div>
+
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">
+            <button type="button" id="ws-theme-apply-btn" class="admin-btn admin-btn-primary">
+              ✅ Aplicar Tema Selecionado em Todo o Projeto
+            </button>
+            <button type="button" id="ws-theme-reset-btn" class="admin-btn admin-btn-ghost">
+              Voltar ao Tema Ativo
+            </button>
+          </div>
+          <div id="ws-theme-feedback" style="margin-top:10px;font-size:0.86rem;font-weight:700;"></div>
+        </section>
+      </div>
+    </div>
+
+    <!-- ABA 5: OPERACOES DA LOJA -->
     <div id="tab-panel-operations" class="admin-tab-panel" role="tabpanel" aria-labelledby="tab-btn-operations" data-tab-panel="operations" hidden>
       <section class="admin-hero-bar">
         <div>
@@ -492,8 +1046,12 @@
       </section>
 
       <section class="admin-card">
-        <h2 class="admin-card-title">Reservas para Retirada na Loja</h2>
-        <p class="admin-card-sub">Produtos separados pelo estoque para o cliente chegar, pagar e retirar.</p>
+        <div class="panel-card-head">
+          <div>
+            <h2 class="admin-card-title">Reservas Avulsas &amp; Retirada</h2>
+            <p class="admin-card-sub">Unidades separadas do estoque pelo prazo configurado (<strong id="ops-resv-ttl-badge">{{ store_cfg.get('reservation_ttl_minutes', 5) }} min</strong>); reservas não pagas retornam automaticamente ao estoque.</p>
+          </div>
+        </div>
         <div style="overflow-x:auto;">
           <table class="admin-table">
             <thead>
@@ -501,7 +1059,7 @@
                 <th>Código</th>
                 <th>Produto</th>
                 <th>Qtd.</th>
-                <th>Cliente / Aviso ao Estoque</th>
+                <th>Cliente / Pagamento</th>
                 <th>Status</th>
               </tr>
             </thead>
@@ -533,13 +1091,13 @@
       </section>
     </div>
 
-    <!-- ABA 4: INTEGRACOES (GOOGLE CALENDAR, WHATSAPP WUZAPI, DESTINATARIOS E 2FA) -->
+    <!-- ABA 6: INTEGRACOES (WHATSAPP WUZAPI, GOOGLE CALENDAR, RESPONSAVEIS E HISTORICO DE DISPAROS) -->
     <div id="tab-panel-integrations" class="admin-tab-panel" role="tabpanel" aria-labelledby="tab-btn-integrations" data-tab-panel="integrations" hidden>
       <section class="admin-hero-bar">
         <div>
-          <span class="hero-demo-tag">Notificações WhatsApp dos Agentes</span>
-          <h1>WhatsApp da Loja &amp; Responsáveis</h1>
-          <p>Pareie o WhatsApp oficial via Wuzapi e defina quem recebe os avisos de Vendas/Reservas, Trocas, Gestor de Entregas e Atendimento Humano.</p>
+          <span class="hero-demo-tag">Ferramentas Externas &amp; Notificações</span>
+          <h1>Integrações &amp; Canais da Loja</h1>
+          <p>Conecte o WhatsApp Wuzapi da loja, integre o Google Calendar, defina os responsáveis por setor e acompanhe o histórico de disparos.</p>
         </div>
         <button type="button" id="integrations-refresh-btn" class="admin-btn admin-btn-primary">↻ Atualizar Conexões</button>
       </section>
@@ -565,7 +1123,7 @@
 
           <div id="wuzapi-qr-box" class="qr-pairing-box" hidden>
             <img id="wuzapi-qr-img" alt="QR Code WhatsApp Wuzapi" />
-            <p class="admin-card-sub" style="margin:6px 0 0;">Abra o WhatsApp no celular da loja &gt; Dispositivos conectados &gt; Conectar dispositivo e leia o QR Code (atualiza automaticamente).</p>
+            <p class="admin-card-sub" style="margin:6px 0 0;">Abra o WhatsApp no celular da loja &gt; Dispositivos conectados &gt; Conectar dispositivo e leia o QR Code.</p>
           </div>
 
           <details class="admin-details" id="wuzapi-advanced-details" style="margin-top:14px;">
@@ -586,83 +1144,203 @@
               </div>
               <div class="form-row-2">
                 <div class="form-group">
-                  <label class="admin-label" for="wuzapi-user-token">User Token (API)</label>
-                  <input type="password" id="wuzapi-user-token" class="admin-input" placeholder="Gerado automaticamente ou informe o seu" autocomplete="off" />
+                  <label class="admin-label" for="wuzapi-user-token">User Token (API, opcional)</label>
+                  <input type="password" id="wuzapi-user-token" class="admin-input" placeholder="Gerado automaticamente se deixar em branco" autocomplete="off" />
                 </div>
                 <div class="form-group">
-                  <label class="admin-label" for="wuzapi-webhook-secret">Webhook Secret (segredo compartilhado)</label>
-                  <input type="password" id="wuzapi-webhook-secret" class="admin-input" placeholder="Gerado automaticamente se vazio" autocomplete="off" />
+                  <label class="admin-label" for="wuzapi-webhook-secret">Webhook Secret (opcional)</label>
+                  <input type="password" id="wuzapi-webhook-secret" class="admin-input" placeholder="Segredo automático ou do .env" autocomplete="off" />
                 </div>
               </div>
-              <div class="form-group" style="margin-bottom:10px;">
-                <label class="admin-label" for="wuzapi-webhook-url">Endpoint de Webhook (configurado automaticamente no Wuzapi)</label>
-                <input type="text" id="wuzapi-webhook-url" class="admin-input" readonly value="/api/v1/webhooks/wuzapi" />
+              <div class="form-group">
+                <label class="admin-label" for="wuzapi-webhook-url">Endpoint de Webhook (configurado automaticamente ao conectar)</label>
+                <input type="text" id="wuzapi-webhook-url" class="admin-input" readonly />
               </div>
-              <button type="submit" class="admin-btn admin-btn-ghost">Salvar Configuração Manual</button>
+              <div class="integration-actions-row">
+                <button type="submit" class="admin-btn admin-btn-ghost">Salvar URL/Tokens Avançados</button>
+              </div>
             </form>
           </details>
 
           <form id="wuzapi-test-form" class="wuzapi-test-row">
-            <input type="text" id="wuzapi-test-phone" class="admin-input" placeholder="WhatsApp para teste (ex.: 11999998888)" />
-            <button type="submit" class="admin-btn admin-btn-ghost">Enviar Teste</button>
+            <input type="text" id="wuzapi-test-phone" class="admin-input" placeholder="Seu WhatsApp p/ testar (ex.: 5511999998888)" required />
+            <button type="submit" class="admin-btn admin-btn-ghost">Enviar Mensagem Teste</button>
           </form>
         </section>
 
-        <!-- GOOGLE CALENDAR (OPCIONAL - DESATIVADO NO FLUXO ATUAL) -->
-        <section class="admin-card">
+        <!-- GOOGLE CALENDAR OAUTH -->
+        <section class="admin-card ax-dev-blur-card" id="google-calendar-dev-card" aria-disabled="true">
+          <div class="ax-dev-blur-content" inert>
+            <div class="integration-head">
+              <div>
+                <h2 class="admin-card-title">Google Calendar (Agenda de Entregas)</h2>
+                <p class="admin-card-sub">Conecte opcionalmente a conta Google do gestor para espelhar entregas na agenda.</p>
+              </div>
+              <span class="status-pill pickup" id="google-status-pill">Desconectado</span>
+            </div>
+
+            <div class="integration-meta-row">
+              <span>Conta conectada:</span>
+              <strong id="google-connected-email">Nenhuma conta conectada</strong>
+            </div>
+            <div class="integration-meta-row">
+              <span>Calendário &amp; Fuso:</span>
+              <strong id="google-cal-meta">primary · America/Sao_Paulo</strong>
+            </div>
+            <div class="integration-meta-row">
+              <span>Última sincronização:</span>
+              <strong id="google-last-sync">-</strong>
+            </div>
+
+            <div class="integration-actions-row" style="margin-top:14px;">
+              <button type="button" id="google-connect-btn" class="admin-btn admin-btn-primary" disabled>🔗 Conectar Conta Google</button>
+              <button type="button" id="google-sync-btn" class="admin-btn admin-btn-ghost" disabled>🔄 Sincronizar Agenda</button>
+              <button type="button" id="google-disconnect-btn" class="admin-btn admin-btn-danger" hidden disabled>Desconectar Conta</button>
+            </div>
+            <div id="google-feedback" style="margin-top:10px;font-size:0.86rem;font-weight:700;"></div>
+          </div>
+          <div class="ax-dev-overlay">
+            <span class="ax-dev-badge">Em desenvolvimento</span>
+            <p class="ax-dev-note">A integração com Google Calendar está em desenvolvimento e será liberada em breve.</p>
+          </div>
+        </section>
+
+        <!-- MERCADO PAGO OAUTH2 & SANDBOX -->
+        <section class="admin-card" id="mercadopago-integration-card">
           <div class="integration-head">
             <div>
-              <h2 class="admin-card-title">Google Calendar <span style="font-size:0.78rem;font-weight:700;color:var(--muted);">(Opcional — não necessário para reservas)</span></h2>
-              <p class="admin-card-sub">As reservas e os agendamentos de entrega já funcionam via WhatsApp sem depender do Google Calendar.</p>
+              <h2 class="admin-card-title">Pagamentos — Mercado Pago (OAuth2 &amp; Sandbox)</h2>
+              <p class="admin-card-sub">Conecte a conta Mercado Pago da loja com 1 clique via login ou ative o modo Sandbox para testes de checkout.</p>
             </div>
-            <span class="status-pill pickup" id="google-status-pill">Desconectado</span>
+            <span class="status-pill pickup" id="mp-status-pill">Desconectado</span>
           </div>
-          <details style="margin-top:8px;">
-            <summary style="cursor:pointer;font-size:0.84rem;font-weight:700;color:var(--muted);">Configuração opcional do Google Calendar</summary>
-            <div class="integration-meta-box" style="margin-top:10px;">
-              <div><strong>Conta conectada:</strong> <span id="google-connected-email">Nenhuma conta conectada</span></div>
-              <div><strong>Agenda / Fuso:</strong> <span id="google-cal-meta">primary</span></div>
-              <div><strong>Última sincronização:</strong> <span id="google-last-sync">-</span></div>
-            </div>
-            <div id="google-feedback" style="margin:10px 0;font-size:0.86rem;font-weight:700;"></div>
-            <div class="integration-actions-row">
-              <button type="button" id="google-connect-btn" class="admin-btn admin-btn-ghost">Conectar Conta Google</button>
-              <button type="button" id="google-sync-btn" class="admin-btn admin-btn-ghost">Sincronizar Agenda</button>
-              <button type="button" id="google-disconnect-btn" class="admin-btn admin-btn-danger" hidden>Desconectar</button>
-            </div>
+
+          <div class="integration-meta-row">
+            <span>Conta recebedora vinculada:</span>
+            <strong id="mp-collector-label">Nenhuma conta conectada</strong>
+          </div>
+          <div class="integration-meta-row">
+            <span>Modo ativo:</span>
+            <strong id="mp-mode-label">Não conectado</strong>
+          </div>
+          <div class="integration-meta-row">
+            <span>Webhook URL:</span>
+            <strong id="mp-webhook-url-label">/api/v1/webhooks/mercadopago</strong>
+          </div>
+
+          <div class="integration-actions-row" style="margin-top:12px;">
+            <button type="button" id="mp-oauth-connect-btn" class="admin-btn admin-btn-primary">🔗 Entrar com Mercado Pago</button>
+            <button type="button" id="mp-local-sandbox-btn" class="admin-btn admin-btn-ghost">🧪 Ativar Sandbox Local</button>
+            <a href="/conectar-pagamentos" class="admin-btn admin-btn-ghost" target="_blank" rel="noopener">↗ Página de Conexão do Cliente</a>
+            <button type="button" id="mp-disconnect-btn" class="admin-btn admin-btn-danger" hidden>Desconectar</button>
+          </div>
+
+          <div id="mp-feedback" style="margin-top:10px;font-size:0.86rem;font-weight:700;"></div>
+
+          <div id="mp-settings-box" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);" hidden>
+            <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;font-weight:700;cursor:pointer;margin-bottom:8px;">
+              <input type="checkbox" id="mp-sandbox-toggle" checked />
+              Modo Sandbox (ambiente de testes sem cobrança real)
+            </label>
+            <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;font-weight:700;cursor:pointer;margin-bottom:10px;">
+              <input type="checkbox" id="mp-checkout-toggle" checked />
+              Liberar pagamento online Mercado Pago no /checkout da loja
+            </label>
+            <button type="button" id="mp-save-settings-btn" class="admin-btn admin-btn-ghost">💾 Salvar Opções do Checkout</button>
+          </div>
+
+          <details class="admin-details" style="margin-top:12px;">
+            <summary>
+              <span>⚙️ Avançado: Token Sandbox manual (TEST-...) e Webhook Secret</span>
+              <span style="font-size:0.8rem;color:var(--muted);">Expandir ▾</span>
+            </summary>
+            <form id="mp-token-form" class="integration-form" style="margin-top:12px;">
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label class="admin-label" for="mp-token-input">Access Token Sandbox</label>
+                  <input type="password" id="mp-token-input" class="admin-input" placeholder="TEST-..." autocomplete="off" required />
+                </div>
+                <div class="form-group">
+                  <label class="admin-label" for="mp-webhook-secret-input">Webhook Secret (x-signature)</label>
+                  <input type="password" id="mp-webhook-secret-input" class="admin-input" placeholder="Opcional em desenvolvimento" autocomplete="off" />
+                </div>
+              </div>
+              <div>
+                <button type="submit" class="admin-btn admin-btn-ghost">Salvar Access Token Sandbox</button>
+              </div>
+            </form>
           </details>
         </section>
       </div>
 
-      <!-- CONFIGURACAO DE QUEM RECEBE AS MENSAGENS DOS AGENTES -->
+      <!-- TRANSACOES SANDBOX / MERCADO PAGO -->
       <section class="admin-card">
-        <h2 class="admin-card-title">Quem Recebe as Mensagens dos Agentes no WhatsApp</h2>
-        <p class="admin-card-sub">Defina o responsável de Vendas (reservas com nome, telefone, pagamento e produto), o responsável de Trocas, o Gestor de Agendamentos e o Atendimento Humano.</p>
+        <h2 class="admin-card-title">Transações Mercado Pago (Sandbox / Online)</h2>
+        <p class="admin-card-sub">Acompanhe pagamentos iniciados no checkout, status de confirmação e reconciliação de webhook.</p>
+        <div style="overflow-x:auto;max-height:280px;">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Pedido</th>
+                <th>Ambiente</th>
+                <th>Valor</th>
+                <th>Status</th>
+                <th>ID Provedor</th>
+              </tr>
+            </thead>
+            <tbody id="mp-transactions-tbody">
+              <tr><td colspan="5" style="color:var(--muted);">Nenhuma transação Mercado Pago registrada ainda.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
 
-        <div id="recipients-warning-banner" hidden style="display:none;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-radius:10px;border:1px solid #f59e0b;background:rgba(245,158,11,0.10);margin-bottom:14px;">
-          <div id="recipients-warning-text" style="font-size:0.86rem;font-weight:700;color:#b45309;"></div>
-          <button type="button" id="recipients-autofill-btn" class="admin-btn admin-btn-primary" hidden style="padding:7px 12px;font-size:0.82rem;">Usar WhatsApp conectado nos setores sem número</button>
+      <!-- RESPONSAVEIS POR RECEBER AS MENSAGENS DOS AGENTES -->
+      <section class="admin-card">
+        <div class="panel-card-head">
+          <div>
+            <h2 class="admin-card-title">Responsáveis pelas Notificações dos Agentes</h2>
+            <p class="admin-card-sub">Defina quem recebe os avisos no WhatsApp conectado da loja para Vendas/Reservas, Trocas, Gestor de Entregas e Atendimento Humano.</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" id="recipients-test-btn" class="admin-btn admin-btn-ghost">📨 Testar Envio p/ Setores</button>
+            <button type="button" id="recipients-autofill-btn" class="admin-btn admin-btn-ghost" hidden>Usar meu WhatsApp conectado para os setores faltantes</button>
+          </div>
+        </div>
+
+        <div id="recipients-warning-banner" hidden style="margin-bottom:14px;padding:12px 14px;border-radius:10px;border:1px solid #fde68a;background:#fffbeb;color:#92400e;font-size:0.86rem;font-weight:700;">
+          <span id="recipients-warning-text"></span>
         </div>
 
         <form id="recipient-add-form" class="recipient-form-grid">
-          <select id="recipient-event-type" class="admin-select" required>
-            <option value="sales_reservation">Responsável de Vendas (Reservas e Fechamentos)</option>
-            <option value="exchange">Responsável de Trocas (Solicitações e Perícia)</option>
-            <option value="delivery_manager">Gestor (Agendamento de Recebimento/Entregas)</option>
-            <option value="human_handoff">Atendimento Humano / Gerência</option>
-          </select>
-          <input type="text" id="recipient-name" class="admin-input" placeholder="Nome do responsável (ex.: Carlos - Estoque)" required />
-          <input type="text" id="recipient-phone" class="admin-input" placeholder="WhatsApp DDI+DDD (ex.: 5511999998888)" required />
-          <button type="submit" class="admin-btn admin-btn-primary">+ Adicionar Responsável</button>
+          <div>
+            <label class="admin-label" for="recipient-event-type">Setor / Agente</label>
+            <select id="recipient-event-type" class="admin-input">
+              <option value="sales_reservation">Vendas &amp; Reservas na Loja</option>
+              <option value="exchange">Setor de Trocas</option>
+              <option value="delivery_manager">Gestor (Agenda de Entregas 2h)</option>
+              <option value="human_handoff">Atendimento Humano</option>
+            </select>
+          </div>
+          <div>
+            <label class="admin-label" for="recipient-name">Nome do Responsável</label>
+            <input type="text" id="recipient-name" class="admin-input" placeholder="Ex.: João Silva" required />
+          </div>
+          <div>
+            <label class="admin-label" for="recipient-phone">WhatsApp (com DDD)</label>
+            <input type="text" id="recipient-phone" class="admin-input" placeholder="Ex.: 5511999998888" required />
+          </div>
+          <div style="display:flex;align-items:flex-end;">
+            <button type="submit" class="admin-btn admin-btn-primary" style="width:100%;">+ Adicionar</button>
+          </div>
         </form>
-
-        <div id="recipient-feedback" style="margin:10px 0;font-size:0.86rem;font-weight:700;"></div>
+        <div id="recipient-feedback" style="margin:8px 0 12px;font-size:0.85rem;font-weight:700;"></div>
 
         <div style="overflow-x:auto;">
           <table class="admin-table">
             <thead>
               <tr>
-                <th>Evento / Setor</th>
+                <th>Setor / Agente</th>
                 <th>Responsável</th>
                 <th>WhatsApp</th>
                 <th>Status</th>
@@ -676,48 +1354,202 @@
         </div>
       </section>
 
-      <!-- ROTACAO DE 2FA DO ADMINISTRADOR E HISTORICO DE ENVIOS -->
+      <!-- ENTREGADORES (SEPARADOS DOS COLABORADORES — ATE 3 NUMEROS) -->
+      <section class="admin-card" id="couriers-section">
+        <div class="panel-card-head">
+          <div>
+            <h2 class="admin-card-title">Entregadores (WhatsApp de Entrega)</h2>
+            <p class="admin-card-sub">Cadastre até 3 entregadores separados da equipe. Eles não recebem reservas (retirada na loja) — apenas a mensagem de entrega quando uma venda pelo carrinho com entrega é concluída.</p>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <span class="status-pill pickup" id="couriers-count-badge">0/3 cadastrados</span>
+            <button type="button" id="couriers-test-btn" class="admin-btn admin-btn-ghost">📨 Testar Envio p/ Entregadores</button>
+          </div>
+        </div>
+
+        <form id="courier-add-form" class="recipient-form-grid" style="grid-template-columns:1.2fr 1.2fr auto;">
+          <div>
+            <label class="admin-label" for="courier-name">Nome do Entregador</label>
+            <input type="text" id="courier-name" class="admin-input" placeholder="Ex.: Carlos Entregador" required />
+          </div>
+          <div>
+            <label class="admin-label" for="courier-phone">WhatsApp (com DDD)</label>
+            <input type="text" id="courier-phone" class="admin-input" placeholder="Ex.: 5511999997777" required />
+          </div>
+          <div style="display:flex;align-items:flex-end;">
+            <button type="submit" id="courier-submit-btn" class="admin-btn admin-btn-primary" style="width:100%;">+ Adicionar Entregador</button>
+          </div>
+        </form>
+        <div id="courier-feedback" style="margin:8px 0 12px;font-size:0.85rem;font-weight:700;"></div>
+
+        <div style="overflow-x:auto;">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Entregador</th>
+                <th>WhatsApp</th>
+                <th>Status</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody id="couriers-tbody">
+              <tr><td colspan="4" style="color:var(--muted);">Nenhum entregador cadastrado ainda (máximo 3).</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- HISTORICO DE DISPAROS WHATSAPP -->
+      <section class="admin-card">
+        <div class="panel-card-head">
+          <div>
+            <h2 class="admin-card-title">Histórico de Disparos WhatsApp</h2>
+            <p class="admin-card-sub">Últimas notificações encaminhadas aos responsáveis cadastrados pelos agentes, com detalhe de entrega ou erro.</p>
+          </div>
+          <button type="button" id="dispatch-retry-btn" class="admin-btn admin-btn-ghost">↻ Reenviar Pendentes</button>
+        </div>
+        <div id="dispatch-feedback" style="margin:6px 0 10px;font-size:0.85rem;font-weight:700;"></div>
+        <div style="overflow-x:auto;max-height:340px;">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Setor</th>
+                <th>Ref.</th>
+                <th>Destinatário</th>
+                <th>Status</th>
+                <th>Detalhe / Motivo</th>
+              </tr>
+            </thead>
+            <tbody id="dispatch-logs-tbody">
+              <tr><td colspan="5" style="color:var(--muted);">Nenhum disparo registrado ainda.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- ABA 7: CONFIGURACOES (GEMINI / NANO BANANA & SEGURANCA 2FA) -->
+    <div id="tab-panel-settings" class="admin-tab-panel" role="tabpanel" aria-labelledby="tab-btn-settings" data-tab-panel="settings" hidden>
+      <section class="admin-hero-bar">
+        <div>
+          <span class="hero-demo-tag">Motores de IA &amp; Segurança da Conta</span>
+          <h1>Configurações Gerais</h1>
+          <p>Gerencie modelos Google Gemini e Nano Banana (via chave segura do backend) e controle a autenticação em 2 fatores.</p>
+        </div>
+        <button type="button" id="settings-refresh-btn" class="admin-btn admin-btn-primary">↻ Atualizar Configurações</button>
+      </section>
+
       <div class="integrations-grid">
+        <!-- Card Google Gemini (Modo Padrao Simples + Imagem IA Opcional) -->
+        <section class="admin-card" id="gemini-status-card">
+          <div class="integration-head">
+            <div>
+              <h2 class="admin-card-title">Google Gemini (Chat, Visão &amp; Textos)</h2>
+              <p class="admin-card-sub">Basta a GOOGLE_API_KEY gratuita padrão no arquivo .env do servidor. Geração de imagens por IA fica desligada por padrão (opcional).</p>
+            </div>
+            <span class="status-pill pickup" id="gemini-status-pill">Verificando...</span>
+          </div>
+
+          <div class="gemini-status-grid">
+            <div class="integration-meta-row">
+              <span>Chat, Visão &amp; Textos:</span>
+              <strong id="gemini-llm-model">-</strong>
+            </div>
+            <div class="integration-meta-row">
+              <span>Geração de Imagens IA:</span>
+              <strong id="gemini-image-model">Desligada (Opcional)</strong>
+            </div>
+          </div>
+
+          <form id="gemini-model-form" class="integration-form" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
+            <label style="display:inline-flex;align-items:center;gap:8px;font-size:0.86rem;font-weight:700;cursor:pointer;">
+              <input type="checkbox" id="gemini-enable-image-toggle" />
+              Ativar geração automática de imagens por IA (opcional — requer plano pago no Google AI Studio)
+            </label>
+            <div id="gemini-image-model-wrap" class="wuzapi-test-row" style="margin-top:4px;padding-top:8px;" hidden>
+              <select id="gemini-image-model-select" class="admin-input" aria-label="Modelo Nano Banana Preferencial">
+                <option value="gemini-2.5-flash-image">gemini-2.5-flash-image (Nano Banana padrão)</option>
+                <option value="gemini-3.1-flash-image">gemini-3.1-flash-image</option>
+                <option value="gemini-3.1-flash-lite-image">gemini-3.1-flash-lite-image</option>
+                <option value="gemini-nano-banana-3">gemini-nano-banana-3</option>
+                <option value="gemini-nano-banana-2.1">gemini-nano-banana-2.1</option>
+                <option value="gemini-3-pro-image">gemini-3-pro-image</option>
+              </select>
+            </div>
+            <div>
+              <button type="submit" id="gemini-save-model-btn" class="admin-btn admin-btn-ghost">💾 Salvar Preferência</button>
+            </div>
+          </form>
+
+          <div class="integration-actions-row" style="margin-top:12px;">
+            <button type="button" id="gemini-check-live-btn" class="admin-btn admin-btn-primary">
+              🔍 Testar Conexão Gemini
+            </button>
+          </div>
+          <div id="gemini-diag-msg" style="margin-top:10px;font-size:0.86rem;font-weight:700;"></div>
+          <div id="gemini-config-feedback" style="margin-top:6px;font-size:0.84rem;font-weight:700;"></div>
+          <div id="gemini-models-list" style="margin-top:6px;font-size:0.8rem;color:var(--muted);"></div>
+        </section>
+
+        <!-- ROTACAO 2FA -->
         <section class="admin-card">
-          <h2 class="admin-card-title">Autenticação em 2 Fatores (2FA Obrigatório)</h2>
-          <p class="admin-card-sub">Todos os logins administrativos e de clientes exigem código TOTP de 6 dígitos (Google Authenticator / Authy) ou código de recuperação único.</p>
+          <div class="integration-head">
+            <div>
+              <h2 class="admin-card-title">Autenticação em 2 Fatores (2FA Obrigatório)</h2>
+              <p class="admin-card-sub">Escaneie o QR Code no Google Authenticator / Authy ou baixe o arquivo <strong>.txt</strong>. Esse mesmo 2FA protege logins e libera a aba 🌐 Website (nenhuma chave é exibida na tela).</p>
+            </div>
+            <span class="status-pill approved" id="admin-2fa-status-pill">2FA Ativo ✓</span>
+          </div>
+          <div id="admin-2fa-status-meta" style="font-size:0.82rem;color:var(--muted);margin-bottom:10px;">
+            Verificando códigos de recuperação disponíveis...
+          </div>
           <form id="admin-rotate-2fa-form" class="wuzapi-test-row" style="border-top:none;padding-top:0;margin-top:8px;">
-            <input type="text" id="admin-rotate-current-code" class="admin-input" placeholder="Código 2FA atual (6 dígitos)" required />
-            <button type="submit" id="admin-rotate-2fa-btn" class="admin-btn admin-btn-ghost">🔄 Gerar Novo QR Code e Códigos 2FA</button>
+            <input type="text" id="admin-rotate-current-code" class="admin-input" placeholder="Código atual (6 dígitos ou chave .txt)" required />
+            <button type="submit" id="admin-rotate-2fa-btn" class="admin-btn admin-btn-ghost">🔄 Gerar Novo QR Code e Chaves (.txt)</button>
           </form>
           <div id="admin-2fa-rotate-feedback" style="margin-top:8px;font-size:0.85rem;font-weight:700;"></div>
           <div id="admin-2fa-rotate-box" class="qr-pairing-box" hidden>
             <img id="admin-2fa-rotate-qr" alt="Novo QR Code 2FA Admin" />
-            <div class="recovery-codes-inline" id="admin-2fa-rotate-codes"></div>
+            <div style="margin:8px 0 4px;">
+              <button type="button" id="admin-2fa-rotate-download-btn" class="admin-btn admin-btn-ghost" style="padding:8px 14px;font-size:0.82rem;">
+                ⬇️ Baixar Chaves e Códigos (.txt)
+              </button>
+            </div>
             <form id="admin-rotate-confirm-form" class="wuzapi-test-row">
-              <input type="text" id="admin-rotate-new-code" class="admin-input" placeholder="Confirme o código gerado no novo QR (6 dígitos)" required />
+              <input type="text" id="admin-rotate-new-code" class="admin-input" placeholder="Confirme o código de 6 dígitos do novo QR" required />
               <button type="submit" class="admin-btn admin-btn-primary">Confirmar Novo 2FA</button>
             </form>
           </div>
         </section>
 
+        <!-- TEMPO LIMITE DE RESERVA AVULSA -->
         <section class="admin-card">
-          <h2 class="admin-card-title">Histórico de Disparos WhatsApp</h2>
-          <p class="admin-card-sub">Últimas notificações encaminhadas aos responsáveis cadastrados.</p>
-          <div style="overflow-x:auto;max-height:320px;">
-            <table class="admin-table">
-              <thead>
-                <tr>
-                  <th>Setor</th>
-                  <th>Ref.</th>
-                  <th>Destinatário</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody id="dispatch-logs-tbody">
-                <tr><td colspan="4" style="color:var(--muted);">Nenhum disparo registrado ainda.</td></tr>
-              </tbody>
-            </table>
+          <div class="integration-head">
+            <div>
+              <h2 class="admin-card-title">Tempo Limite de Reservas Avulsas</h2>
+              <p class="admin-card-sub">Defina quantos minutos o sistema aguarda o pagamento da reserva antes de expirar e devolver o item automaticamente ao estoque.</p>
+            </div>
+            <span class="status-pill approved">Automático</span>
           </div>
+          <form id="reservation-timeout-form" class="wuzapi-test-row" style="border-top:none;padding-top:0;margin-top:6px;">
+            <input
+              type="number"
+              id="reservation-ttl-minutes-input"
+              class="admin-input"
+              min="1"
+              max="1440"
+              step="1"
+              value="{{ store_cfg.get('reservation_ttl_minutes', 5) }}"
+              required
+              aria-label="Tempo limite de espera em minutos"
+            />
+            <button type="submit" id="reservation-ttl-save-btn" class="admin-btn admin-btn-primary">💾 Salvar Prazo (min)</button>
+          </form>
+          <div id="reservation-ttl-feedback" style="margin-top:8px;font-size:0.85rem;font-weight:700;"></div>
         </section>
       </div>
     </div>
   </main>
-  <script src="/static/js/admin.js?v=20261215-1" defer></script>
+  <script src="/static/js/admin.js?v=20261221-ax14" defer></script>
 </body>
 </html>

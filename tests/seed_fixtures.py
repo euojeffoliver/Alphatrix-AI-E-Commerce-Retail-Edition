@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
-from app.database.models import Category, Customer, Inventory, Product, User
+from app.database.models import Category, Customer, Inventory, Order, OrderItem, Product, User
 from app.services.security import encrypt_secret, hash_password
 from app.services.totp_service import (
     compute_totp,
@@ -24,8 +24,8 @@ from app.services.totp_service import (
 logger = logging.getLogger(__name__)
 
 # Credenciais e segredos 2FA efemeros gerados em runtime exclusivamente para testes
-TEST_ADMIN_EMAIL = "admin-test@akitem.local"
-TEST_CUSTOMER_EMAIL = "customer-test@akitem.local"
+TEST_ADMIN_EMAIL = "admin-test@alphatrix.local"
+TEST_CUSTOMER_EMAIL = "customer-test@alphatrix.local"
 TEST_ADMIN_PASSWORD = f"Adm!{secrets.token_hex(6)}9"
 TEST_CUSTOMER_PASSWORD = f"Cli!{secrets.token_hex(6)}9"
 TEST_ADMIN_TOTP_SECRET = generate_totp_secret()
@@ -475,3 +475,71 @@ def seed_database(db: Session, settings: Settings | None = None) -> dict[str, in
     if any(summary.values()):
         logger.info("Test seed fixture applied: %s", summary)
     return summary
+
+
+def seed_verified_order(
+    db: Session,
+    *,
+    order_number: str,
+    customer_name: str,
+    customer_phone: str,
+    product_sku: str = "AKI-001",
+    payment_method: str = "PIX",
+    payment_status: str = "paid",
+    order_status: str = "confirmed",
+    quantity: int = 1,
+) -> Order:
+    """Cria pedido real pago/confirmado vinculado a cliente e item para testes de troca."""
+    customer_user = db.scalar(select(User).where(User.email == TEST_CUSTOMER_EMAIL))
+    if customer_user is None:
+        raise RuntimeError("seed_database deve ser chamado antes de seed_verified_order")
+
+    product = db.scalar(select(Product).where(Product.sku == product_sku.upper()))
+    if product is None:
+        raise RuntimeError(f"Produto '{product_sku}' não encontrado para seed_verified_order")
+
+    existing = db.scalar(select(Order).where(Order.order_number == order_number.strip().upper()))
+    if existing is not None:
+        return existing
+
+    buyer_customer = Customer(
+        user_id=None,
+        name=customer_name,
+        email=f"buyer-{secrets.token_hex(4)}@alphatrix.local",
+        phone=customer_phone,
+        address="Av. Paulista, 1500",
+    )
+    db.add(buyer_customer)
+    db.flush()
+
+    unit_price = Decimal(product.price).quantize(Decimal("0.01"))
+    line_total = (unit_price * quantity).quantize(Decimal("0.01"))
+    order = Order(
+        order_number=order_number.strip().upper(),
+        user_id=customer_user.id,
+        customer_id=buyer_customer.id,
+        status=order_status,
+        subtotal=line_total,
+        shipping_fee=Decimal("0.00"),
+        total_amount=line_total,
+        shipping_address="Av. Paulista, 1500",
+        payment_method=payment_method,
+        payment_status=payment_status,
+        notes=f"Cliente: {customer_name} | Telefone: {customer_phone} | Pagamento: {payment_method}",
+    )
+    db.add(order)
+    db.flush()
+    db.add(
+        OrderItem(
+            order_id=order.id,
+            product_id=product.id,
+            product_name=product.name,
+            product_sku=product.sku,
+            quantity=quantity,
+            unit_price=unit_price,
+            line_total=line_total,
+        )
+    )
+    db.commit()
+    db.refresh(order)
+    return order

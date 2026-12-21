@@ -1,1 +1,1 @@
-"""Test suite for AKITEM AI Commerce."""
+"""Test suite for ALPHATRIX AI Commerce."""

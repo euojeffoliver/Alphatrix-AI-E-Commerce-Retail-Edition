@@ -16,6 +16,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -32,7 +33,18 @@ class Cart(TimestampMixin, Base):
 
     __tablename__ = "carts"
     __table_args__ = (
+        CheckConstraint(
+            "status IN ('active', 'converting', 'converted', 'abandoned')",
+            name="ck_carts_valid_status",
+        ),
         Index("ix_carts_user_status", "user_id", "status"),
+        Index(
+            "uq_carts_user_active",
+            "user_id",
+            unique=True,
+            sqlite_where=text("user_id IS NOT NULL AND status = 'active'"),
+            postgresql_where=text("user_id IS NOT NULL AND status = 'active'"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
@@ -81,6 +93,14 @@ class Order(TimestampMixin, Base):
         CheckConstraint("subtotal >= 0", name="ck_orders_subtotal_non_negative"),
         CheckConstraint("shipping_fee >= 0", name="ck_orders_shipping_non_negative"),
         CheckConstraint("total_amount >= 0", name="ck_orders_total_non_negative"),
+        CheckConstraint(
+            "status IN ('pending', 'confirmed', 'preparing', 'shipped', 'delivered', 'cancelled')",
+            name="ck_orders_valid_status",
+        ),
+        CheckConstraint(
+            "payment_status IN ('simulated_paid', 'pay_on_pickup', 'pending', 'paid', 'failed', 'refunded')",
+            name="ck_orders_valid_payment_status",
+        ),
         UniqueConstraint("user_id", "idempotency_key", name="uq_orders_user_idempotency_key"),
         Index("ix_orders_user_created", "user_id", "created_at"),
     )
@@ -147,10 +167,20 @@ class Reservation(TimestampMixin, Base):
     """Commercial product reservation created by customers or the Sales Agent."""
 
     __tablename__ = "reservations"
-    __table_args__ = (CheckConstraint("quantity > 0", name="ck_reservations_quantity_positive"),)
+    __table_args__ = (
+        CheckConstraint("quantity > 0", name="ck_reservations_quantity_positive"),
+        CheckConstraint(
+            "status IN ('active', 'expired', 'converted', 'cancelled', 'completed')",
+            name="ck_reservations_valid_status",
+        ),
+        Index("ix_reservations_status_expires", "status", "expires_at"),
+        Index("ix_reservations_product_status", "product_id", "status"),
+        Index("uq_reservations_idempotency_key", "idempotency_key", unique=True),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     reservation_code: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
     product_id: Mapped[int] = mapped_column(
         ForeignKey("products.id", ondelete="RESTRICT"), index=True, nullable=False
     )
@@ -161,6 +191,12 @@ class Reservation(TimestampMixin, Base):
         ForeignKey("users.id", ondelete="SET NULL"), index=True, nullable=True
     )
     session_id: Mapped[str | None] = mapped_column(String(128), index=True, nullable=True)
+    customer_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    customer_phone: Mapped[str | None] = mapped_column(String(32), index=True, nullable=True)
+    payment_method: Mapped[str | None] = mapped_column(String(48), nullable=True)
+    order_id: Mapped[int | None] = mapped_column(
+        ForeignKey("orders.id", ondelete="SET NULL"), index=True, nullable=True
+    )
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="active", index=True, nullable=False)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

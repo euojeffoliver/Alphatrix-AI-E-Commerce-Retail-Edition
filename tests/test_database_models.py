@@ -115,7 +115,7 @@ class TestDatabaseSchemaAndSeed:
                     enneagram_profile="Tipo 3",
                 )
                 campaign = Campaign(
-                    title="Campanha Dia das Mães AKITEM",
+                    title="Campanha Dia das Mães ALPHATRIX",
                     season_or_event="Dia das Mães",
                     message_template="Olá {nome}, confira nossas ofertas especiais!",
                 )
@@ -143,7 +143,7 @@ class TestDatabaseSchemaAndSeed:
                 )
                 doc = Document(
                     filename="catalogo_akitem_2026.pdf",
-                    original_filename="Catálogo AKITEM 2026.pdf",
+                    original_filename="Catálogo ALPHATRIX 2026.pdf",
                     file_hash="a" * 64,
                     file_path="data/documents/catalogo_akitem_2026.pdf",
                     file_size_bytes=204800,

@@ -1,8 +1,17 @@
-/* Widget de atendimento da loja AKITEM (texto, foto e audio) */
+/* Widget de atendimento da loja ALPHATRIX (texto, foto e audio) */
 (function () {
   "use strict";
 
-  const SESSION_KEY = "akitem_wa_session_id";
+  function formatWaChatError(data, fallback) {
+    const baseMsg = data?.error?.message || fallback;
+    const errs = data?.error?.details?.errors;
+    if (Array.isArray(errs) && errs.length > 0 && baseMsg === "Request validation failed") {
+      return `Erro de validação — ${errs.map((e) => `${e.field || "campo"}: ${e.msg}`).join(" | ")}`;
+    }
+    return baseMsg;
+  }
+
+  const SESSION_KEY = "alphatrix_wa_session_id";
   const INACTIVITY_DOWNSELL_MS = 120000; // 2 minutos sem resposta -> oferta down-sell mais barata
   const MAX_RECORDING_SECONDS = 90;
   let pendingFile = null;
@@ -53,24 +62,26 @@
     if (mediaPreview) mediaPreview.classList.remove("show");
   }
 
+  const BRAND_NAME = (drawer?.dataset?.brandName || "ALPHATRIX").trim() || "ALPHATRIX";
+
   const DEPARTMENT_LABELS = {
-    orchestrator: "Atendimento AKITEM",
-    sales: "Vendas AKITEM",
+    orchestrator: `Atendimento ${BRAND_NAME}`,
+    sales: `Vendas ${BRAND_NAME}`,
     product: "Especialista em Produtos",
     inventory: "Estoque & Loja",
     delivery: "Recebimento & Entregas",
     exchange: "Setor de Trocas",
     recruitment: "Recrutamento & Talentos",
-    communication: "Ofertas AKITEM",
-    institutional: "Atendimento AKITEM",
+    communication: `Ofertas ${BRAND_NAME}`,
+    institutional: `Atendimento ${BRAND_NAME}`,
     human_handoff: "Atendente Especialista",
   };
 
   function friendlyDepartment(trace, handoffId) {
     if (handoffId) return `Atendente Especialista · Protocolo #${handoffId}`;
-    if (!trace || !trace.length) return "Atendimento AKITEM";
+    if (!trace || !trace.length) return `Atendimento ${BRAND_NAME}`;
     const last = trace[trace.length - 1];
-    return DEPARTMENT_LABELS[last] || "Atendimento AKITEM";
+    return DEPARTMENT_LABELS[last] || `Atendimento ${BRAND_NAME}`;
   }
 
   function cleanChatText(raw) {
@@ -310,7 +321,7 @@
       sender: "agent",
       trace: ["orchestrator"],
       text:
-        "Olá! Seja bem-vindo(a) à AKITEM.\n" +
+        `Olá! Seja bem-vindo(a) à ${BRAND_NAME}.\n` +
         "Como posso ajudar você hoje? Posso consultar preços e estoque, adicionar itens ao seu carrinho, reservar produtos para retirada na loja, agendar entregas ou ajudar com trocas.",
     });
   }
@@ -387,8 +398,8 @@
           });
           if (!drawer.classList.contains("open")) {
             fab.classList.add("wa-fab-alert");
-            if (typeof window.akitemShowToast === "function") {
-              window.akitemShowToast("Temos uma opção parecida mais em conta no atendimento AKITEM!");
+            if (typeof window.alphatrixShowToast === "function") {
+              window.alphatrixShowToast(`Temos uma opção parecida mais em conta no atendimento ${BRAND_NAME}!`);
             }
           }
         }
@@ -428,7 +439,7 @@
           body: fd,
         });
         const data = await resp.json();
-        if (!resp.ok) throw new Error(data?.error?.message || "Erro ao analisar imagem");
+        if (!resp.ok) throw new Error(formatWaChatError(data, "Erro ao analisar imagem"));
 
         setSessionId(data.chat.session_id);
         appendBubble({
@@ -455,7 +466,7 @@
           }),
         });
         const data = await resp.json();
-        if (!resp.ok) throw new Error(data?.error?.message || "Erro ao comunicar com os agentes");
+        if (!resp.ok) throw new Error(formatWaChatError(data, "Erro ao comunicar com os agentes"));
 
         setSessionId(data.session_id);
         appendBubble({
@@ -471,8 +482,8 @@
         scheduleInactivityDownsell(data.session_id, data.intent);
       }
 
-      if (typeof window.akitemRefreshCart === "function") {
-        window.akitemRefreshCart();
+      if (typeof window.alphatrixRefreshCart === "function") {
+        window.alphatrixRefreshCart();
       }
     } catch (err) {
       appendBubble({
@@ -638,7 +649,7 @@
         body: fd,
       });
       const data = await resp.json();
-      if (!resp.ok) throw new Error(data?.error?.message || "Não foi possível transcrever o áudio");
+      if (!resp.ok) throw new Error(formatWaChatError(data, "Não foi possível transcrever o áudio"));
 
       const transcript = data.transcription?.transcript;
       if (transcript) {
@@ -660,8 +671,8 @@
       }
       scheduleInactivityDownsell(data.chat.session_id, data.chat.intent);
 
-      if (typeof window.akitemRefreshCart === "function") {
-        window.akitemRefreshCart();
+      if (typeof window.alphatrixRefreshCart === "function") {
+        window.alphatrixRefreshCart();
       }
     } catch (err) {
       userBody.textContent = `Áudio (${formatRecTime(durationSec)})`;
@@ -809,8 +820,9 @@
     });
   });
 
-  window.akitemOpenChatWithPrompt = function (prompt) {
+  window.alphatrixOpenChatWithPrompt = function (prompt) {
     openDrawer();
     sendMessage(prompt);
   };
+  window.akitemOpenChatWithPrompt = window.alphatrixOpenChatWithPrompt;
 })();

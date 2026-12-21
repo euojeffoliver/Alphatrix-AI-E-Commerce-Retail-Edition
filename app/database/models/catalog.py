@@ -5,7 +5,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import JSON, Boolean, CheckConstraint, ForeignKey, Integer, Numeric, String, Text
+from sqlalchemy import JSON, Boolean, CheckConstraint, ForeignKey, Index, Integer, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base, TimestampMixin
@@ -13,6 +13,26 @@ from app.database.base import Base, TimestampMixin
 if TYPE_CHECKING:
     from app.database.models.commerce import CartItem, OrderItem, Reservation
     from app.database.models.operations import ExchangeRequest
+    from app.database.models.retail_catalog import (
+        ApprovalRequest,
+        ProductAttribute,
+        ProductImage,
+        ProductPrice,
+        ProductVariant,
+        ProductVersion,
+    )
+
+
+WORKFLOW_STATES = (
+    "DRAFT",
+    "PROCESSING",
+    "PENDING_APPROVAL",
+    "APPROVED",
+    "PUBLISHED",
+    "REJECTED",
+    "FAILED",
+    "CANCELLED",
+)
 
 
 class Category(TimestampMixin, Base):
@@ -24,16 +44,28 @@ class Category(TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(120), unique=True, nullable=False)
     slug: Mapped[str] = mapped_column(String(140), unique=True, index=True, nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    parent_id: Mapped[int | None] = mapped_column(
+        ForeignKey("categories.id", ondelete="SET NULL"), index=True, nullable=True
+    )
+    display_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    banner_image_key: Mapped[str | None] = mapped_column(String(500), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
     products: Mapped[list["Product"]] = relationship(back_populates="category")
 
 
 class Product(TimestampMixin, Base):
-    """E-commerce product entry linked to category and operational inventory."""
+    """E-commerce product entry linked to category, variants, versions, and operational inventory."""
 
     __tablename__ = "products"
-    __table_args__ = (CheckConstraint("price >= 0", name="ck_products_price_non_negative"),)
+    __table_args__ = (
+        CheckConstraint("price >= 0", name="ck_products_price_non_negative"),
+        CheckConstraint(
+            "workflow_status IN ('DRAFT', 'PROCESSING', 'PENDING_APPROVAL', 'APPROVED', 'PUBLISHED', 'REJECTED', 'FAILED', 'CANCELLED')",
+            name="ck_products_valid_workflow_status",
+        ),
+        Index("ix_products_workflow_featured", "workflow_status", "is_featured", "showcase_position"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     sku: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
@@ -50,10 +82,56 @@ class Product(TimestampMixin, Base):
     )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     is_featured: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    workflow_status: Mapped[str] = mapped_column(
+        String(32), default="PUBLISHED", index=True, nullable=False
+    )
+    showcase_position: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    has_variants: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    active_version_id: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "product_versions.id",
+            ondelete="SET NULL",
+            use_alter=True,
+            name="fk_products_active_version_id",
+        ),
+        index=True,
+        nullable=True,
+    )
+    draft_version_id: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "product_versions.id",
+            ondelete="SET NULL",
+            use_alter=True,
+            name="fk_products_draft_version_id",
+        ),
+        index=True,
+        nullable=True,
+    )
+    embedding_json: Mapped[list[float] | None] = mapped_column(JSON, nullable=True)
 
     category: Mapped["Category"] = relationship(back_populates="products")
     inventory: Mapped["Inventory | None"] = relationship(
         back_populates="product", uselist=False, cascade="all, delete-orphan"
+    )
+    variants: Mapped[list["ProductVariant"]] = relationship(
+        back_populates="product", cascade="all, delete-orphan"
+    )
+    attributes: Mapped[list["ProductAttribute"]] = relationship(
+        back_populates="product", cascade="all, delete-orphan"
+    )
+    images: Mapped[list["ProductImage"]] = relationship(
+        back_populates="product", cascade="all, delete-orphan"
+    )
+    prices: Mapped[list["ProductPrice"]] = relationship(
+        back_populates="product", cascade="all, delete-orphan"
+    )
+    versions: Mapped[list["ProductVersion"]] = relationship(
+        back_populates="product",
+        foreign_keys="[ProductVersion.product_id]",
+        cascade="all, delete-orphan",
+    )
+    approvals: Mapped[list["ApprovalRequest"]] = relationship(
+        back_populates="product", cascade="all, delete-orphan"
     )
     cart_items: Mapped[list["CartItem"]] = relationship(back_populates="product")
     order_items: Mapped[list["OrderItem"]] = relationship(back_populates="product")

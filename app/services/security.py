@@ -110,9 +110,9 @@ def _b64url_decode(encoded: str) -> bytes:
     return base64.urlsafe_b64decode(encoded + padding)
 
 
-def _derive_fernet(settings: Settings) -> Fernet:
+def _derive_fernet(settings: Settings, *, salt_prefix: bytes = b"alphatrix-fernet-v1:") -> Fernet:
     """Deriva chave Fernet deterministica a partir do SECRET_KEY da aplicacao."""
-    raw = b"akitem-fernet-v1:" + settings.secret_key.get_secret_value().encode("utf-8")
+    raw = salt_prefix + settings.secret_key.get_secret_value().encode("utf-8")
     digest = hashlib.sha256(raw).digest()
     return Fernet(base64.urlsafe_b64encode(digest))
 
@@ -125,13 +125,15 @@ def encrypt_secret(plaintext: str, settings: Settings) -> str:
 
 
 def decrypt_secret(ciphertext: str | None, settings: Settings) -> str:
-    """Descriptografa segredo persistido no banco; retorna vazio se invalido."""
+    """Descriptografa segredo persistido no banco suportando rotacao limpa de marca."""
     if not ciphertext:
         return ""
-    try:
-        return _derive_fernet(settings).decrypt(ciphertext.encode("ascii")).decode("utf-8")
-    except (InvalidToken, ValueError):
-        return ""
+    for prefix in (b"alphatrix-fernet-v1:", b"akitem-fernet-v1:"):
+        try:
+            return _derive_fernet(settings, salt_prefix=prefix).decrypt(ciphertext.encode("ascii")).decode("utf-8")
+        except (InvalidToken, ValueError):
+            continue
+    return ""
 
 
 def _sign_payload(payload: dict[str, Any], settings: Settings) -> str:
@@ -190,17 +192,35 @@ def _verify_signed_payload(
     return payload
 
 
-def create_session_token(*, user_id: int, role: str, settings: Settings) -> str:
-    """Create an HMAC-SHA256 signed session token with unique `jti` and explicit expiry."""
+def compute_auth_version(user: Any) -> str:
+    """Computa hash curto do estado de senha e segredo 2FA para invalidar sessoes antigas."""
+    raw = f"{getattr(user, 'password_hash', '')}|{getattr(user, 'totp_secret_enc', '') or ''}|{int(bool(getattr(user, 'totp_verified', False)))}"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+
+
+def create_session_token(
+    *,
+    user_id: int,
+    role: str,
+    settings: Settings,
+    mfa_verified: bool = True,
+    auth_version: str | None = None,
+) -> str:
+    """Create an HMAC-SHA256 signed session token with explicit MFA proof and unique `jti`."""
+    if not mfa_verified:
+        raise ValueError("Cannot issue a session token without verified MFA.")
     now = int(time.time())
-    payload = {
+    payload: dict[str, Any] = {
         "sub": user_id,
         "role": role,
         "token_use": "session",
+        "mfa": True,
         "jti": secrets.token_urlsafe(16),
         "iat": now,
         "exp": now + settings.session_max_age_seconds,
     }
+    if auth_version:
+        payload["auth_ver"] = auth_version
     return _sign_payload(payload, settings)
 
 
@@ -211,11 +231,15 @@ def verify_session_token(
     revocation_store: TokenRevocationStore | None = None,
     db: Session | None = None,
 ) -> dict[str, Any] | None:
-    """Validate signature, token_use, expiry, and revocation of a session token."""
+    """Validate signature, token_use, MFA claim, expiry, and revocation of a session token."""
     payload = _verify_signed_payload(token, settings, revocation_store=revocation_store, db=db)
     if payload is None:
         return None
-    if not isinstance(payload.get("sub"), int) or payload.get("token_use") != "session":
+    if (
+        not isinstance(payload.get("sub"), int)
+        or payload.get("token_use") != "session"
+        or payload.get("mfa") is not True
+    ):
         return None
     return payload
 
@@ -266,6 +290,48 @@ def verify_challenge_token(
     return payload
 
 
+def create_stepup_token(
+    *,
+    user_id: int,
+    purpose: str,
+    auth_version: str,
+    settings: Settings,
+    ttl_seconds: int = 1800,
+) -> str:
+    """Emite token curto de confirmacao 2FA para areas sensiveis (ex.: Website Branding)."""
+    now = int(time.time())
+    payload: dict[str, Any] = {
+        "sub": user_id,
+        "token_use": "stepup",
+        "purpose": purpose,
+        "auth_ver": auth_version,
+        "jti": secrets.token_urlsafe(16),
+        "iat": now,
+        "exp": now + ttl_seconds,
+    }
+    return _sign_payload(payload, settings)
+
+
+def verify_stepup_token(
+    token: str,
+    *,
+    expected_purpose: str,
+    settings: Settings,
+    db: Session | None = None,
+) -> dict[str, Any] | None:
+    """Valida token de confirmacao 2FA por escopo e revogacao."""
+    payload = _verify_signed_payload(token, settings, db=db)
+    if payload is None:
+        return None
+    if (
+        payload.get("token_use") != "stepup"
+        or payload.get("purpose") != expected_purpose
+        or not isinstance(payload.get("sub"), int)
+    ):
+        return None
+    return payload
+
+
 def revoke_session_token(
     token: str,
     settings: Settings,
@@ -295,3 +361,33 @@ def revoke_session_token(
             db.commit()
         return True
     return False
+
+
+def create_signed_asset_params(
+    *,
+    asset_name: str,
+    settings: Settings,
+    ttl_seconds: int = 1800,
+) -> tuple[int, str]:
+    """Gera assinatura HMAC temporaria vinculada ao nome do arquivo para downloads restritos."""
+    exp = int(time.time()) + max(60, int(ttl_seconds))
+    msg = f"asset:{asset_name}:{exp}".encode("utf-8")
+    secret = settings.secret_key.get_secret_value().encode("utf-8")
+    sig = _b64url_encode(hmac.new(secret, msg, hashlib.sha256).digest())
+    return exp, sig
+
+
+def verify_signed_asset_params(
+    *,
+    asset_name: str,
+    exp: int | None,
+    sig: str | None,
+    settings: Settings,
+) -> bool:
+    """Valida assinatura HMAC e expiracao para download seguro de midia gerada."""
+    if exp is None or not sig or exp < int(time.time()):
+        return False
+    msg = f"asset:{asset_name}:{int(exp)}".encode("utf-8")
+    secret = settings.secret_key.get_secret_value().encode("utf-8")
+    expected_sig = _b64url_encode(hmac.new(secret, msg, hashlib.sha256).digest())
+    return hmac.compare_digest(expected_sig, sig.strip())

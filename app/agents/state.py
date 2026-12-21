@@ -18,6 +18,7 @@ class AgentState(TypedDict, total=False):
     customer_id: int | None
     user_id: int | None
     cart_token: str | None
+    is_verified_manager: bool
 
     # Conversational memory and current turn input
     messages: list[dict[str, Any]]

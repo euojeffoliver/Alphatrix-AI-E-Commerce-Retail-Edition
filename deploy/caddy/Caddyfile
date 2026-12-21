@@ -1,0 +1,32 @@
+{$APP_DOMAIN:localhost} {
+	encode gzip zstd
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	@public_media path /media/products/* /media/website/logos/* /media/website/favicons/*
+	handle @public_media {
+		uri strip_prefix /media
+		rewrite * /{$S3_BUCKET:alphatrix-retail}{uri}
+		header X-Content-Type-Options "nosniff"
+		header Content-Security-Policy "sandbox; default-src 'none'; style-src 'none'"
+		header Cache-Control "public, max-age=86400"
+		reverse_proxy minio:9000
+	}
+
+	handle /media/* {
+		respond "Not Found" 404
+	}
+
+	reverse_proxy app:8000 {
+		header_up Host {host}
+		header_up X-Real-IP {remote_host}
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+	}
+}

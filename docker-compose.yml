@@ -1,17 +1,17 @@
 services:
-  akitem-app:
+  alphatrix-app:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: akitem-ai-commerce
+    container_name: alphatrix-ai-commerce
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     env_file:
       - .env
     environment:
       HOST: "0.0.0.0"
       PORT: "8000"
-      DATABASE_URL: "${DATABASE_URL:-sqlite:///./data/akitem.db}"
+      DATABASE_URL: "${DATABASE_URL:-sqlite:///./data/alphatrix.db}"
     volumes:
       # Persiste banco SQLite, PDFs enviados e indice vetorial FAISS entre reinicios
       - ./data:/app/data
@@ -30,21 +30,21 @@ services:
   # ---------------------------------------------------------------------------
   postgres:
     image: postgres:16-alpine
-    container_name: akitem-postgres
+    container_name: alphatrix-postgres
     profiles: ["scale"]
     environment:
-      POSTGRES_DB: "${POSTGRES_DB:-akitem}"
-      POSTGRES_USER: "${POSTGRES_USER:-akitem}"
+      POSTGRES_DB: "${POSTGRES_DB:-alphatrix}"
+      POSTGRES_USER: "${POSTGRES_USER:-alphatrix}"
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}"
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
-      - akitem_pgdata:/var/lib/postgresql/data
+      - alphatrix_pgdata:/var/lib/postgresql/data
     restart: unless-stopped
 
   redis:
     image: redis:7-alpine
-    container_name: akitem-redis
+    container_name: alphatrix-redis
     profiles: ["scale"]
     command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?Defina REDIS_PASSWORD no arquivo .env}"]
     ports:
@@ -53,10 +53,10 @@ services:
 
   wuzapi:
     image: asternic/wuzapi:latest
-    container_name: akitem-wuzapi
+    container_name: alphatrix-wuzapi
     profiles: ["whatsapp"]
     environment:
-      WUZAPI_ADMIN_TOKEN: "${WUZAPI_ADMIN_TOKEN:-akitem-wuzapi-admin}"
+      WUZAPI_ADMIN_TOKEN: "${WUZAPI_ADMIN_TOKEN:-}"
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
@@ -64,4 +64,4 @@ services:
     restart: unless-stopped
 
 volumes:
-  akitem_pgdata:
+  alphatrix_pgdata:

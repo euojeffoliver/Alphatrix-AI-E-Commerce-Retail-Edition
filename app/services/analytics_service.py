@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import copy
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+import threading
+import time
 from typing import Any
 
 from sqlalchemy import func, select
@@ -13,6 +16,7 @@ from app.database.models import (
     Category,
     Conversation,
     Customer,
+    Inventory,
     Order,
     OrderItem,
     Product,
@@ -99,6 +103,17 @@ def _build_buckets(
     return buckets
 
 
+_ANALYTICS_CACHE_TTL_SECONDS = 20.0
+_ANALYTICS_CACHE_LOCK = threading.RLock()
+_ANALYTICS_CACHE: dict[tuple[Any, ...], tuple[float, dict[str, Any]]] = {}
+
+
+def invalidate_analytics_cache() -> None:
+    """Limpa o cache em memoria de metricas gerenciais."""
+    with _ANALYTICS_CACHE_LOCK:
+        _ANALYTICS_CACHE.clear()
+
+
 def build_admin_analytics(
     db: Session,
     *,
@@ -106,7 +121,7 @@ def build_admin_analytics(
     channel: str = "all",
     indexed_vectors: int = 0,
 ) -> dict[str, Any]:
-    """Calcula metricas gerenciais 100% reais a partir dos registros do banco de dados."""
+    """Calcula metricas gerenciais 100% reais usando agregacoes e janelas SQL."""
     norm_period = period if period in _PERIOD_META else "7d"
     norm_channel = channel if channel in {"all", "whatsapp", "store"} else "all"
     period_label, period_days = _PERIOD_META[norm_period]
@@ -120,35 +135,14 @@ def build_admin_analytics(
         window_start = end_day - timedelta(days=period_days)
         prev_start = window_start - timedelta(days=period_days)
 
-    all_orders = (
-        db.scalars(
-            select(Order)
-            .options(
-                joinedload(Order.items).joinedload(OrderItem.product).joinedload(Product.category),
-                joinedload(Order.user),
-                joinedload(Order.customer),
-            )
-            .order_by(Order.created_at.desc(), Order.id.desc())
-        )
-        .unique()
-        .all()
-    )
-    all_reservations = (
-        db.scalars(
-            select(Reservation)
-            .options(
-                joinedload(Reservation.product).joinedload(Product.category),
-                joinedload(Reservation.customer),
-                joinedload(Reservation.user),
-            )
-            .order_by(Reservation.created_at.desc(), Reservation.id.desc())
-        )
-        .unique()
-        .all()
-    )
-
-    real_order_count = len(all_orders)
-    real_reservations_count = len(all_reservations)
+    ord_stats = db.execute(
+        select(func.count(Order.id), func.max(Order.id), func.max(Order.updated_at))
+    ).one()
+    resv_stats = db.execute(
+        select(func.count(Reservation.id), func.max(Reservation.id), func.max(Reservation.updated_at))
+    ).one()
+    real_order_count = int(ord_stats[0] or 0)
+    real_reservations_count = int(resv_stats[0] or 0)
     real_conversations = int(db.scalar(select(func.count(Conversation.id))) or 0)
     wa_conversations = int(
         db.scalar(
@@ -163,40 +157,78 @@ def build_admin_analytics(
     )
     total_customers_db = int(db.scalar(select(func.count(Customer.id))) or 0)
 
-    # Pedidos e reservas dentro da janela selecionada
-    period_orders = [
-        o for o in all_orders
-        if _ensure_utc(o.created_at) >= window_start and o.status != "cancelled"
-    ]
-    prev_orders = [
-        o for o in all_orders
-        if prev_start <= _ensure_utc(o.created_at) < window_start and o.status != "cancelled"
-    ]
-    period_reservations = [
-        r for r in all_reservations
-        if _ensure_utc(r.created_at) >= window_start and r.status != "cancelled"
-    ]
-
-    # Quebra real por canal
-    store_revenue_all = round(
-        sum(float(Decimal(o.total_amount)) for o in period_orders), 2
+    bind = db.get_bind()
+    bind_key = f"{id(bind)}:{bind.url}" if bind is not None else "session"
+    freshness_key = (
+        bind_key,
+        norm_period,
+        norm_channel,
+        real_order_count,
+        ord_stats[1],
+        str(ord_stats[2] or ""),
+        real_reservations_count,
+        resv_stats[1],
+        str(resv_stats[2] or ""),
+        real_conversations,
+        wa_conversations,
+        active_products_count,
+        total_customers_db,
+        indexed_vectors,
     )
-    store_orders_count = len(period_orders)
-    wa_orders_count = len(period_reservations)
-    wa_revenue_est = 0.0  # Reservas são retiradas/pagas no balcão; não infla faturamento pago
+    mono_now = time.monotonic()
+    with _ANALYTICS_CACHE_LOCK:
+        cached = _ANALYTICS_CACHE.get(freshness_key)
+        if cached is not None and cached[0] > mono_now:
+            return copy.deepcopy(cached[1])
 
-    filtered_orders = period_orders if norm_channel in {"all", "store"} else []
-    filtered_reservations = period_reservations if norm_channel in {"all", "whatsapp"} else []
+    period_order_rows = db.execute(
+        select(Order.created_at, Order.total_amount, Order.status, Order.user_id).where(
+            Order.created_at >= window_start,
+            Order.status != "cancelled",
+        )
+    ).all()
+    prev_rev_raw = (
+        db.scalar(
+            select(func.coalesce(func.sum(Order.total_amount), 0)).where(
+                Order.created_at >= prev_start,
+                Order.created_at < window_start,
+                Order.status != "cancelled",
+            )
+        )
+        or 0
+    )
+    period_res_rows = db.execute(
+        select(
+            Reservation.created_at,
+            Reservation.status,
+            Reservation.customer_id,
+            Reservation.session_id,
+        ).where(
+            Reservation.created_at >= window_start,
+            Reservation.status != "cancelled",
+        )
+    ).all()
+
+    store_revenue_all = round(
+        sum(float(Decimal(row[1])) for row in period_order_rows), 2
+    )
+    store_orders_count = len(period_order_rows)
+    wa_orders_count = len(period_res_rows)
+    wa_revenue_est = 0.0
+
+    filtered_orders = period_order_rows if norm_channel in {"all", "store"} else []
+    filtered_reservations = period_res_rows if norm_channel in {"all", "whatsapp"} else []
 
     total_revenue = round(
-        sum(float(Decimal(o.total_amount)) for o in filtered_orders), 2
+        sum(float(Decimal(row[1])) for row in filtered_orders), 2
     )
     total_orders = len(filtered_orders) + len(filtered_reservations)
     avg_ticket = round(total_revenue / len(filtered_orders), 2) if filtered_orders else 0.0
 
-    # Clientes atendidos no periodo/canal
-    store_buyers = {o.user_id for o in period_orders}
-    wa_customers = wa_conversations + len({r.customer_id or r.session_id for r in period_reservations if (r.customer_id or r.session_id)})
+    store_buyers = {row[3] for row in period_order_rows}
+    wa_customers = wa_conversations + len(
+        {row[2] or row[3] for row in period_res_rows if (row[2] or row[3])}
+    )
     store_customers = max(len(store_buyers), total_customers_db)
     if norm_channel == "whatsapp":
         total_customers = wa_customers
@@ -205,9 +237,9 @@ def build_admin_analytics(
     else:
         total_customers = wa_customers + store_customers
 
-    prev_rev = round(
-        sum(float(Decimal(o.total_amount)) for o in prev_orders), 2
-    ) if norm_channel in {"all", "store"} else 0.0
+    prev_rev = (
+        round(float(Decimal(prev_rev_raw)), 2) if norm_channel in {"all", "store"} else 0.0
+    )
     if prev_rev > 0 and total_revenue >= 0:
         pct_diff = ((total_revenue - prev_rev) / prev_rev) * 100.0
         sign = "+" if pct_diff >= 0 else ""
@@ -231,8 +263,8 @@ def build_admin_analytics(
         else 0.0
     )
     completed_count = sum(
-        1 for o in filtered_orders if o.status in {"confirmed", "paid", "delivered", "completed", "ready_for_pickup"}
-    ) + sum(1 for r in filtered_reservations if r.status in {"active", "confirmed", "completed"})
+        1 for row in filtered_orders if row[2] in {"confirmed", "paid", "delivered", "completed", "ready_for_pickup"}
+    ) + sum(1 for row in filtered_reservations if row[1] in {"active", "confirmed", "completed"})
     satisfaction_rate = (
         round((completed_count / total_orders) * 100.0, 1) if total_orders > 0 else 0.0
     )
@@ -242,12 +274,12 @@ def build_admin_analytics(
     series: list[dict[str, Any]] = []
     for label, b_start, b_end in buckets:
         b_orders = [
-            o for o in filtered_orders if b_start <= _ensure_utc(o.created_at) < b_end
+            row for row in filtered_orders if b_start <= _ensure_utc(row[0]) < b_end
         ]
         b_res = [
-            r for r in filtered_reservations if b_start <= _ensure_utc(r.created_at) < b_end
+            row for row in filtered_reservations if b_start <= _ensure_utc(row[0]) < b_end
         ]
-        b_rev = round(sum(float(Decimal(o.total_amount)) for o in b_orders), 2)
+        b_rev = round(sum(float(Decimal(row[1])) for row in b_orders), 2)
         b_cnt = len(b_orders) + len(b_res)
         series.append(
             {
@@ -289,69 +321,99 @@ def build_admin_analytics(
         },
     ]
 
-    # Ranking real de produtos e categorias a partir dos OrderItems (e reservas quando aplicavel)
-    prod_agg: dict[int, dict[str, Any]] = {}
-    cat_totals: dict[str, float] = {}
+    # Ranking real de produtos e categorias agregados direto no SQL (GROUP BY + LIMIT 5)
+    top_products: list[dict[str, Any]] = []
+    categories_breakdown: list[dict[str, Any]] = []
+    if filtered_orders:
+        top_rows = db.execute(
+            select(
+                OrderItem.product_id,
+                func.max(OrderItem.product_sku).label("sku"),
+                func.max(OrderItem.product_name).label("name"),
+                func.coalesce(func.max(Category.name), "Geral").label("category"),
+                func.max(Product.image_url).label("image_url"),
+                func.max(OrderItem.unit_price).label("unit_price"),
+                func.coalesce(func.max(Inventory.quantity_available), 0).label("stock"),
+                func.sum(OrderItem.quantity).label("units_sold"),
+                func.sum(OrderItem.line_total).label("revenue"),
+            )
+            .select_from(OrderItem)
+            .join(Order, OrderItem.order_id == Order.id)
+            .outerjoin(Product, OrderItem.product_id == Product.id)
+            .outerjoin(Category, Product.category_id == Category.id)
+            .outerjoin(Inventory, Inventory.product_id == Product.id)
+            .where(Order.created_at >= window_start, Order.status != "cancelled")
+            .group_by(OrderItem.product_id)
+            .order_by(func.sum(OrderItem.quantity).desc(), func.sum(OrderItem.line_total).desc())
+            .limit(5)
+        ).all()
 
-    for order in filtered_orders:
-        for it in order.items:
-            p = it.product
-            cat_name = p.category.name if (p is not None and p.category is not None) else "Geral"
-            line_rev = float(Decimal(it.line_total))
-            cat_totals[cat_name] = cat_totals.get(cat_name, 0.0) + line_rev
-
-            entry = prod_agg.setdefault(
-                it.product_id,
+        max_units = max((int(r.units_sold or 0) for r in top_rows), default=1)
+        for r in top_rows:
+            units_sold = int(r.units_sold or 0)
+            top_products.append(
                 {
-                    "sku": it.product_sku,
-                    "name": it.product_name,
-                    "category": cat_name,
-                    "image_url": (p.image_url if p and p.image_url else "/static/images/favicon.svg"),
-                    "price": float(Decimal(it.unit_price)),
-                    "stock": p.inventory.quantity_available if (p and p.inventory) else 0,
-                    "units_sold": 0,
-                    "revenue": 0.0,
-                },
+                    "sku": r.sku,
+                    "name": r.name,
+                    "category": r.category or "Geral",
+                    "image_url": r.image_url or "/static/images/favicon.svg",
+                    "price": float(Decimal(r.unit_price or 0)),
+                    "stock": int(r.stock or 0),
+                    "units_sold": units_sold,
+                    "revenue": round(float(Decimal(r.revenue or 0)), 2),
+                    "bar_pct": max(14, int(round((units_sold / max(1, max_units)) * 100))),
+                }
             )
-            entry["units_sold"] += int(it.quantity)
-            entry["revenue"] = round(entry["revenue"] + line_rev, 2)
 
-    ranked_products = sorted(
-        prod_agg.values(),
-        key=lambda item: (item["units_sold"], item["revenue"]),
-        reverse=True,
-    )
-    top_products = ranked_products[:5]
-    max_units = max((p["units_sold"] for p in top_products), default=1)
-    for prod_item in top_products:
-        prod_item["bar_pct"] = max(14, int(round((prod_item["units_sold"] / max_units) * 100)))
-
-    grand_cat = sum(cat_totals.values())
-    palette = ["#0b3d91", "#f59e0b", "#16a34a", "#2563eb", "#7c3aed"]
-    categories_breakdown = (
-        [
-            {
-                "name": cat_name,
-                "revenue": round(val, 2),
-                "share": max(1, int(round((val / grand_cat) * 100))),
-                "color": palette[idx % len(palette)],
-            }
-            for idx, (cat_name, val) in enumerate(
-                sorted(cat_totals.items(), key=lambda kv: kv[1], reverse=True)
+        cat_rows = db.execute(
+            select(
+                func.coalesce(Category.name, "Geral").label("cat_name"),
+                func.coalesce(func.sum(OrderItem.line_total), 0).label("rev"),
             )
-        ]
-        if grand_cat > 0
-        else []
-    )
+            .select_from(OrderItem)
+            .join(Order, OrderItem.order_id == Order.id)
+            .outerjoin(Product, OrderItem.product_id == Product.id)
+            .outerjoin(Category, Product.category_id == Category.id)
+            .where(Order.created_at >= window_start, Order.status != "cancelled")
+            .group_by(func.coalesce(Category.name, "Geral"))
+            .order_by(func.sum(OrderItem.line_total).desc())
+        ).all()
+        cat_totals = [(str(r.cat_name or "Geral"), float(Decimal(r.rev or 0))) for r in cat_rows]
+        grand_cat = sum(val for _, val in cat_totals)
+        palette = ["#0b3d91", "#f59e0b", "#16a34a", "#2563eb", "#7c3aed"]
+        if grand_cat > 0:
+            categories_breakdown = [
+                {
+                    "name": cat_name,
+                    "revenue": round(val, 2),
+                    "share": max(1, int(round((val / grand_cat) * 100))),
+                    "color": palette[idx % len(palette)],
+                }
+                for idx, (cat_name, val) in enumerate(cat_totals)
+            ]
 
-    # Feed real de pedidos e reservas recentes
+    # Feed real de pedidos e reservas recentes limitado no SQL (LIMIT 12)
     feed_entries: list[tuple[datetime, dict[str, Any]]] = []
     if norm_channel in {"all", "store"}:
-        for order in all_orders[:12]:
+        recent_orders_rows = (
+            db.scalars(
+                select(Order)
+                .options(
+                    joinedload(Order.items),
+                    joinedload(Order.user),
+                    joinedload(Order.customer),
+                )
+                .order_by(Order.created_at.desc(), Order.id.desc())
+                .limit(12)
+            )
+            .unique()
+            .all()
+        )
+        for order in recent_orders_rows:
             customer_name = (
                 order.user.full_name
                 if order.user
-                else (order.customer.name if order.customer else "Cliente AKITEM")
+                else (order.customer.name if order.customer else "Cliente ALPHATRIX")
             )
             summary = (
                 ", ".join(f"{it.quantity}x {it.product_name}" for it in order.items[:2])
@@ -378,7 +440,21 @@ def build_admin_analytics(
             )
 
     if norm_channel in {"all", "whatsapp"}:
-        for res in all_reservations[:12]:
+        recent_resv_rows = (
+            db.scalars(
+                select(Reservation)
+                .options(
+                    joinedload(Reservation.product),
+                    joinedload(Reservation.customer),
+                    joinedload(Reservation.user),
+                )
+                .order_by(Reservation.created_at.desc(), Reservation.id.desc())
+                .limit(12)
+            )
+            .unique()
+            .all()
+        )
+        for res in recent_resv_rows:
             customer_name = (
                 res.customer.name
                 if res.customer
@@ -411,7 +487,7 @@ def build_admin_analytics(
     feed_entries.sort(key=lambda pair: pair[0], reverse=True)
     recent_orders = [entry for _, entry in feed_entries[:8]]
 
-    return {
+    result = {
         "period": norm_period,
         "period_label": period_label,
         "channel": norm_channel,
@@ -445,3 +521,11 @@ def build_admin_analytics(
             "indexed_vectors": indexed_vectors,
         },
     }
+    with _ANALYTICS_CACHE_LOCK:
+        if len(_ANALYTICS_CACHE) > 256:
+            _ANALYTICS_CACHE.clear()
+        _ANALYTICS_CACHE[freshness_key] = (
+            time.monotonic() + _ANALYTICS_CACHE_TTL_SECONDS,
+            copy.deepcopy(result),
+        )
+    return result

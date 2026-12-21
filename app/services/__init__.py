@@ -1,1 +1,1 @@
-"""Servicos de negocio, seguranca e canais da plataforma AKITEM."""
+"""Servicos de negocio, seguranca e canais da plataforma ALPHATRIX."""

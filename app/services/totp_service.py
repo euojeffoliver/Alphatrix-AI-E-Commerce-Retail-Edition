@@ -10,6 +10,7 @@ import secrets
 import struct
 import threading
 import time
+from typing import Any
 from urllib.parse import quote
 
 import segno
@@ -96,7 +97,7 @@ def verify_totp_code(
 
 def build_otpauth_uri(*, secret: str, account_email: str, issuer: str) -> str:
     """Constroi URI padrao otpauth:// para leitura em apps autenticadores."""
-    safe_issuer = issuer.strip() or "AKITEM"
+    safe_issuer = issuer.strip() or "ALPHATRIX"
     label = quote(f"{safe_issuer}:{account_email.strip().lower()}", safe=":@")
     return (
         f"otpauth://totp/{label}"
@@ -143,10 +144,19 @@ def consume_recovery_code(raw_code: str, stored_hashes: list[str]) -> tuple[bool
     return False, stored_hashes
 
 
-def register_challenge_failure(jti: str) -> bool:
+def register_challenge_failure(jti: str, *, redis_client: Any | None = None) -> bool:
     """Incrementa tentativas invalidas de 2FA; retorna True se o limite foi excedido."""
     if not jti:
         return True
+    if redis_client is not None:
+        key = f"alphatrix:2fa:fail:{jti}"
+        try:
+            count = int(redis_client.incr(key))
+            if hasattr(redis_client, "expire"):
+                redis_client.expire(key, 600)
+            return count >= MAX_CHALLENGE_ATTEMPTS
+        except Exception:
+            pass
     with _CHALLENGE_LOCK:
         count = _CHALLENGE_FAILURES.get(jti, 0) + 1
         _CHALLENGE_FAILURES[jti] = count
@@ -155,8 +165,13 @@ def register_challenge_failure(jti: str) -> bool:
         return count >= MAX_CHALLENGE_ATTEMPTS
 
 
-def clear_challenge_failures(jti: str) -> None:
+def clear_challenge_failures(jti: str, *, redis_client: Any | None = None) -> None:
     if not jti:
         return
+    if redis_client is not None:
+        try:
+            redis_client.delete(f"alphatrix:2fa:fail:{jti}")
+        except Exception:
+            pass
     with _CHALLENGE_LOCK:
         _CHALLENGE_FAILURES.pop(jti, None)

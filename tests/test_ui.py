@@ -15,16 +15,20 @@ class TestPublicStorefrontAndWhatsAppUI:
         assert resp.status_code == 200
         html = resp.text
 
-        assert "AKITEM" in html
+        assert "ALPHATRIX" in html
         assert "Cafeteira Italiana 3 Xícaras" in html
-        assert "Atendimento AKITEM" in html
+        assert "Atendimento ALPHATRIX" in html
+        assert 'id="catalog-end-chat-cta"' in html
+        assert "Não encontrou seu produto, fale com o" in html
+        assert "consultar o estoque completo." in html
         assert 'id="wa-drawer"' in html
         assert 'id="wa-image-input"' in html
         assert 'id="wa-audio-input"' in html
-        # Public storefront should remain friendly for regular shoppers (no AI/RAG jargon or admin link)
+        # Public storefront should remain friendly and clean (no AI/RAG jargon, no marquee news bar, no admin link)
         assert "LangGraph" not in html
         assert "FAISS" not in html
         assert "Assistente Multimodal" not in html
+        assert "promo-marquee" not in html
         assert "/admin" not in html
 
         # Category and search filters work cleanly
@@ -66,6 +70,11 @@ class TestPublicStorefrontAndWhatsAppUI:
         auth_checkout = seeded_client.get("/checkout")
         assert auth_checkout.status_code == 200
         assert 'id="checkout-form"' in auth_checkout.text
+        assert "Em desenvolvimento" in auth_checkout.text
+        assert "Retirada na Loja — Enviar para Vendas" in auth_checkout.text
+        assert 'id="customer_phone"' in auth_checkout.text
+        assert "pickup_pix" in auth_checkout.text
+        assert "demonstração" not in auth_checkout.text.lower()
         assert seeded_client.get("/pedidos").status_code == 200
 
     def test_static_css_js_and_svg_assets_served(self, seeded_client: TestClient) -> None:
@@ -84,12 +93,17 @@ class TestPublicStorefrontAndWhatsAppUI:
             resp = seeded_client.get(asset)
             assert resp.status_code == 200, f"Static asset failed: {asset}"
 
-        # Mic button must activate real device microphone (MediaRecorder), never open a file picker
+        # Mic buttons (chat + admin produto) must activate real device microphone (MediaRecorder), never open a file picker
         wa_js = seeded_client.get("/static/js/whatsapp_chat.js").text
         assert "navigator.mediaDevices.getUserMedia" in wa_js
         assert "MediaRecorder" in wa_js
         assert "audioInput?.click()" not in wa_js
         assert "audioInput.click()" not in wa_js
+
+        adm_js = seeded_client.get("/static/js/admin.js").text
+        assert "navigator.mediaDevices.getUserMedia" in adm_js
+        assert "MediaRecorder" in adm_js
+        assert "/api/v1/admin/website/products/transcribe-description" in adm_js
 
 
 class TestIndependentPrivateAdminPanel:
@@ -114,15 +128,21 @@ class TestIndependentPrivateAdminPanel:
         customer_attempt = seeded_client.get("/admin", follow_redirects=False)
         assert customer_attempt.status_code == 403
 
-        # 4. Authenticated admin accesses full RAG & Operations dashboard
+        # 4. Authenticated admin accesses reorganized Dashboard, Produtos, Gestao de Estoque & Website modules
         assert login_admin_with_2fa(seeded_client).status_code == 200
         admin_page = seeded_client.get("/admin")
         assert admin_page.status_code == 200
-        assert "Dashboard Comercial AKITEM" in admin_page.text
+        assert "Dashboard Comercial" in admin_page.text
         assert 'id="tab-panel-dashboard"' in admin_page.text
+        assert 'id="tab-panel-products"' in admin_page.text
         assert 'id="tab-panel-vectors"' in admin_page.text
+        assert 'id="tab-panel-website"' in admin_page.text
         assert 'data-tab-panel="vectors" hidden' in admin_page.text
-        assert "Central de Documentos" in admin_page.text
+        assert admin_page.text.find('id="wm-prod-image"') < admin_page.text.find('id="wm-prod-name"')
+        assert 'id="wm-desc-mic-btn"' in admin_page.text
+        assert "Gestão de Estoque" in admin_page.text
+        assert "Base Vetorial" not in admin_page.text
+        assert "Vetores no Índice" not in admin_page.text
         assert 'id="pdf-upload-form"' in admin_page.text
         assert 'id="rag-test-form"' in admin_page.text
         assert 'id="handoffs-tbody"' in admin_page.text

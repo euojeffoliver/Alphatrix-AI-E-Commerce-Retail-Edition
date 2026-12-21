@@ -300,7 +300,7 @@ class TestAiAndLlmSecurity:
             settings=test_settings,
         )
         manager.add_documents(
-            [LangChainDocument(page_content="Regra comercial AKITEM", metadata={"document_id": 1})]
+            [LangChainDocument(page_content="Regra comercial ALPHATRIX", metadata={"document_id": 1})]
         )
         assert manager.checksum_file_path.exists()
 
@@ -318,7 +318,86 @@ class TestAiAndLlmSecurity:
             reloaded_manager.load(force_reload=True)
         assert "integrity check failed" in exc_info.value.message.lower()
 
+        # Removing integrity seal completely MUST also refuse pickle deserialization
+        manager.docstore_file_path.write_bytes(original_pkl)
+        manager.checksum_file_path.unlink()
+        missing_seal_manager = FaissVectorStoreManager(
+            vector_store_dir=tmp_path / "vs",
+            embeddings=DeterministicTokenEmbeddings(),
+            settings=test_settings,
+        )
+        with pytest.raises(DomainValidationError) as missing_exc:
+            missing_seal_manager.load(force_reload=True)
+        assert "missing" in missing_exc.value.message.lower()
+
+    def test_storage_whitelist_svg_sanitization_and_sandbox_headers(
+        self, seeded_client: TestClient
+    ) -> None:
+        from app.services.totp_service import compute_totp
+        from tests.seed_fixtures import TEST_ADMIN_TOTP_SECRET
+
+        assert login_admin_with_2fa(seeded_client).status_code == 200
+        assert (
+            seeded_client.post(
+                "/api/v1/admin/website/branding/unlock-2fa",
+                json={"code": compute_totp(TEST_ADMIN_TOTP_SECRET)},
+            ).status_code
+            == 200
+        )
+
+        # SVG com <animate>/<use>/entidade XML deve ser bloqueado (422)
+        for bad_svg in (
+            b"<svg xmlns='http://www.w3.org/2000/svg'><animate attributeName='href' values='javascript:alert(1)'/></svg>",
+            b"<!DOCTYPE svg [<!ENTITY xxe 'evil'>]><svg>&xxe;</svg>",
+            b"<svg><use href='data:image/svg+xml;base64,PHN2Zz4='/></svg>",
+        ):
+            res = seeded_client.post(
+                "/api/v1/admin/website/branding/favicon/upload",
+                files={"file": ("evil.svg", bad_svg, "image/svg+xml")},
+            )
+            assert res.status_code == 422
+
+        # SVG limpo eh aceito e servido com Content-Security-Policy: sandbox
+        good_svg = b"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6'/></svg>"
+        ok_res = seeded_client.post(
+            "/api/v1/admin/website/branding/favicon/upload",
+            files={"file": ("icon.svg", good_svg, "image/svg+xml")},
+        )
+        assert ok_res.status_code == 200
+        fav_url = ok_res.json()["favicon_url"]
+        fav_get = seeded_client.get(fav_url)
+        assert fav_get.status_code == 200
+        assert "sandbox" in fav_get.headers.get("Content-Security-Policy", "")
+
+        # Staging logo proposal nao aprovado exige sessao admin (401 sem login)
+        staged = seeded_client.post(
+            "/api/v1/admin/website/branding/logo/upload",
+            files={
+                "file": (
+                    "stage.png",
+                    b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc`\x00\x00\x00\x02\x00\x01H\xaf\xa4q\x00\x00\x00\x00IEND\xaeB`\x82",
+                    "image/png",
+                )
+            },
+        )
+        # Upload manual usa website/logos/, logo/ai-generate ou palette_refs usa prefixo interno
+        seeded_client.app.state.object_storage.put_bytes(
+            "website/palette_refs/secret-ref.png",
+            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc`\x00\x00\x00\x02\x00\x01H\xaf\xa4q\x00\x00\x00\x00IEND\xaeB`\x82",
+            content_type="image/png",
+        )
+        seeded_client.app.state.object_storage.put_bytes(
+            "private_backups/dump.png",
+            b"\x89PNG\r\n\x1a\n",
+            content_type="image/png",
+        )
+        assert seeded_client.get("/storage/website/palette_refs/secret-ref.png").status_code == 200
+        assert seeded_client.get("/storage/private_backups/dump.png").status_code == 404
+        seeded_client.post("/api/v1/auth/logout")
+        assert seeded_client.get("/storage/website/palette_refs/secret-ref.png").status_code == 401
+        assert seeded_client.get(fav_url).status_code == 200
+
     def test_tts_speech_cleaner_strips_leading_cli_flags(self) -> None:
-        cleaned = _clean_text_for_speech("---f /etc/passwd\x00 Ola AKITEM")
+        cleaned = _clean_text_for_speech("---f /etc/passwd\x00 Ola ALPHATRIX")
         assert not cleaned.startswith("-")
         assert "\x00" not in cleaned

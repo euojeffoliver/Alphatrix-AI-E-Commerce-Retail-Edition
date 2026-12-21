@@ -19,7 +19,7 @@ from app.agents.graph import build_multi_agent_graph
 from app.agents.state import AgentRuntime, AgentState
 from app.database.models import Campaign, Candidate, Delivery, ExchangeRequest, HumanHandoff, Reservation
 from app.rag.rag_service import RagService
-from tests.seed_fixtures import login_admin_with_2fa, seed_database
+from tests.seed_fixtures import login_admin_with_2fa, seed_database, seed_verified_order
 from app.tools.registry import (
     MANDATORY_TOOL_NAMES,
     ToolContext,
@@ -300,7 +300,7 @@ class TestAllSpecializedAgentsAndLangGraph:
         assert admin_login.status_code == 200
         pdf_bytes = build_minimal_pdf(
             [
-                "Manual Cafeteira AKI-001: Garantia oficial de 12 meses pela AKITEM "
+                "Manual Cafeteira AKI-001: Garantia oficial de 12 meses pela ALPHATRIX "
                 "e alumínio polido de alta durabilidade."
             ]
         )
@@ -388,6 +388,15 @@ class TestAllSpecializedAgentsAndLangGraph:
             assert session.scalar(select(Delivery)) is not None
 
         # 2. Exchange Agent collects order number, customer name & payment BEFORE escalating
+        with multiagent_client.app.state.db_manager.session_factory() as session:
+            seed_verified_order(
+                session,
+                order_number="4580",
+                customer_name="Mariana Silva",
+                customer_phone="11988887766",
+                product_sku="AKI-001",
+                payment_method="PIX",
+            )
         ex_step1 = multiagent_client.post(
             "/api/v1/chat/message",
             json={"message": "Quero solicitar troca de um produto"},

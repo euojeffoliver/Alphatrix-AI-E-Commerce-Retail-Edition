@@ -1,5 +1,7 @@
 {% extends "base.html" %}
-{% block title %}Seu Carrinho — AKITEM{% endblock %}
+{% set _cfg = store_cfg if store_cfg is defined and store_cfg else {} %}
+{% set _brand_name = _cfg.get('store_name', 'ALPHATRIX') %}
+{% block title %}Seu Carrinho — {{ _brand_name }}{% endblock %}
 
 {% block content %}
 <div class="container">
@@ -18,7 +20,10 @@
       <div class="summary-line"><span>Subtotal</span><strong id="cart-subtotal">R$ 0,00</strong></div>
       <div class="summary-line"><span>Frete</span><strong id="cart-shipping">R$ 0,00</strong></div>
       <div class="summary-line summary-total"><span>Total</span><span id="cart-total">R$ 0,00</span></div>
-      <p id="free-shipping-note" style="font-size:0.84rem;color:var(--ak-blue);font-weight:700;margin:10px 0 18px;"></p>
+      <p id="free-shipping-note" style="font-size:0.84rem;color:var(--ak-blue);font-weight:700;margin:10px 0 8px;"></p>
+      <p style="font-size:0.8rem;color:var(--ink-muted);margin:0 0 14px;">
+        Vendas pelo carrinho exigem entrar ou criar sua conta ao finalizar.
+      </p>
 
       <a href="/checkout" class="btn btn-primary" style="width:100%;margin-bottom:10px;" id="go-checkout-btn">
         Finalizar Compra

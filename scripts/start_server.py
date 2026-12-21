@@ -1,4 +1,4 @@
-"""Sobe Wuzapi (porta 8080) e AKITEM FastAPI (porta 8000) juntos em um unico terminal."""
+"""Sobe Wuzapi (porta 8080) e ALPHATRIX FastAPI (porta 8000) juntos em um unico terminal."""
 
 from __future__ import annotations
 
@@ -55,7 +55,7 @@ def main() -> int:
             from recover_admin import ensure_persistent_secret_key
 
         if ensure_persistent_secret_key():
-            print("[AKITEM] SECRET_KEY persistente salva no .env para manter 2FA e tokens válidos.")
+            print("[ALPHATRIX] SECRET_KEY persistente salva no .env para manter 2FA e tokens válidos.")
 
         if WUZAPI_BIN.exists():
             WUZAPI_DB_DIR.mkdir(parents=True, exist_ok=True)
@@ -77,7 +77,7 @@ def main() -> int:
             procs.append(subprocess.Popen(wuzapi_cmd, cwd=str(WUZAPI_DIR), env=env))
             _wait_port("127.0.0.1", 8080)
         else:
-            print("[Wuzapi] Binario nao encontrado; subindo apenas o servidor AKITEM.")
+            print("[Wuzapi] Binario nao encontrado; subindo apenas o servidor ALPHATRIX.")
 
         uvicorn_cmd = [
             sys.executable,
@@ -89,7 +89,7 @@ def main() -> int:
             "--port",
             "8000",
         ]
-        print("[AKITEM] Iniciando em http://127.0.0.1:8000 (pressione Ctrl+C para parar tudo)...")
+        print("[ALPHATRIX] Iniciando em http://127.0.0.1:8000 (pressione Ctrl+C para parar tudo)...")
         api_proc = subprocess.Popen(uvicorn_cmd, cwd=str(BASE_DIR))
         procs.append(api_proc)
 
@@ -100,7 +100,7 @@ def main() -> int:
                     return code
             time.sleep(0.4)
     except KeyboardInterrupt:
-        print("\nEncerrando servidores AKITEM e Wuzapi...")
+        print("\nEncerrando servidores ALPHATRIX e Wuzapi...")
         return 0
     finally:
         _stop_procs(procs)

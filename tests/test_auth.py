@@ -2,16 +2,23 @@
 
 from __future__ import annotations
 
+import time
+
 from fastapi.testclient import TestClient
 
 from app.config import Settings
+from app.database.models import User
 from tests.seed_fixtures import (
+    TEST_ADMIN_EMAIL,
+    TEST_ADMIN_PASSWORD,
     TEST_CUSTOMER_EMAIL,
     login_admin_with_2fa,
     login_customer_with_2fa,
     register_customer_with_2fa,
 )
 from app.services.security import (
+    _sign_payload,
+    compute_auth_version,
     create_session_token,
     hash_password,
     verify_password,
@@ -113,3 +120,74 @@ class TestAuthAndAuthorizationEndpoints:
         admin_check = seeded_client.get("/api/v1/auth/admin-check")
         assert admin_check.status_code == 200
         assert admin_check.json()["role"] == "admin"
+
+    def test_admin_step1_login_never_bypasses_mfa_and_revokes_prior_session(
+        self, seeded_client: TestClient
+    ) -> None:
+        # Sessao preexistente e revogada assim que um novo login admin exige 2FA
+        assert login_customer_with_2fa(seeded_client).status_code == 200
+        assert seeded_client.get("/api/v1/auth/me").status_code == 200
+
+        step1 = seeded_client.post(
+            "/api/v1/auth/login",
+            json={"email": TEST_ADMIN_EMAIL, "password": TEST_ADMIN_PASSWORD},
+        )
+        assert step1.status_code == 200
+        body = step1.json()
+        assert body["requires_2fa"] is True
+        assert body.get("access_token") is None
+        assert seeded_client.app.state.settings.session_cookie_name not in seeded_client.cookies
+
+        # Ao sair da tela 2FA de volta para '/' ou tentar '/admin', nao ha sessao ativa
+        home_resp = seeded_client.get("/")
+        assert home_resp.status_code == 200
+        assert "ALPHATRIX" in home_resp.text
+        assert "Entrar" in home_resp.text
+
+        admin_page = seeded_client.get("/admin", follow_redirects=False)
+        assert admin_page.status_code == 303
+        assert admin_page.headers["location"].startswith("/admin/login")
+        assert seeded_client.get("/api/v1/auth/me").status_code == 401
+        assert seeded_client.get("/api/v1/auth/admin-check").status_code == 401
+
+    def test_forged_token_without_mfa_claim_or_stale_auth_ver_is_rejected(
+        self, seeded_client: TestClient
+    ) -> None:
+        settings = seeded_client.app.state.settings
+        now = int(time.time())
+        with seeded_client.app.state.db_manager.session_factory() as db:
+            admin_user = db.query(User).filter(User.email == TEST_ADMIN_EMAIL).one()
+            forged_no_mfa = _sign_payload(
+                {
+                    "sub": admin_user.id,
+                    "role": admin_user.role,
+                    "auth_ver": compute_auth_version(admin_user),
+                    "mfa": False,
+                    "iat": now,
+                    "exp": now + 3600,
+                    "jti": "forged-no-mfa",
+                },
+                settings,
+            )
+            stale_ver = _sign_payload(
+                {
+                    "sub": admin_user.id,
+                    "role": admin_user.role,
+                    "auth_ver": "stale-version",
+                    "mfa": True,
+                    "iat": now,
+                    "exp": now + 3600,
+                    "jti": "stale-auth-ver",
+                },
+                settings,
+            )
+
+        assert verify_session_token(forged_no_mfa, settings) is None
+
+        seeded_client.cookies.set(settings.session_cookie_name, forged_no_mfa)
+        assert seeded_client.get("/api/v1/auth/admin-check").status_code == 401
+        assert seeded_client.get("/admin", follow_redirects=False).status_code == 303
+
+        seeded_client.cookies.set(settings.session_cookie_name, stale_ver)
+        assert seeded_client.get("/api/v1/auth/admin-check").status_code == 401
+        assert seeded_client.get("/admin", follow_redirects=False).status_code == 303

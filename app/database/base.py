@@ -14,7 +14,7 @@ def utc_now() -> datetime:
 
 
 class Base(DeclarativeBase):
-    """Base ORM class for all AKITEM operational database tables."""
+    """Base ORM class for all ALPHATRIX operational database tables."""
 
 
 class TimestampMixin:

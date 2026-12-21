@@ -7,15 +7,18 @@ import re
 import unicodedata
 
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.database.models import Category, Inventory, Product
 from app.exceptions import ResourceNotFoundError
 from app.schemas.catalog import (
     CategoryResponse,
     InventorySummary,
+    ProductAttributeResponse,
+    ProductImageResponse,
     ProductListResponse,
     ProductResponse,
+    ProductVariantResponse,
 )
 
 
@@ -39,6 +42,44 @@ def serialize_product(product: Product) -> ProductResponse:
             warehouse_location="Matriz-Principal",
         )
 
+    variants = [
+        ProductVariantResponse(
+            id=v.id,
+            sku=v.sku,
+            title=v.title,
+            barcode=v.barcode,
+            price_override=Decimal(v.price_override) if v.price_override is not None else None,
+            stock_available=v.stock_available,
+            stock_reserved=v.stock_reserved,
+            sellable_quantity=max(0, v.stock_available - v.stock_reserved),
+            is_active=bool(v.is_active),
+        )
+        for v in sorted(getattr(product, "variants", []) or [], key=lambda x: (x.display_order, x.id))
+        if v.is_active
+    ]
+    attributes = [
+        ProductAttributeResponse(
+            id=a.id,
+            attribute_key=a.attribute_key,
+            attribute_value=a.attribute_value,
+            unit=a.unit,
+            variant_id=a.variant_id,
+        )
+        for a in getattr(product, "attributes", []) or []
+    ]
+    images = [
+        ProductImageResponse(
+            id=img.id,
+            role=img.role,
+            storage_key=img.storage_key,
+            public_url=img.public_url,
+            mime_type=img.mime_type,
+            is_primary=bool(img.is_primary),
+            version_id=img.version_id,
+        )
+        for img in sorted(getattr(product, "images", []) or [], key=lambda x: (not x.is_primary, x.display_order, x.id))
+    ]
+
     return ProductResponse(
         id=product.id,
         sku=product.sku,
@@ -49,24 +90,35 @@ def serialize_product(product: Product) -> ProductResponse:
         price=Decimal(product.price),
         image_url=product.image_url,
         is_featured=product.is_featured,
+        workflow_status=getattr(product, "workflow_status", "PUBLISHED"),
+        showcase_position=getattr(product, "showcase_position", None),
+        has_variants=bool(getattr(product, "has_variants", False) or variants),
         category_id=product.category_id,
         category_name=product.category.name if product.category else "",
         category_slug=product.category.slug if product.category else "",
         inventory=inventory_summary,
+        variants=variants,
+        attributes=attributes,
+        images=images,
     )
 
 
 def list_categories(db: Session) -> list[CategoryResponse]:
-    """List active product categories with counts of active products."""
+    """List active product categories with counts of published active products."""
     stmt = (
         select(
             Category,
             func.count(Product.id).label("product_count"),
         )
-        .outerjoin(Product, (Product.category_id == Category.id) & (Product.is_active.is_(True)))
+        .outerjoin(
+            Product,
+            (Product.category_id == Category.id)
+            & (Product.is_active.is_(True))
+            & (Product.workflow_status == "PUBLISHED"),
+        )
         .where(Category.is_active.is_(True))
         .group_by(Category.id)
-        .order_by(Category.name.asc())
+        .order_by(Category.display_order.asc(), Category.name.asc())
     )
     rows = db.execute(stmt).all()
     return [
@@ -75,6 +127,8 @@ def list_categories(db: Session) -> list[CategoryResponse]:
             name=category.name,
             slug=category.slug,
             description=category.description,
+            parent_id=category.parent_id,
+            display_order=category.display_order,
             product_count=int(count),
         )
         for category, count in rows
@@ -86,6 +140,13 @@ def _fold_text(text: str) -> str:
     return "".join(ch for ch in norm if not unicodedata.combining(ch)).lower()
 
 
+def _sweep_expired_reservations(db: Session, *, product_id: int | None = None) -> None:
+    """Libera reservas vencidas antes de ler disponibilidade real no catalogo."""
+    from app.services.operations_service import expire_overdue_reservations
+
+    expire_overdue_reservations(db, product_id=product_id, commit=True)
+
+
 def search_products(
     db: Session,
     *,
@@ -95,17 +156,27 @@ def search_products(
     max_price: Decimal | None = None,
     in_stock_only: bool = False,
     featured_only: bool = False,
+    include_drafts: bool = False,
     limit: int = 50,
     offset: int = 0,
 ) -> ProductListResponse:
     """Search active products using safe parameterized SQLAlchemy filters."""
+    _sweep_expired_reservations(db)
     base_stmt = (
         select(Product)
-        .options(joinedload(Product.category), joinedload(Product.inventory))
+        .options(
+            joinedload(Product.category),
+            joinedload(Product.inventory),
+            selectinload(Product.variants),
+            selectinload(Product.attributes),
+            selectinload(Product.images),
+        )
         .join(Category, Product.category_id == Category.id)
         .outerjoin(Inventory, Inventory.product_id == Product.id)
         .where(Product.is_active.is_(True), Category.is_active.is_(True))
     )
+    if not include_drafts:
+        base_stmt = base_stmt.where(Product.workflow_status == "PUBLISHED")
 
     if category_slug:
         base_stmt = base_stmt.where(Category.slug == category_slug.strip().lower())
@@ -138,24 +209,44 @@ def search_products(
     count_stmt = select(func.count()).select_from(stmt.subquery())
     total = int(db.scalar(count_stmt) or 0)
 
-    products = db.scalars(
-        stmt.order_by(Product.is_featured.desc(), Product.name.asc())
-        .offset(offset)
-        .limit(limit)
-    ).all()
+    products = (
+        db.scalars(
+            stmt.order_by(
+                Product.is_featured.desc(),
+                Product.showcase_position.asc().nullslast(),
+                Product.name.asc(),
+            )
+            .offset(offset)
+            .limit(limit)
+        )
+        .unique()
+        .all()
+    )
 
     # Fallback sem acentos quando SQLite LIKE falha em palavras acentuadas (ex.: "chaleira eletrica")
     if cleaned_query and total == 0:
         tokens = [t for t in re.findall(r"[a-z0-9]{2,}", _fold_text(cleaned_query))]
         if tokens and not any(ch in cleaned_query for ch in ("'", ";", "--")):
-            all_filtered = db.scalars(
-                base_stmt.order_by(Product.is_featured.desc(), Product.name.asc())
-            ).all()
+            all_filtered = (
+                db.scalars(
+                    base_stmt.order_by(
+                        Product.is_featured.desc(),
+                        Product.showcase_position.asc().nullslast(),
+                        Product.name.asc(),
+                    ).limit(250)
+                )
+                .unique()
+                .all()
+            )
             matched = []
             for prod in all_filtered:
+                attrs_txt = " ".join(
+                    f"{a.attribute_key} {a.attribute_value}" for a in (prod.attributes or [])
+                )
+                vars_txt = " ".join(f"{v.sku} {v.title}" for v in (prod.variants or []))
                 haystack = _fold_text(
                     f"{prod.name} {prod.description} {prod.sku} "
-                    f"{prod.category.name if prod.category else ''}"
+                    f"{prod.category.name if prod.category else ''} {attrs_txt} {vars_txt}"
                 )
                 if all(tok in haystack for tok in tokens):
                     matched.append(prod)
@@ -168,13 +259,24 @@ def search_products(
     )
 
 
-def get_product_by_identifier(db: Session, identifier: str | int) -> ProductResponse:
+def get_product_by_identifier(
+    db: Session, identifier: str | int, *, include_drafts: bool = False
+) -> ProductResponse:
     """Retrieve an active product by numeric ID, slug, or SKU."""
+    _sweep_expired_reservations(db)
     base_stmt = (
         select(Product)
-        .options(joinedload(Product.category), joinedload(Product.inventory))
+        .options(
+            joinedload(Product.category),
+            joinedload(Product.inventory),
+            selectinload(Product.variants),
+            selectinload(Product.attributes),
+            selectinload(Product.images),
+        )
         .where(Product.is_active.is_(True))
     )
+    if not include_drafts:
+        base_stmt = base_stmt.where(Product.workflow_status == "PUBLISHED")
 
     product: Product | None = None
     if isinstance(identifier, int) or (isinstance(identifier, str) and identifier.isdigit()):
@@ -198,6 +300,7 @@ def get_product_by_identifier(db: Session, identifier: str | int) -> ProductResp
 
 def get_product_inventory(db: Session, product_id: int) -> InventorySummary:
     """Return authoritative operational inventory for a given product ID."""
+    _sweep_expired_reservations(db, product_id=product_id)
     product = db.scalar(
         select(Product)
         .options(joinedload(Product.inventory))

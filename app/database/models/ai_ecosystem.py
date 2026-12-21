@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base, TimestampMixin
@@ -18,6 +18,12 @@ class Conversation(TimestampMixin, Base):
     """Decoupled conversation session usable across WhatsApp simulation or future real channels."""
 
     __tablename__ = "conversations"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('active', 'escalated', 'closed', 'archived')",
+            name="ck_conversations_valid_status",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     session_id: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
@@ -68,6 +74,22 @@ class HumanHandoff(TimestampMixin, Base):
     """Human-in-the-Loop escalation record preserving full conversational context."""
 
     __tablename__ = "human_handoffs"
+    __table_args__ = (
+        CheckConstraint(
+            "priority IN ('low', 'medium', 'high', 'urgent')",
+            name="ck_human_handoffs_valid_priority",
+        ),
+        CheckConstraint(
+            "status IN ('pending', 'in_progress', 'resolved')",
+            name="ck_human_handoffs_valid_status",
+        ),
+        Index(
+            "ix_human_handoffs_status_priority_created",
+            "status",
+            "priority",
+            "created_at",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     conversation_id: Mapped[int | None] = mapped_column(

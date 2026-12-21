@@ -1,86 +1,116 @@
 <!DOCTYPE html>
+{% set _cfg = store_cfg if store_cfg is defined and store_cfg else {} %}
+{% set _brand_name = _cfg.get('store_name', 'ALPHATRIX') %}
+{% set _brand_tagline = _cfg.get('tagline', 'Curadoria & Inovação') %}
+{% set _tokens = _cfg.get('theme_tokens', {}) %}
+{% set _brand_mark = _tokens.get('logo_mark', _brand_name[:2].upper()) %}
+{% set _logo_url = _cfg.get('logo_url') or _tokens.get('logo_url') or '' %}
+{% set _favicon_url = _cfg.get('favicon_url') or _tokens.get('favicon_url') or _logo_url or '/static/images/favicon.svg' %}
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <link rel="icon" type="image/svg+xml" href="/static/images/favicon.svg" />
-  <title>{% block title %}AKITEM — Super Ofertas para Sua Casa{% endblock %}</title>
-  <link rel="stylesheet" href="/static/css/styles.css?v=20261213-3" />
+  <link rel="icon" id="site-favicon-link" href="{{ _favicon_url }}" />
+  <title>{% block title %}{{ _brand_name }} — {{ _brand_tagline }}{% endblock %}</title>
+  <link rel="stylesheet" href="/static/css/styles.css?v=20261221-ax11" />
+  <style>
+    :root {
+      --ak-blue: {{ _tokens.get('primary_color', '#0f1115') }};
+      --ak-blue-mid: {{ _tokens.get('secondary_color', '#252932') }};
+      --ak-yellow: {{ _tokens.get('accent_color', '#ff4d00') }};
+      --ak-yellow-deep: {{ _tokens.get('accent_hover_color', _tokens.get('accent_color', '#d94100')) }};
+      --ax-orange: {{ _tokens.get('accent_color', '#ff4d00') }};
+      --ax-primary: {{ _tokens.get('primary_color', '#0f1115') }};
+      --ax-secondary: {{ _tokens.get('secondary_color', '#252932') }};
+      --ax-accent: {{ _tokens.get('accent_color', '#ff4d00') }};
+      --ax-accent-end: {{ _tokens.get('accent_end_color', _tokens.get('accent_color', '#ff7a1a')) }};
+      --ax-accent-hover: {{ _tokens.get('accent_hover_color', _tokens.get('accent_color', '#d94100')) }};
+      --ax-accent-contrast: {{ _tokens.get('accent_contrast_color', '#ffffff') }};
+      --ax-accent-gradient: linear-gradient(135deg, var(--ax-accent) 0%, var(--ax-accent-end) 100%);
+      --ax-accent-gradient-hover: linear-gradient(135deg, var(--ax-accent-hover) 0%, var(--ax-accent) 100%);
+      --ax-accent-glow: color-mix(in srgb, var(--ax-accent) 34%, transparent);
+      --ax-accent-soft: color-mix(in srgb, var(--ax-accent) 14%, transparent);
+      --bg: {{ _tokens.get('bg_color', '#eceff4') }};
+      --ax-bg: {{ _tokens.get('bg_color', '#eceff4') }};
+      --surface: {{ _tokens.get('surface_color', '#ffffff') }};
+      --ax-surface: {{ _tokens.get('surface_color', '#ffffff') }};
+      --ink: {{ _tokens.get('text_color', '#0f1115') }};
+      --ax-text: {{ _tokens.get('text_color', '#0f1115') }};
+      --ink-muted: {{ _tokens.get('text_muted_color', '#556070') }};
+      --ax-text-muted: {{ _tokens.get('text_muted_color', '#556070') }};
+      --ax-hero-bg: {{ _tokens.get('hero_bg_color', '#8d949e') }};
+      --ax-hero-text: {{ _tokens.get('hero_text_color', '#ffffff') }};
+    }
+  </style>
 </head>
-<body>
-  <!-- Faixa promocional superior -->
-  <div class="promo-marquee" aria-label="Ofertas e benefícios AKITEM">
-    <div class="promo-marquee-track">
-      <span>⚡ <strong>SUPER OFERTAS AKITEM</strong> — Utilidades, Casa, Cozinha e Tecnologia</span>
-      <span>🔥 <strong>QUEIMA DE ESTOQUE</strong> — Reserve direto pelo WhatsApp 24h</span>
-      <span>🚚 <strong>FRETE GRÁTIS</strong> em pedidos acima de R$ 299,90</span>
-      <span>🕒 <strong>ENTREGA AGENDADA</strong> com hora marcada para você</span>
-      <span>🎁 <strong>GRUPO FIDELIDADE</strong> — Preço baixo e qualidade todo dia</span>
-      <span>⚡ <strong>SUPER OFERTAS AKITEM</strong> — Utilidades, Casa, Cozinha e Tecnologia</span>
-      <span>🔥 <strong>QUEIMA DE ESTOQUE</strong> — Reserve direto pelo WhatsApp 24h</span>
-      <span>🚚 <strong>FRETE GRÁTIS</strong> em pedidos acima de R$ 299,90</span>
-      <span>🕒 <strong>ENTREGA AGENDADA</strong> com hora marcada para você</span>
-      <span>🎁 <strong>GRUPO FIDELIDADE</strong> — Preço baixo e qualidade todo dia</span>
-    </div>
-  </div>
-
-  <header class="site-header">
-    <div class="container header-inner">
-      <a href="/" class="brand-logo" aria-label="AKITEM Página Inicial">
-        <span class="brand-mark">AK</span>
-        <div>
-          <div class="brand-wordmark">AKITEM</div>
-        </div>
-        <span class="brand-sub">Super Ofertas</span>
+<body class="ax-body">
+  <!-- Barra de navegação flutuante -->
+  <header class="site-header ax-header">
+    <div class="header-main ax-header-inner">
+      <a href="/" class="brand-logo ax-brand" aria-label="{{ _brand_name }} Página Inicial">
+        {% if _logo_url %}
+          <img src="{{ _logo_url }}" alt="{{ _brand_name }}" class="ax-brand-img" />
+        {% else %}
+          <span class="brand-mark ax-brand-mark">{{ _brand_mark }}</span>
+        {% endif %}
+        <span class="ax-brand-text">
+          <span class="brand-wordmark">{{ _brand_name }}</span>
+          <span class="brand-sub">{{ _brand_tagline }}</span>
+        </span>
       </a>
 
-      <form action="/" method="get" class="header-search" role="search">
-        <input
-          type="search"
-          name="q"
-          value="{{ search_query or '' }}"
-          placeholder="O que você procura hoje na AKITEM? (Ex.: Cafeteira, Fone, Panelas...)"
-          aria-label="Buscar produtos"
-        />
-        <button type="submit" aria-label="Buscar">🔍</button>
-      </form>
-
-      <nav class="header-nav">
-        <a href="/" class="nav-link">Ofertas</a>
+      <nav class="header-nav ax-pill-nav" aria-label="Navegação principal">
+        <a href="/" data-nav-key="novidades" class="nav-link ax-nav-pill {% if not active_category and not selected_category and request.url.path == '/' %}is-active{% endif %}">Novidades</a>
+        <a href="/#vitrine" data-nav-key="vitrine" class="nav-link ax-nav-pill {% if active_category %}is-active{% endif %}">Vitrine</a>
+        <a href="/#categorias" data-nav-key="categorias" class="nav-link ax-nav-pill">Categorias</a>
         {% if current_user %}
-          <a href="/pedidos" class="nav-link">Meus Pedidos</a>
-          <button type="button" class="nav-link" id="logout-btn" style="background:none;border:none;cursor:pointer;">
-            Sair ({{ current_user.full_name.split()[0] }})
-          </button>
+          <a href="/pedidos" class="nav-link ax-nav-pill {% if request.url.path == '/pedidos' %}is-active{% endif %}">Pedidos</a>
         {% else %}
-          <a href="/login" class="nav-link">Entrar</a>
+          <a href="#atendimento" class="nav-link ax-nav-pill js-open-assistant" data-prompt="Olá! Quero falar com o atendimento {{ _brand_name }}.">Atendimento</a>
         {% endif %}
+      </nav>
+
+      <div class="ax-header-actions">
         <button
           type="button"
           id="open-cart-drawer-btn"
-          class="cart-pill"
-          aria-label="Abrir carrinho de compras"
+          class="cart-btn ax-glass-btn"
+          aria-label="Abrir carrinho"
         >
-          <span>🛒 Carrinho</span>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <path d="M16 10a4 4 0 0 1-8 0"></path>
+          </svg>
+          <span class="ax-cart-label">Sacola</span>
           <span class="cart-badge" id="header-cart-count">{{ cart_count or 0 }}</span>
         </button>
-      </nav>
+
+        {% if current_user %}
+          <button type="button" class="ax-auth-pill ax-auth-logout" id="logout-btn" title="Encerrar sessão">
+            Sair ({{ current_user.full_name.split()[0] }})
+          </button>
+        {% else %}
+          <a href="/login" class="ax-auth-pill">Entrar</a>
+        {% endif %}
+      </div>
     </div>
   </header>
 
-  <main>
+  <main class="main-container ax-main">
     {% block content %}{% endblock %}
   </main>
 
-  <footer class="site-footer">
-    <div class="container footer-inner">
-      <div>
-        <strong>AKITEM</strong> · Grupo Fidelidade · Utilidades, Casa, Cozinha, Tecnologia e Presentes com preço de oferta todos os dias.
+  <footer class="site-footer ax-footer">
+    <div class="footer-inner">
+      <div class="ax-footer-brand">
+        <strong>{{ _brand_name }}</strong> · {{ _brand_tagline }} · {{ _cfg.get('support_channels', 'Utilidades, Casa, Cozinha e Tecnologia.') }}
       </div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-        <a href="/" class="nav-link" style="padding:4px 8px;">Ofertas</a>
-        <a href="/carrinho" class="nav-link" style="padding:4px 8px;">Carrinho</a>
-        <a href="/pedidos" class="nav-link" style="padding:4px 8px;">Meus Pedidos</a>
+      <div class="footer-links">
+        <a href="/" class="nav-link">Vitrine</a>
+        <a href="/carrinho" class="nav-link">Sacola</a>
+        <a href="/pedidos" class="nav-link">Meus Pedidos</a>
+        <a href="/login" class="nav-link">Minha Conta</a>
       </div>
     </div>
   </footer>
@@ -89,79 +119,87 @@
   <div id="cart-drawer-backdrop" class="drawer-backdrop"></div>
   <aside id="cart-drawer" class="cart-drawer" aria-label="Gaveta lateral do carrinho">
     <div class="cart-drawer-header">
-      <h3>🛒 Seu Carrinho AKITEM</h3>
-      <button type="button" id="close-cart-drawer-btn" style="background:none;border:none;font-size:1.5rem;font-weight:900;color:var(--ak-blue);cursor:pointer;">&times;</button>
+      <h3>Sua Sacola {{ _brand_name }}</h3>
+      <button type="button" id="close-cart-drawer-btn" class="ax-icon-close" aria-label="Fechar sacola">&times;</button>
     </div>
-    <div style="padding:12px 20px;background:var(--ak-yellow-soft);border-bottom:1px solid #fde68a;">
-      <div id="drawer-shipping-text" style="font-size:0.8rem;font-weight:800;color:var(--ak-blue);"></div>
-      <div class="shipping-progress-wrap">
+    <div class="shipping-progress-wrap">
+      <div id="drawer-shipping-text" class="ax-shipping-text"></div>
+      <div class="shipping-progress-track">
         <div id="drawer-shipping-bar" class="shipping-progress-fill"></div>
       </div>
     </div>
     <div id="drawer-cart-items" class="cart-drawer-body">
-      <p style="color:var(--ink-muted);">Carregando carrinho...</p>
+      <div class="empty-state" style="padding:28px 14px;">Sua sacola está vazia no momento.</div>
     </div>
     <div class="cart-drawer-footer">
       <div class="summary-line"><span>Subtotal</span><strong id="drawer-subtotal">R$ 0,00</strong></div>
       <div class="summary-line"><span>Frete</span><strong id="drawer-shipping">R$ 0,00</strong></div>
       <div class="summary-line summary-total"><span>Total</span><span id="drawer-total">R$ 0,00</span></div>
-      <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">
-        <a href="/checkout" class="btn btn-primary" style="width:100%;">Finalizar Compra</a>
-        <a href="/carrinho" class="btn btn-outline" style="width:100%;">Ver Carrinho Completo</a>
+      <div style="display:grid;gap:8px;margin-top:12px;">
+        <a href="/checkout" class="btn btn-primary" style="width:100%;">Finalizar Reserva</a>
+        <a href="/carrinho" class="btn btn-outline" style="width:100%;">Ver Sacola Completa</a>
       </div>
     </div>
   </aside>
 
-  <!-- Modal de visualizacao rapida -->
+  <!-- Modal rápido do produto -->
   <div id="quickview-modal" class="modal-overlay" aria-label="Visualização rápida de produto">
-    <div class="modal-card">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-        <span class="category-tag" id="qv-category">AKITEM</span>
-        <button type="button" id="qv-close" style="background:none;border:none;font-size:1.5rem;font-weight:900;color:var(--ak-blue);cursor:pointer;">&times;</button>
+    <div class="modal-card ax-glass-modal">
+      <div class="modal-header">
+        <span class="category-tag" id="qv-category">{{ _brand_name }}</span>
+        <button type="button" id="qv-close" class="ax-icon-close" aria-label="Fechar janela">&times;</button>
       </div>
       <div id="qv-body">Carregando...</div>
     </div>
   </div>
 
-  <!-- Notificacao rapida (toast) -->
+  <!-- Toast global -->
   <div id="app-toast" class="toast" role="status" aria-live="polite"></div>
 
-  <!-- Botao e janela de atendimento -->
+  <!-- Botão flutuante de atendimento -->
   <button
     type="button"
     id="wa-fab"
     class="wa-fab"
-    aria-label="Abrir atendimento AKITEM no WhatsApp"
+    aria-label="Abrir atendimento {{ _brand_name }} no WhatsApp"
   >
     <span class="wa-dot"></span>
-    <span>Atendimento AKITEM</span>
+    <span>Atendimento {{ _brand_name }}</span>
   </button>
 
-  <section
+  <!-- Painel lateral de atendimento -->
+  <aside
     id="wa-drawer"
     class="wa-drawer"
-    aria-label="Atendimento AKITEM estilo WhatsApp"
+    data-brand-name="{{ _brand_name }}"
+    aria-label="Atendimento {{ _brand_name }} estilo WhatsApp"
   >
     <div class="wa-header">
       <div class="wa-header-title">
-        <div class="wa-avatar">AK</div>
+        <div class="wa-avatar">
+          {% if _logo_url %}
+            <img src="{{ _logo_url }}" alt="{{ _brand_name }}" style="width:100%;height:100%;object-fit:contain;border-radius:10px;background:#fff;padding:2px;" />
+          {% else %}
+            {{ _brand_mark }}
+          {% endif %}
+        </div>
         <div>
-          <h4>Atendimento AKITEM</h4>
+          <h4>Atendimento {{ _brand_name }}</h4>
           <small>Online agora · Tire dúvidas ou reserve seu produto</small>
         </div>
       </div>
-      <div style="display:flex;align-items:center;gap:8px;">
-        <button type="button" id="wa-reset-session" title="Nova conversa" style="background:rgba(255,214,0,0.22);border:1px solid rgba(255,214,0,0.5);color:#fff;border-radius:8px;padding:4px 8px;font-size:0.74rem;font-weight:700;cursor:pointer;">Nova</button>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <button type="button" id="wa-reset-session" title="Nova conversa" class="ax-wa-reset-btn">Nova</button>
         <button type="button" id="wa-close" class="wa-close" aria-label="Fechar chat">&times;</button>
       </div>
     </div>
 
     <div class="wa-quickbar" aria-label="Atalhos rápidos de atendimento">
-      <button type="button" class="wa-quick-chip" data-prompt="Quanto custa a Cafeteira Italiana AKI-001?">💰 Ver oferta</button>
-      <button type="button" class="wa-quick-chip" data-prompt="Quero reservar 1 unidade da Cafeteira Italiana AKI-001">🔒 Reservar</button>
-      <button type="button" class="wa-quick-chip" data-prompt="Sou entregador e quero agendar recebimento de mercadoria">📅 Recebimento</button>
-      <button type="button" class="wa-quick-chip" data-prompt="Quero solicitar uma troca de produto">🔄 Troca</button>
-      <button type="button" class="wa-quick-chip" data-prompt="Quero saber sobre proposta de emprego na loja">💼 Trabalhe conosco</button>
+      <button type="button" class="wa-quick-chip" data-prompt="Quais produtos estão disponíveis hoje na {{ _brand_name }}?">Ver ofertas</button>
+      <button type="button" class="wa-quick-chip" data-prompt="Quero reservar um produto da vitrine">Reservar</button>
+      <button type="button" class="wa-quick-chip" data-prompt="Sou entregador e quero agendar recebimento de mercadoria">Recebimento</button>
+      <button type="button" class="wa-quick-chip" data-prompt="Quero solicitar uma troca de produto">Troca</button>
+      <button type="button" class="wa-quick-chip" data-prompt="Quero saber sobre proposta de emprego na loja">Trabalhe conosco</button>
     </div>
 
     <div id="wa-messages" class="wa-messages"></div>
@@ -175,8 +213,8 @@
       <input type="file" id="wa-image-input" accept="image/png,image/jpeg,image/webp" hidden />
       <input type="file" id="wa-audio-input" accept="audio/wav,audio/mpeg,audio/ogg,audio/webm,audio/mp4,.wav,.mp3,.ogg,.webm,.m4a" hidden />
 
-      <button type="button" id="wa-image-btn" class="wa-icon-btn" title="Enviar foto de um produto">📷</button>
-      <button type="button" id="wa-audio-btn" class="wa-icon-btn" title="Gravar mensagem de voz pelo microfone" aria-label="Gravar mensagem de voz">🎙️</button>
+      <button type="button" id="wa-image-btn" class="wa-icon-btn" title="Enviar foto de um produto" aria-label="Enviar imagem">&#128247;</button>
+      <button type="button" id="wa-audio-btn" class="wa-icon-btn" title="Gravar mensagem de voz pelo microfone" aria-label="Gravar mensagem de voz">&#127897;</button>
 
       <input
         type="text"
@@ -186,12 +224,12 @@
       />
       <button type="submit" class="wa-send-btn" id="wa-send-btn">Enviar</button>
     </form>
-  </section>
+  </aside>
 
-  <!-- Cortina de transicao compartilhada entre vitrine e detalhe -->
+  <!-- Véu de transição compartilhada -->
   <div class="ak-transition-veil" id="ak-transition-veil" aria-hidden="true"></div>
 
-  <!-- Modo estudio / midia em tela cheia -->
+  <!-- Modal estúdio em tela cheia -->
   <div
     class="ak-studio-modal"
     id="studio-media-modal"
@@ -201,47 +239,47 @@
     hidden
   >
     <div class="ak-studio-backdrop"></div>
-    <div class="ak-studio-header">
-      <div class="ak-studio-brand">AKITEM</div>
+    <header class="ak-studio-header">
+      <div class="ak-studio-brand">{{ _brand_name }}</div>
       <button
         type="button"
         class="ak-studio-close"
         id="studio-media-close"
         aria-label="Fechar visualização em tela cheia"
       >
-        <span aria-hidden="true">✕</span>
+        &#10005;
       </button>
-    </div>
+    </header>
 
-    <div class="ak-studio-stage" data-cursor="Explorar">
+    <div class="ak-studio-stage">
       <div class="ak-ring-loader" id="studio-media-loader" aria-hidden="true"></div>
       <img id="studio-media-img" class="ak-studio-img" src="" alt="" />
     </div>
 
-    <div class="ak-studio-footer">
+    <footer class="ak-studio-footer">
       <div class="ak-studio-meta">
         <span class="ak-micro-label" id="studio-media-sku"></span>
         <h2 id="studio-media-title" class="ak-studio-title"></h2>
       </div>
       <div class="ak-studio-controls">
         <button type="button" class="ak-circle-btn" id="studio-zoom-toggle" aria-pressed="false" aria-label="Alternar zoom">
-          <span>+</span>
+          <span>Zoom</span>
         </button>
         <button type="button" class="ak-circle-btn" id="studio-rotate-toggle" aria-pressed="false" aria-label="Girar produto">
-          <span>↻</span>
+          <span>360°</span>
         </button>
       </div>
-    </div>
+    </footer>
   </div>
 
-  <!-- Cursor customizado apenas para dispositivos com ponteiro fino -->
+  <!-- Cursor customizado discreto (ponteiro fino) -->
   <div class="ak-cursor" id="ak-cursor" aria-hidden="true">
     <span class="ak-cursor-ring"></span>
     <span class="ak-cursor-pill"></span>
   </div>
 
-  <script src="/static/js/store.js?v=20261215-2" defer></script>
-  <script src="/static/js/whatsapp_chat.js?v=20261213-3" defer></script>
+  <script src="/static/js/store.js?v=20261221-ax12" defer></script>
+  <script src="/static/js/whatsapp_chat.js?v=20261215-ax8" defer></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

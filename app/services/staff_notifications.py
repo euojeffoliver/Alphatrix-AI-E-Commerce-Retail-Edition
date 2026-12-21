@@ -19,6 +19,7 @@ from app.services.wuzapi_service import (
     add_recipient,
     build_wuzapi_client_from_db,
     list_recipients,
+    sync_wuzapi_session_before_send,
 )
 
 logger = logging.getLogger(__name__)
@@ -31,6 +32,7 @@ _EVENT_TO_RECIPIENT_TYPE: dict[str, str] = {
     "receiving_delivery": "delivery_manager",
     "delivery_manager": "delivery_manager",
     "human_handoff": "human_handoff",
+    "courier": "courier",
 }
 
 
@@ -93,23 +95,96 @@ def build_stock_reservation_message(
     reservation_code: str,
     customer_phone: str | None = None,
     payment_method: str | None = None,
+    ttl_minutes: int | None = None,
+    payment_link: str | None = None,
 ) -> str:
     """Monta mensagem linha por linha de reserva de venda para o responsavel de vendas."""
     who = _clean_line_value(customer_name, "Cliente do WhatsApp")
     phone_txt = _clean_line_value(customer_phone, "Não informado")
-    pay_txt = _clean_line_value(payment_method, "Combinar na retirada")
-    prod_txt = _clean_line_value(product_name, "Produto AKITEM")
+    pay_txt = _clean_line_value(payment_method, "Combinar pagamento/retirada")
+    prod_txt = _clean_line_value(product_name, "Produto ALPHATRIX")
     sku_txt = _clean_line_value(product_sku, "")
     prod_label = f"{quantity}x {prod_txt} {sku_txt}".strip()
+    lines = [
+        "ALPHATRIX RESERVA DE VENDA",
+        f"Codigo: {reservation_code}",
+        f"Cliente: {who}",
+        f"Telefone: {phone_txt}",
+        f"Forma de pagamento: {pay_txt}",
+        f"Produto: {prod_label}",
+    ]
+    if ttl_minutes is not None:
+        lines.append(f"Prazo para pagamento: {int(ttl_minutes)} minutos (volta ao estoque se expirar)")
+    if payment_link:
+        lines.append(f"Consulta/Pagamento: {payment_link}")
+    lines.append("Acao: Separar unidade no estoque e acompanhar pagamento ou retirada na loja")
+    return "\n".join(lines)
+
+
+def build_checkout_pickup_message(
+    *,
+    order_number: str,
+    customer_name: str | None,
+    customer_phone: str | None,
+    payment_label: str,
+    items_lines: list[str],
+    total_amount_str: str,
+    fulfillment_label: str = "Retirada na loja",
+    notes: str | None = None,
+) -> str:
+    """Monta mensagem linha por linha do pedido/reserva da sacola para o setor de vendas."""
+    who = _clean_line_value(customer_name, "Cliente do site")
+    phone_txt = _clean_line_value(customer_phone, "Não informado")
+    clean_items = [_clean_line_value(line, "") for line in items_lines if line]
+    lines = [
+        "ALPHATRIX PEDIDO RESERVA SACOLA",
+        f"Pedido: {order_number}",
+        f"Modalidade: {_clean_line_value(fulfillment_label, 'Retirada na loja')}",
+        f"Cliente: {who}",
+        f"Telefone: {phone_txt}",
+        f"Pagamento previsto: {_clean_line_value(payment_label, 'Combinar na loja')}",
+        f"Itens: {'; '.join(clean_items) if clean_items else 'Conforme pedido'}",
+        f"Total: R$ {total_amount_str}",
+    ]
+    if notes and notes.strip():
+        lines.append(f"Observacoes: {_clean_line_value(notes, '')}")
+    lines.append("Acao: Separar itens e combinar pagamento/retirada com o cliente")
+    return "\n".join(lines)
+
+
+def build_courier_delivery_message(
+    *,
+    store_name: str,
+    order_number: str,
+    items: list[tuple[str, int]],
+    pickup_address: str,
+    delivery_address: str,
+) -> str:
+    """Monta mensagem exclusiva para entregadores apos venda concluida pelo carrinho."""
+    clean_store = _clean_line_value(store_name, "ALPHATRIX").upper()
+    clean_order = _clean_line_value(order_number, "-")
+    clean_pickup = _clean_line_value(pickup_address, "Consulte o endereço da loja")
+    clean_delivery = _clean_line_value(delivery_address, "Não informado")
+    if len(items) == 1:
+        prod_name = _clean_line_value(items[0][0], "Produto")
+        qty_str = str(int(items[0][1]))
+    elif items:
+        prod_name = "; ".join(_clean_line_value(name, "Produto") for name, _qty in items)
+        qty_str = "; ".join(f"{int(qty)}x {_clean_line_value(name, 'Produto')}" for name, qty in items)
+    else:
+        prod_name = "-"
+        qty_str = "-"
     return "\n".join(
         [
-            "AKITEM RESERVA DE VENDA",
-            f"Codigo: {reservation_code}",
-            f"Cliente: {who}",
-            f"Telefone: {phone_txt}",
-            f"Forma de pagamento: {pay_txt}",
-            f"Produto: {prod_label}",
-            "Acao: Separar no estoque e aguardar retirada na loja",
+            clean_store,
+            "ENTREGA AGENDADA:",
+            "",
+            f"NUMERO DO PEDIDO: {clean_order}",
+            f"NOME DO PRODUTO: {prod_name}",
+            f"QUANTIDADE: {qty_str}",
+            "",
+            f"END. DE RETIRADA: {clean_pickup}",
+            f"END. DE ENTREGA: {clean_delivery}.",
         ]
     )
 
@@ -131,7 +206,7 @@ def build_stock_exchange_message(
     phone_txt = _clean_line_value(customer_phone, "Não informado")
     return "\n".join(
         [
-            "AKITEM SOLICITAÇÃO DE TROCA",
+            "ALPHATRIX SOLICITAÇÃO DE TROCA",
             f"Protocolo: {protocol}",
             f"Cliente: {_clean_line_value(customer_name, 'Não informado')}",
             f"Telefone: {phone_txt}",
@@ -162,7 +237,7 @@ def build_purchasing_delivery_message(
     qty = _clean_line_value(item_quantity, "A conferir no recebimento")
     return "\n".join(
         [
-            "AKITEM AGENDAMENTO DE RECEBIMENTO",
+            "ALPHATRIX AGENDAMENTO DE RECEBIMENTO",
             f"Agendamento: {delivery_id}",
             f"Empresa: {company}",
             f"Entregador: {driver}",
@@ -185,13 +260,13 @@ def build_human_handoff_message(
 ) -> str:
     """Monta mensagem linha por linha de solicitacao de atendimento humano no WhatsApp."""
     phone_txt = _clean_line_value(customer_phone, "Sessão web sem telefone capturado")
-    who = _clean_line_value(customer_name, "Cliente AKITEM")
+    who = _clean_line_value(customer_name, "Cliente ALPHATRIX")
     channel_txt = _clean_line_value(channel_label, "Atendimento Digital")
     reason_txt = _clean_line_value(reason, "Solicitou atendimento humano")
     msg_txt = _clean_line_value((last_message or "")[:220], "Cliente pediu atendente humano")
     return "\n".join(
         [
-            "AKITEM ATENDIMENTO HUMANO",
+            "ALPHATRIX ATENDIMENTO HUMANO",
             f"Chamado: {handoff_id}",
             f"Cliente: {who}",
             f"WhatsApp do cliente: {phone_txt}",
@@ -260,12 +335,18 @@ def _send_and_record_targets(
     message: str,
     client: Any,
     db: Session,
+    cfg: Any = None,
 ) -> tuple[int, list[dict[str, Any]]]:
     sent_count = 0
     delivery_results: list[dict[str, Any]] = []
+    session_synced_once = False
     for rec_name, rec_phone in targets:
         log_status = "logged_only"
-        err_msg: str | None = None
+        err_msg: str | None = (
+            "WhatsApp da loja (Wuzapi) não conectado/configurado no painel /admin."
+            if client is None
+            else None
+        )
         ext_id: str | None = None
         provider_name = "wuzapi" if client is not None else "local_audit"
         if client is not None:
@@ -273,13 +354,37 @@ def _send_and_record_targets(
                 api_res = client.send_text_message(phone=rec_phone, body=message)
                 log_status = "sent"
                 sent_count += 1
+                err_msg = None
+                if cfg is not None and not cfg.logged_in:
+                    cfg.connected = True
+                    cfg.logged_in = True
                 inner = api_res.get("data") if isinstance(api_res.get("data"), dict) else api_res
                 if isinstance(inner, dict) and inner.get("Id"):
                     ext_id = str(inner["Id"])
             except Exception as exc:
-                log_status = "failed"
-                err_msg = str(exc)[:300]
-                logger.warning("Falha ao enviar Wuzapi para %s (%s): %s", rec_name, rec_phone, exc)
+                err_low = str(exc).lower()
+                retried = False
+                if (
+                    not session_synced_once
+                    and any(tok in err_low for tok in ("not logged", "not connected", "no session", "disconnected"))
+                ):
+                    session_synced_once = True
+                    if sync_wuzapi_session_before_send(db, client, cfg):
+                        try:
+                            api_res = client.send_text_message(phone=rec_phone, body=message)
+                            log_status = "sent"
+                            sent_count += 1
+                            err_msg = None
+                            retried = True
+                            inner = api_res.get("data") if isinstance(api_res.get("data"), dict) else api_res
+                            if isinstance(inner, dict) and inner.get("Id"):
+                                ext_id = str(inner["Id"])
+                        except Exception as retry_exc:
+                            exc = retry_exc
+                if not retried:
+                    log_status = "pending_retry"
+                    err_msg = f"[attempt 1/5] {str(exc)[:250]}"
+                    logger.warning("Falha ao enviar Wuzapi para %s (%s): %s", rec_name, rec_phone, exc)
         db.add(
             NotificationDispatchLog(
                 event_type=mapped_type,
@@ -313,6 +418,7 @@ def dispatch_staff_notification(
     reference_code: str | None = None,
     adapter: StaffNotificationAdapter | None = None,
     db: Session | None = None,
+    settings: Settings | None = None,
     wuzapi_transport: httpx.BaseTransport | None = None,
     commit: bool = True,
 ) -> dict[str, Any]:
@@ -350,20 +456,36 @@ def dispatch_staff_notification(
             )
             is not None
         )
-        settings = get_settings()
+        cfg_settings = settings or get_settings()
         client, cfg = build_wuzapi_client_from_db(
-            db, settings, transport=wuzapi_transport
+            db, cfg_settings, transport=wuzapi_transport
         )
 
         targets: list[tuple[str, str]] = [
             (rec.recipient_name, rec.whatsapp_phone) for rec in recipients
         ]
-        # Se nenhum destinatario foi configurado ainda para este setor e o Wuzapi esta pareado,
-        # envia ao WhatsApp conectado da loja para evitar perda silenciosa do aviso (sem burlar pausados)
-        if not targets and not has_configured_rules and client is not None and cfg is not None and cfg.logged_in:
-            owner_phone = extract_phone_from_jid(cfg.phone_jid)
-            if owner_phone:
-                targets = [("WhatsApp conectado (padrão automático)", owner_phone)]
+        # Se nenhum destinatario foi configurado ainda e o Wuzapi esta pareado (sincroniza estado se preciso),
+        # envia ao WhatsApp conectado da loja para evitar perda silenciosa do aviso (exceto entregadores)
+        if (
+            mapped_type != "courier"
+            and not targets
+            and not has_configured_rules
+            and client is not None
+            and cfg is not None
+        ):
+            if not cfg.logged_in or not cfg.phone_jid:
+                try:
+                    live_st = client.get_status()
+                    cfg.connected = bool(live_st.get("connected"))
+                    cfg.logged_in = bool(live_st.get("logged_in"))
+                    if live_st.get("jid"):
+                        cfg.phone_jid = str(live_st["jid"])
+                except Exception as exc:
+                    logger.debug("Nao foi possivel consultar status ao vivo do Wuzapi: %s", exc)
+            if cfg.logged_in:
+                owner_phone = extract_phone_from_jid(cfg.phone_jid)
+                if owner_phone:
+                    targets = [("WhatsApp conectado (padrão automático)", owner_phone)]
 
         if targets:
             sent_count, delivery_results = _send_and_record_targets(
@@ -374,8 +496,18 @@ def dispatch_staff_notification(
                 message=message,
                 client=client,
                 db=db,
+                cfg=cfg,
             )
         else:
+            no_target_reason = (
+                "Todos os destinatários deste setor estão pausados."
+                if has_configured_rules and client is not None
+                else (
+                    "WhatsApp da loja (Wuzapi) não conectado/pareado e nenhum destinatário ativo cadastrado."
+                    if client is None or (cfg is not None and not cfg.logged_in)
+                    else "Nenhum destinatário ativo cadastrado para este setor."
+                )
+            )
             db.add(
                 NotificationDispatchLog(
                     event_type=mapped_type,
@@ -386,7 +518,16 @@ def dispatch_staff_notification(
                     message=message,
                     provider="local_audit",
                     status="logged_only",
+                    error_message=no_target_reason,
                 )
+            )
+            delivery_results.append(
+                {
+                    "recipient": "Sem destinatário configurado",
+                    "phone": None,
+                    "status": "logged_only",
+                    "error": no_target_reason,
+                }
             )
         if commit:
             db.commit()
@@ -405,3 +546,153 @@ def dispatch_staff_notification(
     payload["wuzapi_sent_count"] = sent_count
     payload["deliveries"] = delivery_results
     return payload
+
+
+def enqueue_outbound_reply_outbox(
+    db: Session,
+    *,
+    provider: str,
+    recipient_phone: str,
+    message: str,
+    event_id: str,
+    error_message: str,
+) -> NotificationDispatchLog:
+    """Enfileira resposta de webhook para reenvio automatico em fila persistente (outbox)."""
+    row = NotificationDispatchLog(
+        event_type=f"webhook_reply_{provider}",
+        department="whatsapp_reply",
+        reference_code=event_id[:128],
+        recipient_name="Cliente WhatsApp",
+        recipient_phone=recipient_phone[:32],
+        message=message,
+        provider=provider[:32],
+        status="pending_retry",
+        error_message=f"[attempt 1/5] {error_message[:250]}",
+    )
+    db.add(row)
+    db.flush()
+    return row
+
+
+def _parse_attempt_count(error_message: str | None) -> int:
+    match = re.match(r"^\[attempt\s+(\d+)/\d+\]\s*", error_message or "")
+    return int(match.group(1)) if match else 1
+
+
+def retry_pending_notifications(
+    db: Session,
+    *,
+    settings: Settings | None = None,
+    wuzapi_transport: httpx.BaseTransport | None = None,
+    meta_transport: httpx.BaseTransport | None = None,
+    evolution_transport: httpx.BaseTransport | None = None,
+    max_batch: int = 25,
+    max_attempts: int = 5,
+    ignore_backoff: bool = False,
+) -> dict[str, int]:
+    """Reprocessa notificacoes pendentes no outbox com backoff exponencial."""
+    cfg_settings = settings or get_settings()
+    pending = list(
+        db.scalars(
+            select(NotificationDispatchLog)
+            .where(NotificationDispatchLog.status == "pending_retry")
+            .order_by(NotificationDispatchLog.id.asc())
+            .limit(max_batch)
+        ).all()
+    )
+    if not pending:
+        return {"checked": 0, "sent": 0, "failed": 0, "deferred": 0}
+
+    wuzapi_client = None
+    wuzapi_loaded = False
+    meta_adapter = None
+    evo_adapter = None
+    now_dt = datetime.now(timezone.utc)
+
+    sent = 0
+    failed = 0
+    deferred = 0
+
+    for row in pending:
+        attempt = _parse_attempt_count(row.error_message)
+        if not ignore_backoff and row.updated_at is not None:
+            updated = (
+                row.updated_at.replace(tzinfo=timezone.utc)
+                if row.updated_at.tzinfo is None
+                else row.updated_at.astimezone(timezone.utc)
+            )
+            min_wait_secs = min(600, 15 * (2 ** max(0, attempt - 1)))
+            if (now_dt - updated).total_seconds() < min_wait_secs:
+                deferred += 1
+                continue
+
+        if not row.recipient_phone:
+            row.status = "failed"
+            row.error_message = "Destinatario sem telefone configurado."
+            failed += 1
+            continue
+
+        try:
+            ext_id: str | None = None
+            if row.provider == "meta_whatsapp":
+                if meta_adapter is None:
+                    from app.core.channels.whatsapp_cloud import MetaWhatsAppCloudAdapter
+
+                    meta_adapter = MetaWhatsAppCloudAdapter(
+                        settings=cfg_settings, transport=meta_transport
+                    )
+                res = meta_adapter.send_text_message(
+                    to_recipient=row.recipient_phone, body=row.message
+                )
+                msgs = res.get("messages") if isinstance(res, dict) else None
+                if isinstance(msgs, list) and msgs and isinstance(msgs[0], dict):
+                    ext_id = str(msgs[0].get("id") or "") or None
+            elif row.provider == "evolution":
+                if evo_adapter is None:
+                    from app.core.channels.adapters import EvolutionAPIAdapter
+
+                    evo_adapter = EvolutionAPIAdapter(
+                        settings=cfg_settings, transport=evolution_transport
+                    )
+                res = evo_adapter.send_text_message(
+                    to_recipient=row.recipient_phone, body=row.message
+                )
+                if isinstance(res, dict) and res.get("key"):
+                    ext_id = str(res["key"])
+            else:
+                if not wuzapi_loaded:
+                    wuzapi_client, _cfg = build_wuzapi_client_from_db(
+                        db, cfg_settings, transport=wuzapi_transport
+                    )
+                    wuzapi_loaded = True
+                if wuzapi_client is None:
+                    raise RuntimeError("Wuzapi nao configurado ou indisponivel para retry.")
+                res = wuzapi_client.send_text_message(
+                    phone=row.recipient_phone, body=row.message
+                )
+                inner = res.get("data") if isinstance(res.get("data"), dict) else res
+                if isinstance(inner, dict) and inner.get("Id"):
+                    ext_id = str(inner["Id"])
+
+            row.status = "sent"
+            row.external_id = ext_id
+            row.error_message = None
+            sent += 1
+        except Exception as exc:
+            next_attempt = attempt + 1
+            if next_attempt >= max_attempts:
+                row.status = "failed"
+                row.error_message = f"[attempt {next_attempt}/{max_attempts}] {str(exc)[:240]}"
+                failed += 1
+            else:
+                row.status = "pending_retry"
+                row.error_message = f"[attempt {next_attempt}/{max_attempts}] {str(exc)[:240]}"
+                deferred += 1
+
+    db.commit()
+    return {
+        "checked": len(pending),
+        "sent": sent,
+        "failed": failed,
+        "deferred": deferred,
+    }

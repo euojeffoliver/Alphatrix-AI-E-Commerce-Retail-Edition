@@ -1,4 +1,4 @@
-/* Interacoes da loja AKITEM (carrinho lateral, visualizacao rapida, ordenacao e login) */
+/* Interacoes da loja ALPHATRIX (carrinho lateral, visualizacao rapida, ordenacao e login) */
 (function () {
   "use strict";
 
@@ -12,21 +12,36 @@
     if (!toast) return;
     toast.textContent = message;
     toast.classList.add("show");
-    clearTimeout(window.__akitemToastTimer);
-    window.__akitemToastTimer = setTimeout(() => toast.classList.remove("show"), 3200);
+    clearTimeout(window.__alphatrixToastTimer);
+    window.__alphatrixToastTimer = setTimeout(() => toast.classList.remove("show"), 3200);
   }
+  window.alphatrixShowToast = showToast;
   window.akitemShowToast = showToast;
 
+  function extractApiErrorMessage(data, fallback) {
+    const baseMsg = data?.error?.message || data?.detail || fallback || "Erro ao processar solicitação";
+    const errList = data?.error?.details?.errors;
+    if (Array.isArray(errList) && errList.length > 0 && baseMsg === "Request validation failed") {
+      const reasons = errList.map((item) => {
+        const fld = item.field || (Array.isArray(item.loc) ? item.loc[item.loc.length - 1] : "campo");
+        return `${fld}: ${item.msg || "valor inválido"}`;
+      });
+      return `Erro de validação — ${reasons.join(" | ")}`;
+    }
+    return baseMsg;
+  }
+
   async function apiJson(url, options = {}) {
+    const { headers: optHeaders, ...restOptions } = options;
+    const baseHeaders = restOptions.body instanceof FormData ? {} : { "Content-Type": "application/json" };
     const resp = await fetch(url, {
       credentials: "same-origin",
-      headers: { "Content-Type": "application/json", ...(options.headers || {}) },
-      ...options,
+      ...restOptions,
+      headers: { ...baseHeaders, ...(optHeaders || {}) },
     });
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) {
-      const msg = data?.error?.message || data?.detail || "Erro ao processar solicitação";
-      throw new Error(msg);
+      throw new Error(extractApiErrorMessage(data, "Erro ao processar solicitação"));
     }
     return data;
   }
@@ -50,6 +65,7 @@
       return null;
     }
   }
+  window.alphatrixRefreshCart = refreshCartBadge;
   window.akitemRefreshCart = refreshCartBadge;
 
   // Gaveta lateral do carrinho
@@ -106,7 +122,7 @@
       empty.style.textAlign = "center";
       empty.style.padding = "32px 10px";
       empty.style.color = "var(--ink-muted)";
-      empty.textContent = "Seu carrinho AKITEM está vazio. Explore as Super Ofertas!";
+      empty.textContent = "Sua sacola está vazia. Explore os produtos em destaque!";
       body.appendChild(empty);
       return;
     }
@@ -266,7 +282,7 @@
         resBtn.textContent = "🔒 Reservar pelo WhatsApp";
         resBtn.addEventListener("click", () => {
           closeQuickView();
-          window.akitemOpenChatWithPrompt?.(`Quero reservar 1 unidade de ${p.name} (${p.sku})`);
+          window.alphatrixOpenChatWithPrompt?.(`Quero reservar 1 unidade de ${p.name} (${p.sku})`);
         });
         actions.append(addBtn, resBtn);
       } else {
@@ -276,7 +292,7 @@
         altBtn.textContent = "✨ Ver produtos parecidos";
         altBtn.addEventListener("click", () => {
           closeQuickView();
-          window.akitemOpenChatWithPrompt?.(`Quero comprar o produto ${p.sku}, quais alternativas vocês têm?`);
+          window.alphatrixOpenChatWithPrompt?.(`Quero comprar o produto ${p.sku}, quais alternativas vocês têm?`);
         });
         actions.append(altBtn);
       }
@@ -333,23 +349,23 @@
     }
 
     const downsellBtn = event.target.closest(".js-ask-downsell");
-    if (downsellBtn && typeof window.akitemOpenChatWithPrompt === "function") {
+    if (downsellBtn && typeof window.alphatrixOpenChatWithPrompt === "function") {
       const sku = downsellBtn.dataset.sku;
-      window.akitemOpenChatWithPrompt(`Quero comprar o produto ${sku}, quais alternativas disponíveis vocês recomendam?`);
+      window.alphatrixOpenChatWithPrompt(`Quero comprar o produto ${sku}, quais alternativas disponíveis vocês recomendam?`);
       return;
     }
 
     const reserveBtn = event.target.closest(".js-reserve-via-ai");
-    if (reserveBtn && typeof window.akitemOpenChatWithPrompt === "function") {
+    if (reserveBtn && typeof window.alphatrixOpenChatWithPrompt === "function") {
       const sku = reserveBtn.dataset.sku;
       const name = reserveBtn.dataset.name;
-      window.akitemOpenChatWithPrompt(`Quero reservar 1 unidade de ${name} (${sku})`);
+      window.alphatrixOpenChatWithPrompt(`Quero reservar 1 unidade de ${name} (${sku})`);
       return;
     }
 
     const openAiBtn = event.target.closest(".js-open-assistant");
-    if (openAiBtn && typeof window.akitemOpenChatWithPrompt === "function") {
-      window.akitemOpenChatWithPrompt(openAiBtn.dataset.prompt || "Olá! Quero ver as ofertas de hoje.");
+    if (openAiBtn && typeof window.alphatrixOpenChatWithPrompt === "function") {
+      window.alphatrixOpenChatWithPrompt(openAiBtn.dataset.prompt || "Olá! Quero ver os destaques de hoje.");
     }
   });
 
@@ -487,27 +503,76 @@
     });
   }
 
-  // Ordenacao instantanea por preco na vitrine
+  // Destaca item ativo no menu flutuante (Novidades / Vitrine / Categorias) e rola suavemente
+  function initHeaderNavActive() {
+    const pills = Array.from(document.querySelectorAll(".ax-pill-nav .ax-nav-pill[data-nav-key]"));
+    if (!pills.length) return;
+
+    const setActive = (key) => {
+      pills.forEach((el) => {
+        el.classList.toggle("is-active", el.dataset.navKey === key);
+      });
+    };
+
+    const syncFromLocation = () => {
+      if (window.location.pathname !== "/") return;
+      const hash = (window.location.hash || "").toLowerCase();
+      if (hash === "#vitrine" || hash === "#vitrine-ofertas" || window.location.search.includes("category=")) {
+        setActive("vitrine");
+      } else if (hash === "#categorias") {
+        setActive("categorias");
+      } else {
+        setActive("novidades");
+      }
+    };
+
+    pills.forEach((el) => {
+      el.addEventListener("click", (ev) => {
+        const key = el.dataset.navKey;
+        if (window.location.pathname === "/" && (key === "vitrine" || key === "categorias")) {
+          const target = document.getElementById(key);
+          if (target) {
+            ev.preventDefault();
+            setActive(key);
+            if (window.history && window.history.replaceState) {
+              window.history.replaceState(null, "", `#${key}`);
+            }
+            target.scrollIntoView({ behavior: "smooth", block: "start" });
+          }
+        }
+      });
+    });
+
+    window.addEventListener("hashchange", syncFromLocation);
+    syncFromLocation();
+  }
+  initHeaderNavActive();
+
+  // Ordenacao instantanea por preco mantendo cada categoria em sua propria linha
   const sortSelect = document.getElementById("catalog-sort");
   const productGrid = document.getElementById("product-grid");
   if (sortSelect && productGrid) {
     sortSelect.addEventListener("change", () => {
-      const cards = Array.from(productGrid.querySelectorAll(".product-card"));
       const mode = sortSelect.value;
-      cards.sort((a, b) => {
-        const pa = Number(a.dataset.price || 0);
-        const pb = Number(b.dataset.price || 0);
-        if (mode === "price-asc") return pa - pb;
-        if (mode === "price-desc") return pb - pa;
-        return Number(a.dataset.index || 0) - Number(b.dataset.index || 0);
+      const rowGrids = productGrid.querySelectorAll(".ax-category-row-grid");
+      const containers = rowGrids.length ? Array.from(rowGrids) : [productGrid];
+      containers.forEach((container) => {
+        const cards = Array.from(container.querySelectorAll(".product-card"));
+        cards.sort((a, b) => {
+          const pa = Number(a.dataset.price || 0);
+          const pb = Number(b.dataset.price || 0);
+          if (mode === "price_asc" || mode === "price-asc") return pa - pb;
+          if (mode === "price_desc" || mode === "price-desc") return pb - pa;
+          return Number(a.dataset.index || 0) - Number(b.dataset.index || 0);
+        });
+        cards.forEach((c) => container.appendChild(c));
       });
-      cards.forEach((c) => productGrid.appendChild(c));
     });
   }
 
   // Contador regressivo das ofertas do dia
   function initCountdown() {
-    const el = document.getElementById("akitem-countdown");
+    const el = document.getElementById("alphatrix-countdown") || document.getElementById("akitem-countdown");
     if (!el) return;
     let remainingSec = 4 * 3600 + 47 * 60 + 29;
     const tick = () => {
@@ -544,17 +609,21 @@
     els.forEach((el) => observer.observe(el));
   }
 
-  // Formulario de checkout
+  // Formulario de checkout (Retirada na loja + Mercado Pago Sandbox quando liberado)
   async function initCheckoutPage() {
     const form = document.getElementById("checkout-form");
-    if (!form) return;
+    const mpForm = document.getElementById("mp-checkout-form");
+    if (!form && !mpForm) return;
 
     const cart = await refreshCartBadge();
     const summaryEl = document.getElementById("checkout-items-summary");
     if (cart && summaryEl) {
       if (cart.items.length === 0) {
         summaryEl.textContent = "Seu carrinho está vazio.";
-        document.getElementById("checkout-submit-btn").disabled = true;
+        const subBtn = document.getElementById("checkout-submit-btn");
+        const mpBtn = document.getElementById("mp-checkout-submit-btn");
+        if (subBtn) subBtn.disabled = true;
+        if (mpBtn) mpBtn.disabled = true;
       } else {
         summaryEl.innerHTML = "";
         cart.items.forEach((it) => {
@@ -565,8 +634,8 @@
         });
       }
       document.getElementById("checkout-subtotal").textContent = formatBRL(cart.subtotal);
-      document.getElementById("checkout-shipping").textContent = formatBRL(cart.shipping_fee);
-      document.getElementById("checkout-total").textContent = formatBRL(cart.total_amount);
+      document.getElementById("checkout-shipping").textContent = "Grátis (Retirada)";
+      document.getElementById("checkout-total").textContent = formatBRL(cart.subtotal);
     }
 
     const checkoutIdempotencyKey =
@@ -574,26 +643,110 @@
         ? `chk-${crypto.randomUUID()}`
         : `chk-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
-    form.addEventListener("submit", async (e) => {
+    const mpModeSel = document.getElementById("mp_fulfillment_mode");
+    const mpAddrGroup = document.getElementById("mp-shipping-address-group");
+    if (mpModeSel && mpAddrGroup) {
+      const syncAddrVis = () => {
+        mpAddrGroup.hidden = mpModeSel.value !== "delivery";
+      };
+      syncAddrVis();
+      mpModeSel.addEventListener("change", syncAddrVis);
+    }
+
+    mpForm?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const feedback = document.getElementById("checkout-feedback");
+      const btn = document.getElementById("mp-checkout-submit-btn");
+      if (btn) btn.disabled = true;
+      try {
+        const mode = document.getElementById("mp_fulfillment_mode")?.value || "delivery";
+        const customerName = document.getElementById("mp_customer_name")?.value?.trim() || "";
+        const customerPhone = document.getElementById("mp_customer_phone")?.value?.trim() || "";
+        const phoneDigits = customerPhone.replace(/\D/g, "");
+        const shippingAddr = document.getElementById("mp_shipping_address")?.value?.trim() || "";
+        if (customerName.length < 2) {
+          throw new Error("Informe seu nome completo (mínimo 2 caracteres).");
+        }
+        if (phoneDigits.length < 8 || phoneDigits.length > 15) {
+          throw new Error("Informe um Telefone / WhatsApp válido com DDD (8 a 15 dígitos).");
+        }
+        if (mode === "delivery" && shippingAddr.length < 8) {
+          throw new Error("Informe o endereço completo de entrega (mínimo 8 caracteres).");
+        }
+        const order = await apiJson("/api/v1/checkout", {
+          method: "POST",
+          headers: { "Idempotency-Key": `mp-${checkoutIdempotencyKey}` },
+          body: JSON.stringify({
+            fulfillment_mode: mode,
+            customer_name: customerName,
+            customer_phone: customerPhone,
+            shipping_address: mode === "delivery" ? shippingAddr : null,
+            payment_method: "mercadopago_sandbox",
+          }),
+        });
+        await refreshCartBadge();
+        if (order.checkout_url) {
+          window.location.href = order.checkout_url;
+          return;
+        }
+        window.location.href = `/pedidos?mp_order=${encodeURIComponent(order.order_number)}&mp_result=pending`;
+      } catch (err) {
+        if (feedback) {
+          feedback.innerHTML = "";
+          const box = document.createElement("div");
+          box.className = "alert alert-error";
+          box.textContent = err.message;
+          feedback.appendChild(box);
+        }
+        if (btn) btn.disabled = false;
+      }
+    });
+
+    form?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const feedback = document.getElementById("checkout-feedback");
       const btn = document.getElementById("checkout-submit-btn");
       btn.disabled = true;
       try {
+        const customerNameEl = document.getElementById("customer_name");
+        const customerPhoneEl = document.getElementById("customer_phone");
+        if (!customerNameEl || !customerPhoneEl) {
+          throw new Error("Formulário desatualizado no navegador. Recarregue a página (F5) e tente novamente.");
+        }
+        const customerName = customerNameEl.value.trim();
+        const customerPhone = customerPhoneEl.value.trim();
+        const phoneDigits = customerPhone.replace(/\D/g, "");
+        if (customerName.length < 2) {
+          customerNameEl.focus();
+          throw new Error("Informe seu nome completo (mínimo de 2 caracteres) para enviar a reserva.");
+        }
+        if (phoneDigits.length < 8 || phoneDigits.length > 15) {
+          customerPhoneEl.focus();
+          throw new Error("Informe um Telefone / WhatsApp válido com DDD (ex.: 11999998888, mínimo 8 dígitos).");
+        }
+        const paymentMethod = document.getElementById("payment_method").value;
+        const notesVal = document.getElementById("notes")?.value?.trim() || null;
+
         const order = await apiJson("/api/v1/checkout", {
           method: "POST",
           headers: { "Idempotency-Key": checkoutIdempotencyKey },
           body: JSON.stringify({
-            shipping_address: document.getElementById("shipping_address").value,
-            payment_method: document.getElementById("payment_method").value,
-            notes: document.getElementById("notes").value || null,
+            fulfillment_mode: "store_pickup",
+            customer_name: customerName,
+            customer_phone: customerPhone,
+            payment_method: paymentMethod,
+            notes: notesVal,
           }),
         });
         await refreshCartBadge();
         feedback.innerHTML = "";
         const box = document.createElement("div");
         box.className = "alert alert-success";
-        box.textContent = `Pedido ${order.order_number} confirmado com sucesso! Total: ${formatBRL(order.total_amount)}. Estoque operacional atualizado.`;
+        const waSent = Number(order.staff_notification?.wuzapi_sent_count || 0) > 0;
+        const dispatchNote = waSent
+          ? "Setor de Vendas notificado no WhatsApp."
+          : "Pedido encaminhado ao setor de Vendas.";
+        box.textContent = `Reserva ${order.order_number} confirmada para retirada! Total na loja: ${formatBRL(order.total_amount)}. ${dispatchNote}`;
         feedback.appendChild(box);
         document.getElementById("checkout-root").style.display = "none";
         const link = document.createElement("a");
@@ -672,48 +825,24 @@
       if (enrollBox) enrollBox.hidden = !res.enrollment_required;
       if (res.enrollment_required) {
         const qrEl = document.getElementById("auth-2fa-qr");
-        const secEl = document.getElementById("auth-2fa-secret");
-        const recEl = document.getElementById("auth-2fa-recovery-list");
         if (qrEl && res.totp_qr_data_uri) qrEl.src = res.totp_qr_data_uri;
-        if (secEl) secEl.textContent = res.totp_manual_secret || "";
-        if (recEl) {
-          recEl.textContent = "";
-          (res.recovery_codes || []).forEach((code) => {
-            const chip = document.createElement("code");
-            chip.style.padding = "4px 6px";
-            chip.style.background = "#fff";
-            chip.style.border = "1px solid #dbe2ee";
-            chip.style.borderRadius = "6px";
-            chip.textContent = code;
-            recEl.appendChild(chip);
-          });
-        }
-        const copyBtn = document.getElementById("auth-2fa-copy-codes-btn");
         const dlBtn = document.getElementById("auth-2fa-download-codes-btn");
         const codes = res.recovery_codes || [];
-        if (copyBtn) {
-          copyBtn.onclick = async () => {
-            try {
-              await navigator.clipboard.writeText(codes.join("\n"));
-              copyBtn.textContent = "Códigos copiados!";
-              setTimeout(() => { copyBtn.textContent = "Copiar códigos"; }, 2200);
-            } catch {
-              copyBtn.textContent = "Copie os códigos acima";
-            }
-          };
-        }
         if (dlBtn) {
           dlBtn.onclick = () => {
-            const content = [
-              "AKITEM AI Commerce - Códigos de recuperação 2FA (uso único)",
-              "Guarde em local seguro:",
+            const lines = [
+              "ALPHATRIX AI Commerce - Backup 2FA",
+              "Escaneie o QR Code no aplicativo autenticador ou guarde este arquivo com segurança.",
+              res.totp_manual_secret ? `Chave secreta (TOTP): ${res.totp_manual_secret}` : "",
+              "",
+              "Códigos de recuperação (uso único):",
               ...codes,
-            ].join("\n");
-            const blob = new Blob([content + "\n"], { type: "text/plain;charset=utf-8" });
+            ].filter((line, idx) => idx === 3 || Boolean(line));
+            const blob = new Blob([lines.join("\n") + "\n"], { type: "text/plain;charset=utf-8" });
             const url = URL.createObjectURL(blob);
             const link = document.createElement("a");
             link.href = url;
-            link.download = "akitem-recovery-codes.txt";
+            link.download = "alphatrix-2fa-backup.txt";
             document.body.appendChild(link);
             link.click();
             link.remove();
@@ -741,7 +870,11 @@
             showCustomer2FA(res, loginForm.dataset.next || "/");
             return;
           }
-          window.location.href = loginForm.dataset.next || "/";
+          if (res.requires_2fa === false && res.access_token) {
+            window.location.href = loginForm.dataset.next || "/";
+            return;
+          }
+          throw new Error("Autenticação de dois fatores obrigatória para concluir o acesso.");
         } catch (err) {
           showAuthError(err.message);
         }
@@ -766,7 +899,11 @@
             showCustomer2FA(res, regForm.dataset.next || "/");
             return;
           }
-          window.location.href = regForm.dataset.next || "/";
+          if (res.requires_2fa === false && res.access_token) {
+            window.location.href = regForm.dataset.next || "/";
+            return;
+          }
+          throw new Error("Conclua a verificação de dois fatores para acessar sua conta.");
         } catch (err) {
           showAuthError(err.message);
         }
@@ -882,6 +1019,39 @@
       preloadNextSlide(idx);
     };
 
+    const railThumbs = Array.from(hero.querySelectorAll(".ax-rail-thumb"));
+    const glassSlides = Array.from(hero.querySelectorAll(".fig-hero-glass-slide"));
+
+    const syncExtendedHero = (activeIndex) => {
+      railThumbs.forEach((btn, i) => {
+        const isCurrent = i === activeIndex;
+        btn.classList.toggle("is-active", isCurrent);
+        btn.setAttribute("aria-current", isCurrent ? "true" : "false");
+      });
+      glassSlides.forEach((panel, i) => {
+        const isCurrent = i === activeIndex;
+        panel.classList.toggle("is-active", isCurrent);
+        panel.setAttribute("aria-hidden", isCurrent ? "false" : "true");
+      });
+    };
+
+    railThumbs.forEach((ctrl) => {
+      ctrl.addEventListener("click", () => {
+        const idx = Number(ctrl.dataset.slideTarget || 0);
+        goToSlide(idx);
+      });
+    });
+
+    if (typeof MutationObserver === "function" && stageItems.length > 0 && (railThumbs.length > 0 || glassSlides.length > 0)) {
+      const stageObserver = new MutationObserver(() => {
+        const activePos = stageItems.findIndex((el) => el.classList.contains("is-active"));
+        if (activePos >= 0) syncExtendedHero(activePos);
+      });
+      stageItems.forEach((el) => stageObserver.observe(el, { attributes: true, attributeFilter: ["class"] }));
+      const initialPos = stageItems.findIndex((el) => el.classList.contains("is-active"));
+      if (initialPos >= 0) syncExtendedHero(initialPos);
+    }
+
     [...thumbs, ...dots].forEach((ctrl) => {
       ctrl.addEventListener("click", () => {
         const idx = Number(ctrl.dataset.slideTarget || 0);
@@ -984,7 +1154,7 @@
     }
 
     // Sincroniza estado de favorito salvo localmente
-    const favStorageKey = "akitem_favorites";
+    const favStorageKey = "alphatrix_favorites";
     const readFavs = () => {
       try {
         const raw = window.localStorage.getItem(favStorageKey);
@@ -1099,16 +1269,17 @@
       }
     };
 
+    const studioBrand = modal.querySelector(".ak-studio-brand")?.textContent?.trim() || "LOJA";
     const openModal = (trigger) => {
       lastFocused = document.activeElement;
       const src = trigger.dataset.img || "/static/images/products/cafeteira-italiana-3-xicaras.png";
-      const title = trigger.dataset.title || "Produto AKITEM";
+      const title = trigger.dataset.title || `Produto ${studioBrand}`;
       const sku = trigger.dataset.sku || "";
       const accent = trigger.dataset.accent || "cozinha-cafe";
 
       resetTransform();
       modal.dataset.accent = accent;
-      if (skuEl) skuEl.textContent = sku ? "ESTÚDIO AKITEM · REF " + sku : "ESTÚDIO AKITEM";
+      if (skuEl) skuEl.textContent = sku ? `ESTÚDIO ${studioBrand} · REF ${sku}` : `ESTÚDIO ${studioBrand}`;
       if (titleEl) titleEl.textContent = title;
 
       modal.classList.add("is-loading");
@@ -1361,10 +1532,73 @@
     });
   }
 
+  function initReservationPage() {
+    const countdownEl = document.getElementById("resv-countdown-label");
+    if (countdownEl) {
+      let remaining = Number(countdownEl.dataset.resvRemaining || 0);
+      const renderClock = () => {
+        if (remaining <= 0) {
+          countdownEl.textContent = "Expirado";
+          return false;
+        }
+        const mins = Math.floor(remaining / 60);
+        const secs = remaining % 60;
+        countdownEl.textContent = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+        return true;
+      };
+      if (renderClock()) {
+        const timer = window.setInterval(() => {
+          remaining -= 1;
+          if (!renderClock()) {
+            window.clearInterval(timer);
+            window.location.reload();
+          }
+        }, 1000);
+      }
+    }
+
+    const payForm = document.getElementById("resv-pay-form");
+    payForm?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const resvCode = payForm.dataset.reservationCode;
+      const btn = document.getElementById("resv-pay-mp-btn");
+      const feedback = document.getElementById("resv-feedback");
+      if (!resvCode) return;
+      if (btn) btn.disabled = true;
+      try {
+        const customerName = document.getElementById("resv_customer_name")?.value?.trim() || null;
+        const customerPhone = document.getElementById("resv_customer_phone")?.value?.trim() || null;
+        const result = await apiJson(`/api/v1/reservations/${encodeURIComponent(resvCode)}/pay`, {
+          method: "POST",
+          body: JSON.stringify({
+            customer_name: customerName,
+            customer_phone: customerPhone,
+            payment_method: "mercadopago_sandbox",
+          }),
+        });
+        if (result.checkout_url) {
+          window.location.href = result.checkout_url;
+          return;
+        }
+        window.location.reload();
+      } catch (err) {
+        if (feedback) {
+          feedback.innerHTML = "";
+          const box = document.createElement("div");
+          box.className = "alert alert-error";
+          box.textContent = err.message;
+          feedback.appendChild(box);
+        }
+        if (btn) btn.disabled = false;
+      }
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     refreshCartBadge();
     renderCartPage();
     initCheckoutPage();
+    initReservationPage();
     initAuthForms();
     initCountdown();
     initScrollReveal();

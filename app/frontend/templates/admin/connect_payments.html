@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+{% set _cfg = store_cfg if store_cfg is defined and store_cfg else {} %}
+{% set _brand_name = _cfg.get('store_name', 'ALPHATRIX') %}
+{% set _brand_tagline = _cfg.get('tagline', 'Curadoria & Inovação') %}
+{% set _tokens = _cfg.get('theme_tokens', {}) %}
+{% set _brand_mark = _tokens.get('logo_mark', _brand_name[:2].upper()) %}
+{% set _logo_url = _cfg.get('logo_url') or _tokens.get('logo_url') or '' %}
+{% set _favicon_url = _cfg.get('favicon_url') or _tokens.get('favicon_url') or _logo_url or '/static/images/favicon.svg' %}
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" id="site-favicon-link" href="{{ _favicon_url }}" />
+  <title>Conectar Pagamentos (Mercado Pago) — {{ _brand_name }}</title>
+  <link rel="stylesheet" href="/static/css/admin.css?v=20261221-ax11" />
+  <style>
+    :root {
+      --ax-primary: {{ _tokens.get('primary_color', '#0f1115') }};
+      --ax-secondary: {{ _tokens.get('secondary_color', '#252932') }};
+      --ax-accent: {{ _tokens.get('accent_color', '#ff4d00') }};
+      --ax-accent-end: {{ _tokens.get('accent_end_color', _tokens.get('accent_color', '#ff7a1a')) }};
+      --ax-accent-hover: {{ _tokens.get('accent_hover_color', _tokens.get('accent_color', '#d94100')) }};
+      --ax-accent-contrast: {{ _tokens.get('accent_contrast_color', '#ffffff') }};
+      --ax-accent-gradient: linear-gradient(135deg, var(--ax-accent) 0%, var(--ax-accent-end) 100%);
+      --ax-accent-gradient-hover: linear-gradient(135deg, var(--ax-accent-hover) 0%, var(--ax-accent) 100%);
+      --ax-accent-glow: color-mix(in srgb, var(--ax-accent) 34%, transparent);
+      --ax-accent-soft: color-mix(in srgb, var(--ax-accent) 14%, transparent);
+      --ax-bg: {{ _tokens.get('bg_color', '#eceff4') }};
+      --ax-surface: {{ _tokens.get('surface_color', '#ffffff') }};
+      --ax-text: {{ _tokens.get('text_color', '#0f1115') }};
+      --ax-text-muted: {{ _tokens.get('text_muted_color', '#556070') }};
+    }
+  </style>
+</head>
+<body class="admin-body">
+  <div class="admin-login-wrap" style="padding:24px;">
+    <div class="admin-login-card" style="max-width:{{ '680px' if is_admin_logged_in else '460px' }};width:100%;">
+      <div class="admin-brand" style="margin-bottom:10px;">
+        {% if _logo_url %}
+          <img src="{{ _logo_url }}" alt="{{ _brand_name }}" class="admin-brand-img" />
+        {% else %}
+          <span class="admin-brand-mark">{{ _brand_mark }}</span>
+        {% endif %}
+        <span class="admin-brand-name" style="color:var(--ak-blue);">{{ _brand_name }}</span>
+        <span class="admin-badge" style="color:var(--ink);border-color:var(--border);background:var(--surface-alt);">Pagamentos &amp; Sandbox</span>
+      </div>
+
+      {% if not is_admin_logged_in %}
+        <p style="color:var(--muted);font-size:0.9rem;margin:0 0 18px;">
+          Entre com sua conta administrativa para vincular a conta do <strong>Mercado Pago</strong> desta loja com 1 clique e ativar o modo Sandbox ou Produção.
+        </p>
+
+        {% if current_user and not (current_user.role in ('admin', 'company_admin', 'super_admin')) %}
+          <div style="padding:12px;border-radius:10px;background:#fef2f2;color:#991b1b;font-size:0.86rem;font-weight:700;margin-bottom:16px;">
+            Você está autenticado como cliente ({{ current_user.email }}). Saia e entre com a conta administradora da loja para vincular o Mercado Pago.
+          </div>
+        {% endif %}
+
+        <div id="cp-login-alert" style="margin-bottom:12px;font-size:0.86rem;font-weight:700;"></div>
+
+        {% if needs_admin_setup %}
+          <form id="cp-setup-form">
+            <div style="margin-bottom:12px;">
+              <label for="cp-setup-name" class="admin-label">Nome completo do gestor</label>
+              <input type="text" id="cp-setup-name" class="admin-input" required minlength="2" placeholder="Seu nome" />
+            </div>
+            <div style="margin-bottom:12px;">
+              <label for="cp-setup-email" class="admin-label">E-mail administrativo</label>
+              <input type="email" id="cp-setup-email" class="admin-input" required placeholder="gestor@sualoja.com" />
+            </div>
+            <div style="margin-bottom:16px;">
+              <label for="cp-setup-password" class="admin-label">Senha (mín. 8 caracteres, letra e número)</label>
+              <input type="password" id="cp-setup-password" class="admin-input" required minlength="8" placeholder="••••••••" />
+            </div>
+            <button type="submit" class="admin-btn admin-btn-primary" style="width:100%;padding:12px;">
+              Criar Acesso e Continuar para Mercado Pago
+            </button>
+          </form>
+        {% else %}
+          <form id="cp-login-form">
+            <div style="margin-bottom:12px;">
+              <label for="cp-login-email" class="admin-label">E-mail administrativo</label>
+              <input type="email" id="cp-login-email" class="admin-input" required placeholder="gestor@sualoja.com" />
+            </div>
+            <div style="margin-bottom:16px;">
+              <label for="cp-login-password" class="admin-label">Senha</label>
+              <input type="password" id="cp-login-password" class="admin-input" required placeholder="••••••••" />
+            </div>
+            <button type="submit" class="admin-btn admin-btn-primary" style="width:100%;padding:12px;">
+              Entrar e Vincular Mercado Pago
+            </button>
+          </form>
+        {% endif %}
+
+        <div id="cp-2fa-panel" hidden>
+          <div id="cp-2fa-enroll-box" hidden style="margin-bottom:14px;padding:14px;border:1px solid var(--border);border-radius:12px;background:#f8fafc;">
+            <p style="margin:0 0 8px;font-size:0.86rem;font-weight:800;color:var(--ak-blue);">
+              Configurar 2FA da Conta Administrativa
+            </p>
+            <div style="text-align:center;margin-bottom:10px;">
+              <img id="cp-2fa-qr" alt="QR Code 2FA" style="width:160px;height:160px;border-radius:8px;border:1px solid var(--border);background:#fff;padding:6px;" />
+            </div>
+            <div style="text-align:center;">
+              <button type="button" id="cp-2fa-download-btn" class="admin-btn admin-btn-ghost" style="padding:8px 14px;font-size:0.8rem;">
+                ⬇️ Baixar Chaves e Códigos (.txt)
+              </button>
+            </div>
+          </div>
+          <form id="cp-2fa-form">
+            <div style="margin-bottom:14px;">
+              <label for="cp-2fa-code" class="admin-label">Código 2FA (6 dígitos ou código .txt)</label>
+              <input type="text" id="cp-2fa-code" class="admin-input" required autocomplete="one-time-code" placeholder="000000" />
+            </div>
+            <button type="submit" class="admin-btn admin-btn-primary" style="width:100%;padding:12px;">
+              Validar 2FA e Abrir Conexão Mercado Pago
+            </button>
+          </form>
+        </div>
+
+        <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border);display:flex;justify-content:space-between;font-size:0.8rem;color:var(--muted);">
+          <span>Conexão segura OAuth2 + 2FA</span>
+          <a href="/" style="color:var(--ak-blue);font-weight:800;">← Ir para Loja</a>
+        </div>
+
+      {% else %}
+        <div class="integration-head" style="margin-top:6px;">
+          <div>
+            <h1 style="margin:0 0 4px;font-size:1.25rem;color:var(--ak-blue);">Integração Mercado Pago da Loja</h1>
+            <p class="admin-card-sub" style="margin:0;">Vincule sua conta Mercado Pago sem copiar chaves manualmente ou ative o Sandbox para testar o checkout.</p>
+          </div>
+          <span class="status-pill {{ 'approved' if mp_status.connected else 'pickup' }}" id="cp-mp-status-pill">
+            {% if mp_status.connected %}
+              {{ 'Sandbox Ativo ✓' if mp_status.sandbox_enabled else 'Conectado ✓' }}
+            {% else %}
+              Desconectado
+            {% endif %}
+          </span>
+        </div>
+
+        <div id="cp-mp-feedback" style="margin:10px 0;font-size:0.86rem;font-weight:700;"></div>
+
+        <div style="padding:14px;border:1px solid var(--border);border-radius:14px;background:#f8fafc;margin-bottom:16px;">
+          <div class="integration-meta-row">
+            <span>Conta recebedora vinculada:</span>
+            <strong id="cp-mp-collector">
+              {{ (mp_status.collector_nickname or mp_status.collector_email) if mp_status.connected else 'Nenhuma conta vinculada' }}
+            </strong>
+          </div>
+          <div class="integration-meta-row">
+            <span>Modo de operação:</span>
+            <strong id="cp-mp-mode">{{ mp_status.connection_mode or 'Não conectado' }}</strong>
+          </div>
+          <div class="integration-meta-row">
+            <span>Checkout Online na loja (/checkout):</span>
+            <strong id="cp-mp-checkout-state">
+              {{ 'Liberado' if mp_status.checkout_enabled else 'Bloqueado (em desenvolvimento)' }}
+            </strong>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:16px;">
+          <button type="button" id="cp-mp-oauth-btn" class="admin-btn admin-btn-primary" style="width:100%;padding:13px;font-size:0.95rem;">
+            🔗 Entrar com Mercado Pago (Conectar Conta do Cliente)
+          </button>
+
+          {% if mp_status.local_sandbox_allowed %}
+            <button type="button" id="cp-mp-local-sandbox-btn" class="admin-btn admin-btn-ghost" style="width:100%;padding:11px;">
+              🧪 Ativar Projeção Sandbox Local (Testar Checkout Agora)
+            </button>
+          {% endif %}
+        </div>
+
+        <div id="cp-mp-controls" {% if not mp_status.connected %}hidden{% endif %} style="padding:14px;border:1px solid var(--border);border-radius:14px;margin-bottom:16px;">
+          <label style="display:flex;align-items:center;gap:8px;font-size:0.88rem;font-weight:700;cursor:pointer;margin-bottom:10px;">
+            <input type="checkbox" id="cp-mp-sandbox-toggle" {% if mp_status.sandbox_enabled %}checked{% endif %} />
+            Modo Sandbox (usar sandbox_init_point e testes sem cobrança real)
+          </label>
+          <label style="display:flex;align-items:center;gap:8px;font-size:0.88rem;font-weight:700;cursor:pointer;margin-bottom:12px;">
+            <input type="checkbox" id="cp-mp-checkout-toggle" {% if mp_status.checkout_enabled %}checked{% endif %} />
+            Liberar pagamento Mercado Pago no /checkout da loja
+          </label>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" id="cp-mp-save-settings-btn" class="admin-btn admin-btn-primary">💾 Salvar Preferências</button>
+            <button type="button" id="cp-mp-disconnect-btn" class="admin-btn admin-btn-danger">Desconectar Conta</button>
+          </div>
+        </div>
+
+        <details class="admin-details" style="margin-bottom:16px;">
+          <summary>
+            <span>⚙️ Opcional: Conectar via Access Token Sandbox (TEST-...)</span>
+            <span style="font-size:0.8rem;color:var(--muted);">Expandir ▾</span>
+          </summary>
+          <form id="cp-mp-token-form" style="margin-top:12px;">
+            <div style="margin-bottom:10px;">
+              <label class="admin-label" for="cp-mp-access-token">Access Token Sandbox / Usuário de Teste</label>
+              <input type="password" id="cp-mp-access-token" class="admin-input" required placeholder="TEST-..." autocomplete="off" />
+            </div>
+            <div style="margin-bottom:10px;">
+              <label class="admin-label" for="cp-mp-webhook-secret">Webhook Secret (opcional para validar x-signature)</label>
+              <input type="password" id="cp-mp-webhook-secret" class="admin-input" placeholder="Segredo do webhook Mercado Pago" autocomplete="off" />
+            </div>
+            <button type="submit" class="admin-btn admin-btn-ghost">Salvar Access Token Sandbox</button>
+          </form>
+        </details>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding-top:14px;border-top:1px solid var(--border);font-size:0.84rem;">
+          <a href="/admin" style="color:var(--ak-blue);font-weight:800;">← Ir para Painel Admin Completo</a>
+          <a href="/checkout" style="color:var(--ak-blue);font-weight:800;">Testar /checkout na Loja →</a>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+  <script src="/static/js/connect_payments.js?v=20261216-ax2" defer></script>
+</body>
+</html>

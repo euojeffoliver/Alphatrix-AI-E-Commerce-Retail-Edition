@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% set _cfg = store_cfg if store_cfg is defined and store_cfg else {} %}
+{% set _brand_name = _cfg.get('store_name', 'ALPHATRIX') %}
+{% block title %}Mercado Pago Sandbox — Pedido {{ order.order_number }}{% endblock %}
+
+{% block content %}
+<div class="container" style="margin-top:28px;margin-bottom:56px;">
+  <div class="panel" style="max-width:680px;margin:0 auto;">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid var(--border);padding-bottom:14px;margin-bottom:16px;">
+      <div>
+        <span style="display:inline-block;padding:4px 10px;border-radius:999px;background:#fef3c7;color:#92400e;font-size:0.74rem;font-weight:800;">
+          MODO SANDBOX — AMBIENTE DE TESTES
+        </span>
+        <h1 style="margin:6px 0 2px;font-size:1.35rem;color:var(--ak-blue);">Mercado Pago Sandbox</h1>
+        <p style="margin:0;font-size:0.86rem;color:var(--ink-muted);">
+          Pedido <strong>{{ order.order_number }}</strong> · Recebedor: {{ mp_ready.collector_label or _brand_name }}
+        </p>
+      </div>
+      <div style="text-align:right;">
+        <div style="font-size:0.78rem;color:var(--ink-muted);">Total a pagar (Sandbox)</div>
+        <strong style="font-size:1.4rem;color:var(--ak-blue);">R$ {{ "%.2f"|format(order.total_amount)|replace(".", ",") }}</strong>
+      </div>
+    </div>
+
+    <div id="mp-sandbox-feedback"></div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px;align-items:center;margin-bottom:18px;">
+      <div style="text-align:center;padding:16px;border:1px solid var(--border);border-radius:16px;background:#f8fafc;">
+        <img src="{{ pix_qr_uri }}" alt="QR Code PIX Sandbox" style="width:170px;height:170px;border-radius:10px;background:#fff;padding:6px;border:1px solid var(--border);" />
+        <p style="margin:8px 0 0;font-size:0.78rem;color:var(--ink-muted);">QR Code PIX simulado em Sandbox</p>
+      </div>
+
+      <div>
+        <h3 style="margin:0 0 8px;font-size:1rem;color:var(--ak-blue);">Resumo do Pedido</h3>
+        <p style="margin:0 0 10px;font-size:0.86rem;color:var(--ink-muted);">
+          Status atual: <strong id="mp-sandbox-order-status">{{ order.status }} ({{ order.payment_status }})</strong>
+        </p>
+        <p style="margin:0 0 14px;font-size:0.84rem;color:var(--ink-muted);">
+          Nenhuma cobrança real é realizada neste ambiente. Escolha o resultado de teste abaixo para validar o retorno e o estoque:
+        </p>
+        <div style="display:flex;flex-direction:column;gap:10px;" id="mp-sandbox-actions" data-order-number="{{ order.order_number }}">
+          <button type="button" class="btn btn-primary js-mp-sim-btn" data-decision="approved" data-method="pix">
+            ✅ Simular Pagamento PIX Aprovado
+          </button>
+          <button type="button" class="btn btn-yellow js-mp-sim-btn" data-decision="approved" data-method="credit_card">
+            💳 Simular Cartão de Crédito Aprovado
+          </button>
+          <button type="button" class="btn btn-outline js-mp-sim-btn" data-decision="rejected" data-method="credit_card">
+            ✕ Simular Pagamento Recusado (Devolver Estoque)
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div style="padding-top:12px;border-top:1px solid var(--border);display:flex;justify-content:space-between;font-size:0.86rem;">
+      <a href="/pedidos" style="color:var(--ak-blue);font-weight:700;">Ver Meus Pedidos</a>
+      <a href="/" style="color:var(--ink-muted);font-weight:700;">Voltar à Loja</a>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/mp_sandbox.js?v=20261216-ax1" defer></script>
+{% endblock %}

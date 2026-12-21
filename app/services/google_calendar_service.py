@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta, timezone
 import logging
+import threading
+import time as _time_mod
 from typing import Any
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
@@ -33,6 +35,20 @@ _GOOGLE_AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth"
 _GOOGLE_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token"
 _GOOGLE_USERINFO_ENDPOINT = "https://www.googleapis.com/oauth2/v2/userinfo"
 _GOOGLE_CALENDAR_API = "https://www.googleapis.com/calendar/v3"
+_FREEBUSY_CACHE_TTL_SECONDS = 45.0
+_FREEBUSY_CACHE_LOCK = threading.RLock()
+_FREEBUSY_CACHE: dict[tuple[str, str], tuple[float, list[tuple[datetime, datetime]]]] = {}
+
+
+def clear_google_busy_cache(target_date: date | None = None) -> None:
+    """Limpa cache FreeBusy apos criacao/cancelamento de eventos no Google Calendar."""
+    with _FREEBUSY_CACHE_LOCK:
+        if target_date is None:
+            _FREEBUSY_CACHE.clear()
+        else:
+            date_iso = target_date.isoformat()
+            for key in [k for k in _FREEBUSY_CACHE if k[1] == date_iso]:
+                _FREEBUSY_CACHE.pop(key, None)
 
 _GOOGLE_SCOPES = (
     "https://www.googleapis.com/auth/calendar.events "
@@ -271,6 +287,14 @@ def list_google_busy_slots(
     if conn is None:
         return []
 
+    cache_key = (conn.calendar_id, target_date.isoformat())
+    if transport is None:
+        mono_now = _time_mod.monotonic()
+        with _FREEBUSY_CACHE_LOCK:
+            cached = _FREEBUSY_CACHE.get(cache_key)
+            if cached is not None and cached[0] > mono_now:
+                return list(cached[1])
+
     tz = _store_tz(settings)
     day_start_local = datetime.combine(target_date, time(0, 0), tzinfo=tz)
     day_end_local = day_start_local + timedelta(days=1)
@@ -311,6 +335,11 @@ def list_google_busy_slots(
                     datetime(e_local.year, e_local.month, e_local.day, e_local.hour, e_local.minute, tzinfo=timezone.utc),
                 )
             )
+        if transport is None:
+            with _FREEBUSY_CACHE_LOCK:
+                if len(_FREEBUSY_CACHE) > 256:
+                    _FREEBUSY_CACHE.clear()
+                _FREEBUSY_CACHE[cache_key] = (_time_mod.monotonic() + _FREEBUSY_CACHE_TTL_SECONDS, list(intervals))
         return intervals
     except Exception as exc:
         logger.warning("Google Calendar FreeBusy check skipped: %s", exc)
@@ -343,7 +372,7 @@ def create_or_update_delivery_event(
 
     comp = (company_name or "").strip() or "Fornecedor"
     desc_lines = [
-        f"Agendamento AKITEM #{delivery.id}",
+        f"Agendamento ALPHATRIX #{delivery.id}",
         f"Empresa: {comp}",
         f"Entregador: {(driver_name or '').strip() or 'Não informado'}",
         f"Volumes/Itens: {(item_quantity or '').strip() or 'A conferir'}",
@@ -351,7 +380,7 @@ def create_or_update_delivery_event(
         "Obrigatório: Conferir Nota Fiscal no recebimento.",
     ]
     event_body: dict[str, Any] = {
-        "summary": f"Recebimento AKITEM #{delivery.id} — {comp}",
+        "summary": f"Recebimento ALPHATRIX #{delivery.id} — {comp}",
         "location": delivery.address,
         "description": "\n".join(desc_lines),
         "start": {"dateTime": start_local.isoformat(), "timeZone": settings.google_calendar_timezone},
@@ -399,6 +428,7 @@ def create_or_update_delivery_event(
             db.refresh(delivery)
         else:
             db.flush()
+        clear_google_busy_cache(delivery.scheduled_start.date())
         return {
             "synced": True,
             "status": "synced",
@@ -448,6 +478,7 @@ def cancel_google_delivery_event(
                 db.commit()
             else:
                 db.flush()
+            clear_google_busy_cache(delivery.scheduled_start.date())
             return True
     except Exception as exc:
         logger.warning("Erro ao cancelar evento Google %s: %s", delivery.google_event_id, exc)

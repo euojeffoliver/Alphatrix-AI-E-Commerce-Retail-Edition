@@ -1,11 +1,12 @@
 # ==============================================================================
-# AKITEM AI Commerce — .gitignore focado em seguranca maxima antes do deploy
+# ALPHATRIX AI Commerce — .gitignore focado em seguranca maxima antes do deploy
 # ==============================================================================
 
 # --- Segredos, credenciais, chaves privadas e variaveis de ambiente ---
 .env
 .env.*
 !.env.example
+!.env.*.example
 !.env.template
 *.pem
 *.key
@@ -56,6 +57,10 @@ data/vector_store/*
 !data/vector_store/.gitkeep
 data/uploads/*
 !data/uploads/.gitkeep
+data/objects/*
+!data/objects/.gitkeep
+data/storage/*
+!data/storage/.gitkeep
 *.pdf
 !docs/catalogo_demo_akitem.pdf
 *.faiss

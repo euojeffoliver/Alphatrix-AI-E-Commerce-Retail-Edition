@@ -11,7 +11,8 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Protocol
 
 from langchain_core.language_models import BaseChatModel
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from app.agents.base import extract_phone
@@ -20,6 +21,8 @@ from app.agents.graph import build_multi_agent_graph
 from app.agents.sales_agent import format_downsell_proposal
 from app.agents.state import AgentRuntime, AgentState
 from app.config import Settings, get_settings
+from app.core.channels.approval_handler import parse_whatsapp_approval_command
+from app.core.channels.manager_gate import resolve_verified_channel_manager
 from app.database.models import Conversation, Customer, HumanHandoff, Message, Product, User
 from app.exceptions import (
     AuthorizationError,
@@ -48,10 +51,16 @@ from app.agents.session_memory import (
 from app.rag.rag_service import RagService
 from app.services import operations_service
 from app.services.llm_factory import classify_gemini_error, get_chat_model
+from app.services.rbac_service import is_admin_role
 from app.tools.registry import ToolContext
 
 logger = logging.getLogger(__name__)
 _SAFE_SESSION_ID_RE = re.compile(r"^[A-Za-z0-9_-]{3,128}$")
+_WEB_CHANNELS = frozenset({"web_whatsapp_sim", "web"})
+_EXTERNAL_SESSION_PREFIXES = ("wuzapi_", "meta_", "evo_", "ig_")
+_EXTERNAL_CHANNELS = frozenset(
+    {"whatsapp", "whatsapp_wuzapi", "whatsapp_meta", "whatsapp_evolution", "instagram"}
+)
 
 
 @dataclass
@@ -65,6 +74,16 @@ class ChannelEnvelope:
     media_path: str | None = None
     media_context: dict[str, Any] = field(default_factory=dict)
     metadata: dict[str, Any] = field(default_factory=dict)
+    sender_phone_e164: str | None = None
+    sender_external_id: str | None = None
+    media_bytes: bytes | None = None
+    media_mime_type: str | None = None
+    media_filename: str | None = None
+    storage: Any = None
+    vision_provider: Any = None
+    copy_provider: Any = None
+    image_provider: Any = None
+    whatsapp_sender: Any = None
 
 
 class ChannelAdapter(Protocol):
@@ -83,11 +102,13 @@ class WebWhatsAppSimAdapter:
     channel_name = "web_whatsapp_sim"
 
     def normalize_incoming(self, raw_payload: dict[str, Any]) -> ChannelEnvelope:
-        # Rota publica de texto nunca aceita `modality` ou `media_context` arbitrarios do cliente
+        # Rota publica de texto nunca aceita canais externos privilegiados nem `media_context` arbitrarios
+        raw_chan = str(raw_payload.get("channel") or self.channel_name).strip()
+        safe_chan = raw_chan if raw_chan in {"web_whatsapp_sim", "web"} else self.channel_name
         return ChannelEnvelope(
             text=str(raw_payload.get("message", "")).strip(),
             session_id=raw_payload.get("session_id"),
-            channel=str(raw_payload.get("channel") or self.channel_name),
+            channel=safe_chan,
             modality="text",
             media_path=None,
             media_context={},
@@ -149,9 +170,15 @@ class ChatService:
         user: User | None,
     ) -> Conversation:
         raw_sid = (session_id or "").strip()
+        is_web_channel = (channel or "").strip().lower() in _WEB_CHANNELS
         if raw_sid:
             if not _SAFE_SESSION_ID_RE.match(raw_sid):
                 raise DomainValidationError("Invalid session_id format")
+            # Bloqueia sequestro de sessoes de canais externos (WhatsApp/Instagram) a partir do chat web
+            if is_web_channel and raw_sid.lower().startswith(_EXTERNAL_SESSION_PREFIXES):
+                raise AuthorizationError(
+                    "Sessões de canais externos não podem ser acessadas pelo chat web."
+                )
             resolved_session = raw_sid
         else:
             resolved_session = f"wa-{secrets.token_urlsafe(18)}"
@@ -160,9 +187,19 @@ class ChatService:
             select(Conversation).where(Conversation.session_id == resolved_session)
         )
 
+        # Bloqueia acesso ou apropriacao de conversa externa existente a partir do chat web
+        if (
+            conversation is not None
+            and is_web_channel
+            and (conversation.channel or "").strip().lower() in _EXTERNAL_CHANNELS
+        ):
+            raise AuthorizationError(
+                "Sessões de canais externos não podem ser acessadas pelo chat web."
+            )
+
         # BOLA/IDOR defense: prevent unauthorized actors from hijacking an authenticated user's session
         if conversation is not None and conversation.user_id is not None:
-            if user is None or (user.id != conversation.user_id and user.role != "admin"):
+            if user is None or (user.id != conversation.user_id and not is_admin_role(user.role)):
                 raise AuthorizationError(
                     "You do not have permission to access or post to this conversation session"
                 )
@@ -181,16 +218,29 @@ class ChatService:
                 customer_id=customer_id,
                 status="active",
             )
-            db.add(conversation)
-            db.commit()
-            db.refresh(conversation)
-            return conversation
+            try:
+                db.add(conversation)
+                db.flush()
+                return conversation
+            except IntegrityError:
+                db.rollback()
+                conversation = db.scalar(
+                    select(Conversation).where(Conversation.session_id == resolved_session)
+                )
+                if conversation is None:
+                    raise
+                if conversation.user_id is not None and (
+                    user is None or (user.id != conversation.user_id and not is_admin_role(user.role))
+                ):
+                    raise AuthorizationError(
+                        "You do not have permission to access or post to this conversation session"
+                    )
 
         if user is not None and conversation.user_id is None:
             conversation.user_id = user.id
             if customer_id is not None and conversation.customer_id is None:
                 conversation.customer_id = customer_id
-            db.commit()
+            db.flush()
 
         return conversation
 
@@ -268,7 +318,7 @@ class ChatService:
             "ttl_remaining_seconds": memory_snapshot.get("ttl_remaining_seconds", 0),
         }
 
-        # Persist incoming user message
+        # Persist incoming user message in current turn transaction (committed at turn end)
         user_msg = Message(
             conversation_id=conversation.id,
             sender="user",
@@ -278,14 +328,14 @@ class ChatService:
             metadata_json={"media_context": envelope.media_context} if envelope.media_context else {},
         )
         db.add(user_msg)
-        db.commit()
+        db.flush()
 
         # Barra tentativas de prompt injection ou extracao de credenciais antes de acionar a IA
         if is_prompt_attack_or_secret_probe(envelope.text):
             safe_refusal = (
                 "Por motivos de segurança, não posso exibir configurações internas, chaves de acesso "
                 "ou alterar minhas regras de atendimento. Posso ajudar você com produtos, preços, "
-                "estoque, entregas ou trocas da AKITEM!"
+                "estoque, entregas ou trocas da ALPHATRIX!"
             )
             conversation.current_agent = "orchestrator"
             db.add(
@@ -314,16 +364,72 @@ class ChatService:
                 cart_token=cart_token,
             )
 
+        # Identificacao autoritativa de gestor apenas via vinculo verificado no backend (nunca por texto)
+        resolved_sender_phone = envelope.sender_phone_e164 or (
+            str(sender_phone) if sender_phone else None
+        )
+        verified_manager = resolve_verified_channel_manager(
+            db,
+            channel=envelope.channel,
+            sender_phone_e164=resolved_sender_phone,
+            sender_external_id=envelope.sender_external_id,
+        )
+
+        # Bloqueia comandos de aprovacao/rejeicao enviados por remetente sem vinculo WhatsApp verificado
+        if parse_whatsapp_approval_command(envelope.text) is not None and verified_manager is None:
+            denied_msg = (
+                "Acesso negado: apenas um gestor com vínculo WhatsApp verificado e permissão de "
+                "publicação pode aprovar ou rejeitar itens do catálogo."
+            )
+            conversation.current_agent = "orchestrator"
+            db.add(
+                Message(
+                    conversation_id=conversation.id,
+                    sender="agent",
+                    agent_name="orchestrator",
+                    modality="text",
+                    content=denied_msg,
+                    metadata_json={"security_blocked": True, "reason": "unverified_approval_attempt"},
+                )
+            )
+            db.commit()
+            return ChatMessageResponse(
+                session_id=conversation.session_id,
+                channel=conversation.channel,
+                intent="security_guardrail",
+                assigned_agent="orchestrator",
+                agent_trace=["orchestrator"],
+                execution_status="completed",
+                response=denied_msg,
+                tool_results=[],
+                rag_sources=[],
+                requires_human_handoff=False,
+                handoff_id=None,
+                cart_token=cart_token,
+            )
+
         tool_ctx = ToolContext(
             db=db,
             rag_service=self.rag_service,
             session_id=conversation.session_id,
             cart_token=cart_token,
-            user=user,
+            user=verified_manager.user if verified_manager is not None else user,
             customer_id=conversation.customer_id,
             conversation_id=conversation.id,
             google_transport=google_transport,
             wuzapi_transport=wuzapi_transport,
+            settings=self.settings,
+            storage=envelope.storage,
+            channel=envelope.channel,
+            sender_phone_e164=resolved_sender_phone,
+            verified_manager=verified_manager,
+            media_bytes=envelope.media_bytes,
+            media_mime_type=envelope.media_mime_type,
+            media_filename=envelope.media_filename,
+            vision_provider=envelope.vision_provider,
+            copy_provider=envelope.copy_provider,
+            image_provider=envelope.image_provider,
+            whatsapp_sender=envelope.whatsapp_sender,
         )
         strict_llm = self._use_configured_llm and self._injected_llm is None
         runtime = AgentRuntime(
@@ -338,8 +444,9 @@ class ChatService:
             "session_id": conversation.session_id,
             "channel": conversation.channel,
             "customer_id": conversation.customer_id,
-            "user_id": user.id if user else None,
+            "user_id": user.id if user else (verified_manager.user.id if verified_manager else None),
             "cart_token": cart_token,
+            "is_verified_manager": verified_manager is not None,
             "messages": history_dicts,
             "working_memory": working_memory,
             "current_message": envelope.text,
@@ -372,7 +479,7 @@ class ChatService:
                 details={"model": self.settings.gemini_llm_model},
             )
         raw_reply_text = raw_text or (
-            "Recebi sua mensagem. Como posso ajudar você hoje na AKITEM?"
+            "Recebi sua mensagem. Como posso ajudar você hoje na ALPHATRIX?"
         )
         reply_text = sanitize_ai_output(raw_reply_text, self.settings)
         assigned_agent = str(final_state.get("assigned_agent") or "orchestrator")
@@ -433,6 +540,11 @@ class ChatService:
                         discussed_products.append(entry)
             elif tname in {"add_to_cart", "create_reservation"}:
                 entities_patch["last_action"] = "converted"
+                if tname == "create_reservation":
+                    if data.get("reservation_code"):
+                        entities_patch["last_reservation_code"] = data["reservation_code"]
+                    if data.get("customer_phone"):
+                        entities_patch["last_reservation_phone"] = data["customer_phone"]
         if discussed_products:
             entities_patch["discussed_products"] = discussed_products[-6:]
         # Caso o produto tenha vindo apenas do PDF, tenta casar com item equivalente da vitrine
@@ -445,7 +557,19 @@ class ChatService:
                 ).lower()
 
             combined_turn = _fold(f"{envelope.text} {reply_text}")
-            for prod_row in db.scalars(select(Product).where(Product.is_active.is_(True))).all():
+            lookup_tokens = [tok for tok in re.findall(r"[a-z0-9-]{3,}", combined_turn)][:5]
+            prod_stmt = select(Product).where(Product.is_active.is_(True))
+            if lookup_tokens:
+                prod_stmt = prod_stmt.where(
+                    or_(
+                        *[
+                            clause
+                            for tok in lookup_tokens
+                            for clause in (Product.sku.ilike(f"%{tok}%"), Product.name.ilike(f"%{tok}%"))
+                        ]
+                    )
+                )
+            for prod_row in db.scalars(prod_stmt.order_by(Product.is_featured.desc()).limit(25)).all():
                 if _fold(prod_row.name) in combined_turn or _fold(prod_row.sku) in combined_turn:
                     entities_patch["last_product_id"] = prod_row.id
                     entities_patch["last_product_sku"] = prod_row.sku
@@ -533,6 +657,7 @@ class ChatService:
         *,
         payload: ReceivingScheduleRequest,
         requesting_user: User | None = None,
+        idempotency_key: str | None = None,
         google_transport: Any = None,
         wuzapi_transport: Any = None,
     ) -> ReceivingScheduleResponse:
@@ -549,7 +674,7 @@ class ChatService:
             )
             if target_conv is not None and target_conv.user_id is not None:
                 if requesting_user is None or (
-                    requesting_user.id != target_conv.user_id and requesting_user.role != "admin"
+                    requesting_user.id != target_conv.user_id and not is_admin_role(requesting_user.role)
                 ):
                     raise AuthorizationError(
                         "You do not have permission to post to this conversation session"
@@ -560,61 +685,84 @@ class ChatService:
             cust = db.scalar(select(Customer).where(Customer.user_id == requesting_user.id))
             customer_id = cust.id if cust else None
 
-        try:
-            booked = operations_service.schedule_delivery_logic(
-                db,
-                scheduled_start=scheduled_dt,
-                address="Recebimento Loja AKITEM — Setor de Estoque",
-                customer_id=customer_id,
-                company_name=payload.company_name,
-                driver_name=payload.driver_name,
-                item_quantity=payload.item_quantity,
-                supplier_email=payload.supplier_email,
-                notes=payload.notes or "Agendado via calendário de recebimento no chat",
-                commit=False,
-                google_transport=google_transport,
-                wuzapi_transport=wuzapi_transport,
-            )
-            confirmation_text = format_receiving_confirmation(booked)
+        msg_row: Message | None = None
+        day_key = scheduled_dt.date().isoformat()
+        with operations_service.acquire_delivery_day_lock(day_key):
+            try:
+                booked = operations_service.schedule_delivery_logic(
+                    db,
+                    scheduled_start=scheduled_dt,
+                    address="Recebimento Loja ALPHATRIX — Setor de Estoque",
+                    customer_id=customer_id,
+                    company_name=payload.company_name,
+                    driver_name=payload.driver_name,
+                    item_quantity=payload.item_quantity,
+                    supplier_email=payload.supplier_email,
+                    notes=payload.notes or "Agendado via calendário de recebimento no chat",
+                    idempotency_key=idempotency_key,
+                    commit=False,
+                    defer_external_sync=True,
+                    google_transport=google_transport,
+                    wuzapi_transport=wuzapi_transport,
+                )
+                preliminary_text = format_receiving_confirmation(booked)
 
-            if target_conv is not None:
-                self.memory_store.append_message(
-                    target_conv.session_id,
-                    sender="agent",
-                    agent_name="delivery",
-                    content=confirmation_text,
-                    modality="text",
-                )
-                updated_mem = self.memory_store.update_working_memory(
-                    target_conv.session_id,
-                    last_agent="delivery",
-                    last_intent="delivery_scheduling",
-                    entities_patch={"receiving_in_progress": False, "receiving_draft": {}},
-                )
-                target_conv.current_agent = "delivery"
-                target_conv.context_json = {
-                    **(target_conv.context_json or {}),
-                    "last_intent": "delivery_scheduling",
-                    "recent_entities": updated_mem.get("recent_entities") or {},
-                }
-                db.add(
-                    Message(
+                if target_conv is not None:
+                    self.memory_store.append_message(
+                        target_conv.session_id,
+                        sender="agent",
+                        agent_name="delivery",
+                        content=preliminary_text,
+                        modality="text",
+                    )
+                    updated_mem = self.memory_store.update_working_memory(
+                        target_conv.session_id,
+                        last_agent="delivery",
+                        last_intent="delivery_scheduling",
+                        entities_patch={"receiving_in_progress": False, "receiving_draft": {}},
+                    )
+                    target_conv.current_agent = "delivery"
+                    target_conv.context_json = {
+                        **(target_conv.context_json or {}),
+                        "last_intent": "delivery_scheduling",
+                        "recent_entities": updated_mem.get("recent_entities") or {},
+                    }
+                    msg_row = Message(
                         conversation_id=target_conv.id,
                         sender="agent",
                         agent_name="delivery",
                         modality="text",
-                        content=confirmation_text,
+                        content=preliminary_text,
                         metadata_json={
                             "intent": "delivery_scheduling",
                             "agent_trace": ["delivery"],
                             "delivery_id": booked["delivery_id"],
                         },
                     )
-                )
-            db.commit()
-        except Exception:
-            db.rollback()
-            raise
+                    db.add(msg_row)
+                db.commit()
+            except Exception:
+                db.rollback()
+                raise
+
+        if not booked.get("idempotent_replay"):
+            booked = operations_service.sync_delivery_external_notifications(
+                db,
+                delivery_id=int(booked["delivery_id"]),
+                company_name=payload.company_name,
+                driver_name=payload.driver_name,
+                item_quantity=payload.item_quantity,
+                google_transport=google_transport,
+                wuzapi_transport=wuzapi_transport,
+                settings=self.settings,
+                commit=True,
+            )
+            confirmation_text = format_receiving_confirmation(booked)
+            if msg_row is not None and confirmation_text != msg_row.content:
+                msg_row.content = confirmation_text
+                db.commit()
+        else:
+            confirmation_text = preliminary_text
 
         return ReceivingScheduleResponse(
             delivery_id=booked["delivery_id"],
@@ -655,11 +803,11 @@ class ChatService:
         # Protecao BOLA alinhada com `get_session_history`: valida `user_id` e `customer_id`
         if conversation.user_id is not None:
             if requesting_user is None or (
-                requesting_user.id != conversation.user_id and requesting_user.role != "admin"
+                requesting_user.id != conversation.user_id and not is_admin_role(requesting_user.role)
             ):
                 raise AuthorizationError("Not authorized to access this conversation session")
         elif conversation.customer_id is not None:
-            is_admin = requesting_user is not None and requesting_user.role == "admin"
+            is_admin = requesting_user is not None and is_admin_role(requesting_user.role)
             req_cust = (
                 db.scalar(select(Customer).where(Customer.user_id == requesting_user.id))
                 if requesting_user is not None
@@ -825,9 +973,20 @@ class ChatService:
                 details={"session_id": session_id},
             )
 
+        # Protege historico de canais externos (WhatsApp/Instagram) contra acesso web nao autorizado
+        is_external_conv = (
+            (conversation.channel or "").strip().lower() in _EXTERNAL_CHANNELS
+            or (conversation.session_id or "").lower().startswith(_EXTERNAL_SESSION_PREFIXES)
+        )
+        if is_external_conv:
+            if requesting_user is None or not is_admin_role(requesting_user.role):
+                raise AuthorizationError(
+                    "Apenas administradores podem consultar histórico de sessões de canais externos."
+                )
+
         if conversation.user_id is not None:
             if requesting_user is None or (
-                requesting_user.id != conversation.user_id and requesting_user.role != "admin"
+                requesting_user.id != conversation.user_id and not is_admin_role(requesting_user.role)
             ):
                 raise AuthorizationError(
                     "You do not have permission to view this conversation session"

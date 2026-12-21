@@ -6,7 +6,7 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 
 from app.config import Settings, get_settings
 from app.exceptions import (
-    AkitemBaseError,
+    AlphatrixBaseError,
     ConfigurationError,
     DomainValidationError,
     ExternalServiceError,
@@ -19,7 +19,7 @@ def classify_gemini_error(
     *,
     context: str = "Gemini",
     model_name: str | None = None,
-) -> AkitemBaseError:
+) -> AlphatrixBaseError:
     """Translate raw Gemini/LangChain SDK exceptions into explicit user-facing API errors."""
     if isinstance(exc, (ConfigurationError, DomainValidationError, ExternalServiceError)):
         return exc
@@ -52,10 +52,30 @@ def classify_gemini_error(
         )
 
     if any(tok in lowered for tok in ("429", "resource_exhausted", "quota", "rate limit")):
+        is_free_tier_zero = "free_tier" in lowered and ("limit: 0" in lowered or "limit:0" in lowered)
+        if is_free_tier_zero:
+            msg = (
+                f"Erro de cota na API Gemini (429): sua GOOGLE_API_KEY está no plano gratuito (Free Tier) "
+                f"com limite zero (limit: 0) para {context}"
+                f"{f' no modelo {model_name}' if model_name else ''}. "
+                "Ative o faturamento (Pay-as-you-go / Tier 1) no Google AI Studio ou use uma chave com cota liberada; "
+                "Visão e texto continuam disponíveis."
+            )
+        else:
+            msg = (
+                f"Erro de cota na API Gemini (429) ao {context}. "
+                "Aguarde ou verifique o plano e os limites da sua GOOGLE_API_KEY no Google AI Studio."
+            )
         return ExternalServiceError(
-            f"Erro de cota na API Gemini (429) ao {context}. "
-            "Aguarde ou verifique o plano e os limites da sua GOOGLE_API_KEY no Google AI Studio.",
-            details={"env_var": "GOOGLE_API_KEY", "status": 429, "context": context, "reason": safe_reason[:300]},
+            msg,
+            details={
+                "env_var": "GOOGLE_API_KEY",
+                "status": 429,
+                "quota_type": "free_tier_zero_limit" if is_free_tier_zero else "rate_limit_exceeded",
+                "model": model_name,
+                "context": context,
+                "reason": safe_reason[:300],
+            },
         )
 
     if any(

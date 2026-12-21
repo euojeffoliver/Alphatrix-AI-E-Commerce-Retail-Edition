@@ -21,6 +21,9 @@ class HealthComponents(BaseModel):
     database: ComponentHealth
     storage: ComponentHealth
     ai_configuration: ComponentHealth
+    redis: ComponentHealth | None = None
+    object_storage: ComponentHealth | None = None
+    worker: ComponentHealth | None = None
 
 
 class HealthResponse(BaseModel):

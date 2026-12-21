@@ -128,7 +128,7 @@ def test_recover_admin_validation_listing_and_env_secret_persistence(
     with pytest.raises(ValueError, match="Nenhuma conta"):
         recover_admin_account(
             settings=test_settings,
-            email="inexistente@akitem.local",
+            email="inexistente@alphatrix.local",
             reset_2fa=True,
         )
 
@@ -148,14 +148,20 @@ def test_recover_admin_validation_listing_and_env_secret_persistence(
     assert recover_cli_main([]) == 1
 
 
-def test_2fa_ui_exposes_copy_and_download_recovery_buttons(client: TestClient) -> None:
-    """Telas de login da loja e do admin entregam ações para copiar/baixar os 8 códigos."""
+def test_2fa_ui_exposes_qr_and_download_txt_without_plain_codes(client: TestClient) -> None:
+    """Telas 2FA mostram apenas QR Code e download .txt, sem expor chaves ou codigos na tela."""
     admin_html = client.get("/admin/login").text
-    assert "admin-2fa-copy-codes-btn" in admin_html
+    assert "admin-2fa-qr" in admin_html
     assert "admin-2fa-download-codes-btn" in admin_html
-    assert "/static/js/admin.js?v=20261215-2" in admin_html
+    assert "admin-2fa-secret" not in admin_html
+    assert "admin-2fa-recovery-list" not in admin_html
+    assert "admin-2fa-copy-codes-btn" not in admin_html
+    assert "/static/js/admin.js?v=20261215-ax8" in admin_html
 
     store_html = client.get("/login").text
-    assert "auth-2fa-copy-codes-btn" in store_html
+    assert "auth-2fa-qr" in store_html
     assert "auth-2fa-download-codes-btn" in store_html
-    assert "/static/js/store.js?v=20261215-2" in store_html
+    assert "auth-2fa-secret" not in store_html
+    assert "auth-2fa-recovery-list" not in store_html
+    assert "auth-2fa-copy-codes-btn" not in store_html
+    assert "/static/js/store.js?v=" in store_html

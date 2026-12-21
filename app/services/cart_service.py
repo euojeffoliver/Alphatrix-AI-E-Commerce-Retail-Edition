@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import secrets
+import threading
 from decimal import Decimal
 
 from sqlalchemy import func, select
@@ -15,6 +16,18 @@ from app.schemas.cart import CartItemResponse, CartResponse
 
 FREE_SHIPPING_THRESHOLD = Decimal("299.90")
 STANDARD_SHIPPING_FEE = Decimal("19.90")
+
+_CART_LOCKS_GUARD = threading.Lock()
+_CART_LOCKS: dict[int, threading.RLock] = {}
+
+
+def _get_cart_lock(cart_id: int) -> threading.RLock:
+    with _CART_LOCKS_GUARD:
+        lock = _CART_LOCKS.get(cart_id)
+        if lock is None:
+            lock = threading.RLock()
+            _CART_LOCKS[cart_id] = lock
+        return lock
 
 
 def _generate_cart_token() -> str:
@@ -59,11 +72,13 @@ def get_cart_item_count_readonly(
             .limit(1)
         )
     if cart_id is None and cart_token:
-        cart_id = db.scalar(
-            select(Cart.id)
-            .where(Cart.session_token == cart_token, Cart.status == "active")
-            .limit(1)
-        )
+        # Impede leitura de contagem do carrinho autenticado de outro usuario via token compartilhado
+        stmt = select(Cart.id).where(Cart.session_token == cart_token, Cart.status == "active")
+        if user is None:
+            stmt = stmt.where(Cart.user_id.is_(None))
+        else:
+            stmt = stmt.where((Cart.user_id.is_(None)) | (Cart.user_id == user.id))
+        cart_id = db.scalar(stmt.limit(1))
     if cart_id is None:
         return 0
     return int(
@@ -82,10 +97,24 @@ def get_or_create_active_cart(
 ) -> Cart:
     """Resolve an active cart for a visitor token and/or authenticated user."""
     token_cart: Cart | None = None
+    token_conflict = False
     if cart_token:
-        token_cart = db.scalar(
+        candidate_cart = db.scalar(
             select(Cart).where(Cart.session_token == cart_token, Cart.status == "active")
         )
+        # Defesa BOLA: nunca permite acessar ou apropriar carrinho ja vinculado a outro usuario
+        if candidate_cart is not None:
+            if candidate_cart.user_id is None or (
+                user is not None and candidate_cart.user_id == user.id
+            ):
+                token_cart = candidate_cart
+            else:
+                token_conflict = True
+        else:
+            # Evita colisao de session_token com carrinhos ja convertidos/abandonados
+            any_existing = db.scalar(select(Cart.id).where(Cart.session_token == cart_token))
+            if any_existing is not None:
+                token_conflict = True
 
     user_cart: Cart | None = None
     if user is not None:
@@ -112,8 +141,9 @@ def get_or_create_active_cart(
     if token_cart is not None:
         return _load_cart_with_items(db, token_cart.id)
 
+    safe_new_token = _generate_cart_token() if (token_conflict or not cart_token) else cart_token
     new_cart = Cart(
-        session_token=cart_token or _generate_cart_token(),
+        session_token=safe_new_token,
         user_id=user.id if user is not None else None,
         status="active",
     )
@@ -123,12 +153,31 @@ def get_or_create_active_cart(
         return _load_cart_with_items(db, new_cart.id)
     except IntegrityError:
         db.rollback()
+        if user is not None:
+            existing_user = db.scalar(
+                select(Cart)
+                .where(Cart.user_id == user.id, Cart.status == "active")
+                .order_by(Cart.updated_at.desc())
+            )
+            if existing_user is not None:
+                return _load_cart_with_items(db, existing_user.id)
         existing = db.scalar(
-            select(Cart).where(Cart.session_token == new_cart.session_token)
+            select(Cart).where(
+                Cart.session_token == new_cart.session_token,
+                Cart.status == "active",
+                Cart.user_id.is_(None) if user is None else ((Cart.user_id.is_(None)) | (Cart.user_id == user.id)),
+            )
         )
         if existing is not None:
             return _load_cart_with_items(db, existing.id)
-        raise
+        fresh = Cart(
+            session_token=_generate_cart_token(),
+            user_id=user.id if user is not None else None,
+            status="active",
+        )
+        db.add(fresh)
+        db.commit()
+        return _load_cart_with_items(db, fresh.id)
 
 
 def merge_carts(db: Session, *, source_cart: Cart, target_cart: Cart) -> Cart:
@@ -176,6 +225,12 @@ def _get_validated_product(db: Session, product_id: int) -> Product:
     return product
 
 
+def _sweep_expired_reservations(db: Session, *, product_id: int | None = None) -> None:
+    from app.services.operations_service import expire_overdue_reservations
+
+    expire_overdue_reservations(db, product_id=product_id, commit=True)
+
+
 def add_item_to_cart(
     db: Session,
     *,
@@ -187,60 +242,65 @@ def add_item_to_cart(
     if quantity <= 0:
         raise DomainValidationError("Quantity must be greater than zero")
 
-    product = _get_validated_product(db, product_id)
-    available = product.inventory.sellable_quantity if product.inventory else 0
+    _sweep_expired_reservations(db, product_id=product_id)
+    with _get_cart_lock(cart.id):
+        product = _get_validated_product(db, product_id)
+        available = product.inventory.sellable_quantity if product.inventory else 0
 
-    existing_item = db.scalar(
-        select(CartItem).where(CartItem.cart_id == cart.id, CartItem.product_id == product.id)
-    )
-    desired_quantity = quantity + (existing_item.quantity if existing_item else 0)
-
-    if desired_quantity > available:
-        raise DomainValidationError(
-            f"Insufficient stock for '{product.name}'. Requested {desired_quantity}, available {available}.",
-            details={
-                "product_id": product.id,
-                "requested_quantity": desired_quantity,
-                "available_stock": available,
-            },
+        existing_item = db.scalar(
+            select(CartItem)
+            .where(CartItem.cart_id == cart.id, CartItem.product_id == product.id)
+            .with_for_update()
         )
+        desired_quantity = quantity + (existing_item.quantity if existing_item else 0)
 
-    try:
-        if existing_item is not None:
-            existing_item.quantity = desired_quantity
-            existing_item.unit_price = Decimal(product.price)
-        else:
-            db.add(
-                CartItem(
-                    cart_id=cart.id,
-                    product_id=product.id,
-                    quantity=desired_quantity,
-                    unit_price=Decimal(product.price),
-                )
-            )
-        db.commit()
-    except IntegrityError:
-        db.rollback()
-        # Retry limpo caso 2 requisicoes simultaneas insiram o mesmo produto no carrinho
-        retry_item = db.scalar(
-            select(CartItem).where(CartItem.cart_id == cart.id, CartItem.product_id == product.id)
-        )
-        if retry_item is None:
-            raise
-        new_qty = retry_item.quantity + quantity
-        if new_qty > available:
+        if desired_quantity > available:
             raise DomainValidationError(
-                f"Insufficient stock for '{product.name}'. Requested {new_qty}, available {available}.",
+                f"Insufficient stock for '{product.name}'. Requested {desired_quantity}, available {available}.",
                 details={
                     "product_id": product.id,
-                    "requested_quantity": new_qty,
+                    "requested_quantity": desired_quantity,
                     "available_stock": available,
                 },
             )
-        retry_item.quantity = new_qty
-        retry_item.unit_price = Decimal(product.price)
-        db.commit()
-    return _load_cart_with_items(db, cart.id)
+
+        try:
+            if existing_item is not None:
+                existing_item.quantity = desired_quantity
+                existing_item.unit_price = Decimal(product.price)
+            else:
+                db.add(
+                    CartItem(
+                        cart_id=cart.id,
+                        product_id=product.id,
+                        quantity=desired_quantity,
+                        unit_price=Decimal(product.price),
+                    )
+                )
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            retry_item = db.scalar(
+                select(CartItem)
+                .where(CartItem.cart_id == cart.id, CartItem.product_id == product.id)
+                .with_for_update()
+            )
+            if retry_item is None:
+                raise
+            new_qty = retry_item.quantity + quantity
+            if new_qty > available:
+                raise DomainValidationError(
+                    f"Insufficient stock for '{product.name}'. Requested {new_qty}, available {available}.",
+                    details={
+                        "product_id": product.id,
+                        "requested_quantity": new_qty,
+                        "available_stock": available,
+                    },
+                )
+            retry_item.quantity = new_qty
+            retry_item.unit_price = Decimal(product.price)
+            db.commit()
+        return _load_cart_with_items(db, cart.id)
 
 
 def update_cart_item_quantity(
@@ -251,36 +311,40 @@ def update_cart_item_quantity(
     quantity: int,
 ) -> Cart:
     """Set exact quantity for a product in the cart (quantity=0 removes the item)."""
-    existing_item = db.scalar(
-        select(CartItem).where(CartItem.cart_id == cart.id, CartItem.product_id == product_id)
-    )
-    if existing_item is None:
-        raise ResourceNotFoundError(
-            f"Product {product_id} is not in the cart",
-            details={"product_id": product_id},
+    _sweep_expired_reservations(db, product_id=product_id)
+    with _get_cart_lock(cart.id):
+        existing_item = db.scalar(
+            select(CartItem)
+            .where(CartItem.cart_id == cart.id, CartItem.product_id == product_id)
+            .with_for_update()
         )
+        if existing_item is None:
+            raise ResourceNotFoundError(
+                f"Product {product_id} is not in the cart",
+                details={"product_id": product_id},
+            )
 
-    if quantity == 0:
-        db.delete(existing_item)
+        if quantity == 0:
+            db.delete(existing_item)
+            db.commit()
+            return _load_cart_with_items(db, cart.id)
+
+        product = _get_validated_product(db, product_id)
+        available = product.inventory.sellable_quantity if product.inventory else 0
+        if quantity > available:
+            raise DomainValidationError(
+                f"Insufficient stock for '{product.name}'. Requested {quantity}, available {available}.",
+                details={
+                    "product_id": product.id,
+                    "requested_quantity": quantity,
+                    "available_stock": available,
+                },
+            )
+
+        existing_item.quantity = quantity
+        existing_item.unit_price = Decimal(product.price)
         db.commit()
         return _load_cart_with_items(db, cart.id)
-
-    product = _get_validated_product(db, product_id)
-    available = product.inventory.sellable_quantity if product.inventory else 0
-    if quantity > available:
-        raise DomainValidationError(
-            f"Insufficient stock for '{product.name}'. Requested {quantity}, available {available}.",
-            details={
-                "product_id": product.id,
-                "requested_quantity": quantity,
-                "available_stock": available,
-            },
-        )
-
-    existing_item.quantity = quantity
-    existing_item.unit_price = Decimal(product.price)
-    db.commit()
-    return _load_cart_with_items(db, cart.id)
 
 
 def remove_item_from_cart(db: Session, *, cart: Cart, product_id: int) -> Cart:

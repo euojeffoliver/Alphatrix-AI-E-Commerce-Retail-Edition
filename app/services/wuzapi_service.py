@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import ipaddress
 import logging
 import re
 import secrets
@@ -28,28 +29,82 @@ from app.services.totp_service import generate_qr_svg_data_uri
 logger = logging.getLogger(__name__)
 
 VALID_RECIPIENT_EVENTS = frozenset(
-    {"sales_reservation", "exchange", "delivery_manager", "human_handoff"}
+    {"sales_reservation", "exchange", "delivery_manager", "human_handoff", "courier"}
 )
+MAX_COURIER_RECIPIENTS = 3
 
 EVENT_LABELS: dict[str, str] = {
     "sales_reservation": "Vendas & Reservas",
     "exchange": "Setor de Trocas",
     "delivery_manager": "Gestor (Agendamentos/Recebimento)",
     "human_handoff": "Atendimento Humano",
+    "courier": "Entregador (Entrega de Venda)",
 }
 
-_BLOCKED_METADATA_HOSTS = frozenset({"169.254.169.254", "metadata.google.internal"})
+_BLOCKED_METADATA_HOSTS = frozenset(
+    {
+        "169.254.169.254",
+        "100.100.100.200",
+        "metadata.google.internal",
+        "metadata.goog",
+        "metadata",
+        "instance-data",
+        "instance-data.ec2.internal",
+    }
+)
+_BLOCKED_EXACT_IPS = frozenset(
+    {
+        ipaddress.ip_address("169.254.169.254"),
+        ipaddress.ip_address("100.100.100.200"),
+        ipaddress.ip_address("fd00:ec2::254"),
+    }
+)
+_OBSCURE_INT_HOST_RE = re.compile(r"^(?:0x[0-9a-f]+|0[0-7]+|\d+)$", re.IGNORECASE)
 
 
 def validate_wuzapi_url(raw_url: str) -> str:
-    """Valida URL HTTP/HTTPS da instancia Wuzapi evitando esquemas inseguros ou metadata SSRF."""
+    """Valida URL HTTP/HTTPS do Wuzapi bloqueando SSRF de metadados, IPv6 mapeado e notacoes ofuscadas."""
     cleaned = (raw_url or "").strip().rstrip("/")
     parsed = urlparse(cleaned)
     if parsed.scheme not in {"http", "https"} or not parsed.hostname:
         raise DomainValidationError("Informe uma URL válida para o Wuzapi (http:// ou https://).")
-    if parsed.hostname.lower() in _BLOCKED_METADATA_HOSTS:
+    if parsed.username or parsed.password:
+        raise DomainValidationError("Credenciais embutidas na URL do Wuzapi não são permitidas.")
+
+    host = parsed.hostname.strip().lower().rstrip(".")
+    if host in _BLOCKED_METADATA_HOSTS or _OBSCURE_INT_HOST_RE.match(host):
         raise DomainValidationError("Endereço de destino não permitido para a URL do Wuzapi.")
+
+    try:
+        ip_obj = ipaddress.ip_address(host)
+    except ValueError:
+        ip_obj = None
+
+    if ip_obj is not None:
+        # Normaliza IPv4-mapped IPv6 (ex.: ::ffff:169.254.169.254) antes de checar intervalos proibidos
+        mapped = getattr(ip_obj, "ipv4_mapped", None)
+        effective_ip = mapped or ip_obj
+        if (
+            effective_ip in _BLOCKED_EXACT_IPS
+            or effective_ip.is_link_local
+            or effective_ip.is_multicast
+            or effective_ip.is_unspecified
+            or (effective_ip.is_reserved and not effective_ip.is_loopback)
+        ):
+            raise DomainValidationError("Endereço IP de destino não permitido para a URL do Wuzapi.")
+
     return cleaned
+
+
+def _br_ninth_digit_candidate(phone_digits: str) -> str | None:
+    """Alterna o 9o digito em celulares BR (55 + DDD + 8/9 digitos) caso a conta Wuzapi use o outro formato."""
+    if not phone_digits.startswith("55"):
+        return None
+    if len(phone_digits) == 13 and phone_digits[4] == "9":
+        return phone_digits[:4] + phone_digits[5:]
+    if len(phone_digits) == 12 and phone_digits[4] in {"6", "7", "8", "9"}:
+        return phone_digits[:4] + "9" + phone_digits[4:]
+    return None
 
 
 def normalize_whatsapp_phone(raw_phone: str) -> str:
@@ -95,7 +150,11 @@ class WuzapiClient:
     ) -> dict[str, Any]:
         url = f"{self.base_url}{path}"
         try:
-            with httpx.Client(timeout=self._timeout, transport=self._transport) as client:
+            with httpx.Client(
+                timeout=self._timeout,
+                transport=self._transport,
+                follow_redirects=False,
+            ) as client:
                 resp = client.request(method, url, headers=self._headers(), json=json_body)
         except httpx.HTTPError as exc:
             raise ExternalServiceError(
@@ -177,13 +236,35 @@ class WuzapiClient:
         )
 
     def send_text_message(self, *, phone: str, body: str) -> dict[str, Any]:
-        """Envia mensagem de texto WhatsApp via POST /chat/send/text."""
+        """Envia mensagem de texto WhatsApp via POST /chat/send/text com fallback do 9o digito BR."""
         normalized_phone = normalize_whatsapp_phone(phone)
-        return self._request(
-            "POST",
-            "/chat/send/text",
-            json_body={"Phone": normalized_phone, "Body": body},
-        )
+
+        def _post_send(target_phone: str) -> dict[str, Any]:
+            payload = self._request(
+                "POST",
+                "/chat/send/text",
+                json_body={"Phone": target_phone, "Body": body},
+            )
+            if isinstance(payload, dict) and (
+                payload.get("success") is False
+                or (isinstance(payload.get("code"), int) and payload["code"] >= 400)
+            ):
+                detail = payload.get("error") or payload.get("message") or "Falha retornada pelo Wuzapi"
+                raise ExternalServiceError(
+                    f"Erro na API Wuzapi ao enviar mensagem: {detail}",
+                    details={"path": "/chat/send/text"},
+                )
+            return payload
+
+        try:
+            return _post_send(normalized_phone)
+        except ExternalServiceError as exc:
+            err_low = str(exc).lower()
+            alt_phone = _br_ninth_digit_candidate(normalized_phone)
+            jid_hints = ("jid", "not registered", "does not exist", "no whatsapp", "not on whatsapp", "not found", "no lid", "invalid")
+            if alt_phone and any(hint in err_low for hint in jid_hints):
+                return _post_send(alt_phone)
+            raise
 
 
 def _get_or_init_config_from_env(db: Session, settings: Settings) -> WuzapiConfig | None:
@@ -289,7 +370,7 @@ def create_wuzapi_user_via_admin(
         raise DomainValidationError("Informe o Admin Token do Wuzapi para criar a instância automaticamente.")
 
     payload: dict[str, Any] = {
-        "name": name.strip() or "akitem-loja",
+        "name": name.strip() or "alphatrix-loja",
         "token": user_token.strip(),
         "events": "Message,QR,Connected,LoggedOut,PairSuccess",
     }
@@ -301,7 +382,7 @@ def create_wuzapi_user_via_admin(
         "Content-Type": "application/json",
     }
     try:
-        with httpx.Client(timeout=12.0, transport=transport) as client:
+        with httpx.Client(timeout=12.0, transport=transport, follow_redirects=False) as client:
             resp = client.post(f"{cleaned_url}/admin/users", headers=headers, json=payload)
         data = resp.json() if resp.content else {}
     except httpx.HTTPError as exc:
@@ -331,11 +412,8 @@ def _configure_webhook_if_possible(
 ) -> None:
     if not webhook_base_url:
         return
-    secret = decrypt_secret(cfg.webhook_secret_enc, settings)
-    if not secret:
-        return
     base = webhook_base_url.strip().rstrip("/")
-    target = f"{base}/api/v1/webhooks/wuzapi?token={quote(secret, safe='')}"
+    target = f"{base}/api/v1/webhooks/wuzapi"
     try:
         client.set_webhook(webhook_url=target)
     except Exception as exc:
@@ -364,7 +442,8 @@ def connect_and_fetch_qr(
         st = client.get_status()
         cfg.connected = st["connected"]
         cfg.logged_in = st["logged_in"]
-        cfg.phone_jid = st["jid"]
+        if st.get("jid"):
+            cfg.phone_jid = str(st["jid"])
         cfg.last_checked_at = utc_now()
         cfg.last_error = None
         if not st["logged_in"]:
@@ -384,7 +463,8 @@ def connect_and_fetch_qr(
             st2 = client.get_status()
             cfg.connected = st2["connected"]
             cfg.logged_in = st2["logged_in"]
-            cfg.phone_jid = st2["jid"]
+            if st2.get("jid"):
+                cfg.phone_jid = str(st2["jid"])
         else:
             cfg.last_qr_data_uri = None
         db.commit()
@@ -407,7 +487,7 @@ def provision_wuzapi_instance(
     user_token: str | None = None,
     webhook_secret: str | None = None,
     webhook_base_url: str | None = None,
-    instance_name: str = "akitem-loja",
+    instance_name: str = "alphatrix-loja",
     transport: httpx.BaseTransport | None = None,
 ) -> dict[str, Any]:
     """Provisiona usuario + tokens + webhook automaticamente e retorna o QR Code pronto."""
@@ -449,7 +529,7 @@ def provision_wuzapi_instance(
         )
     )
     hook_target = (
-        f"{webhook_base_url.strip().rstrip('/')}/api/v1/webhooks/wuzapi?token={quote(resolved_secret, safe='')}"
+        f"{webhook_base_url.strip().rstrip('/')}/api/v1/webhooks/wuzapi"
         if webhook_base_url
         else None
     )
@@ -494,7 +574,8 @@ def refresh_wuzapi_session_status(
         st = client.get_status()
         cfg.connected = st["connected"]
         cfg.logged_in = st["logged_in"]
-        cfg.phone_jid = st["jid"]
+        if st.get("jid"):
+            cfg.phone_jid = str(st["jid"])
         cfg.last_checked_at = utc_now()
         cfg.last_error = None
         if cfg.connected and not cfg.logged_in:
@@ -510,6 +591,35 @@ def refresh_wuzapi_session_status(
         cfg.last_checked_at = utc_now()
         db.commit()
     return serialize_wuzapi_status(cfg, settings)
+
+
+def sync_wuzapi_session_before_send(
+    db: Session,
+    client: WuzapiClient,
+    cfg: WuzapiConfig | None,
+) -> bool:
+    """Consulta o status atual no Wuzapi e tenta reconectar sessao ja pareada antes do envio."""
+    try:
+        st = client.get_status()
+        if not st.get("connected") and cfg is not None and cfg.phone_jid:
+            try:
+                client.connect_session()
+                st = client.get_status()
+            except Exception as conn_exc:
+                logger.debug("Falha ao tentar reconectar sessao Wuzapi: %s", conn_exc)
+        if cfg is not None:
+            cfg.connected = bool(st.get("connected"))
+            cfg.logged_in = bool(st.get("logged_in"))
+            if st.get("jid"):
+                cfg.phone_jid = str(st["jid"])
+            cfg.last_checked_at = utc_now()
+            if cfg.logged_in:
+                cfg.last_error = None
+            db.flush()
+        return bool(st.get("logged_in"))
+    except Exception as exc:
+        logger.debug("Nao foi possivel sincronizar sessao Wuzapi antes do envio: %s", exc)
+        return False
 
 
 def disconnect_wuzapi_session(
@@ -636,6 +746,15 @@ def add_recipient(
         db.refresh(existing)
         target = existing
     else:
+        if norm_event == "courier":
+            current_couriers = db.scalars(
+                select(NotificationRecipient.id).where(NotificationRecipient.event_type == "courier")
+            ).all()
+            if len(current_couriers) >= MAX_COURIER_RECIPIENTS:
+                raise DomainValidationError(
+                    f"Limite máximo de {MAX_COURIER_RECIPIENTS} entregadores cadastrados atingido. "
+                    "Remova ou edite um entregador existente para adicionar outro."
+                )
         target = NotificationRecipient(
             event_type=norm_event,
             recipient_name=cleaned_name,

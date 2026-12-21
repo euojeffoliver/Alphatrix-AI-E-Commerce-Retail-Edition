@@ -1,10 +1,24 @@
 {% extends "base.html" %}
-{% block title %}Meus Pedidos — AKITEM{% endblock %}
+{% set _cfg = store_cfg if store_cfg is defined and store_cfg else {} %}
+{% set _brand_name = _cfg.get('store_name', 'ALPHATRIX') %}
+{% block title %}Meus Pedidos — {{ _brand_name }}{% endblock %}
 
 {% block content %}
 <div class="container" style="margin-top:28px;margin-bottom:56px;">
   <h1 style="margin:0 0 8px;color:var(--ak-blue);">Meus Pedidos</h1>
-  <p style="margin:0 0 24px;color:var(--ink-muted);">Acompanhe os pedidos confirmados na sua conta AKITEM.</p>
+  <p style="margin:0 0 24px;color:var(--ink-muted);">Acompanhe os pedidos confirmados na sua conta {{ _brand_name }}.</p>
+
+  {% if mp_order %}
+    <div class="alert {{ 'alert-success' if mp_result == 'success' else ('alert-error' if mp_result == 'failure' else 'alert-info') }}" style="margin-bottom:18px;">
+      {% if mp_result == 'success' %}
+        Pagamento do pedido <strong>{{ mp_order }}</strong> processado no Mercado Pago! Confira o status atualizado abaixo.
+      {% elif mp_result == 'failure' %}
+        O pagamento do pedido <strong>{{ mp_order }}</strong> não foi aprovado ou foi cancelado; os itens retornaram ao estoque.
+      {% else %}
+        Pedido <strong>{{ mp_order }}</strong> aguardando confirmação do pagamento pelo Mercado Pago.
+      {% endif %}
+    </div>
+  {% endif %}
 
   {% if orders %}
     <div style="display:flex;flex-direction:column;gap:16px;">

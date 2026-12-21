@@ -22,7 +22,12 @@ class Delivery(TimestampMixin, Base):
     __tablename__ = "deliveries"
     __table_args__ = (
         CheckConstraint("scheduled_end > scheduled_start", name="ck_deliveries_end_after_start"),
+        CheckConstraint(
+            "status IN ('scheduled', 'rescheduled', 'in_transit', 'delivered', 'cancelled')",
+            name="ck_deliveries_valid_status",
+        ),
         Index("ix_deliveries_status_window", "status", "scheduled_start", "scheduled_end"),
+        Index("uq_deliveries_idempotency_key", "idempotency_key", unique=True),
         Index(
             "uq_deliveries_active_slot_start",
             "scheduled_start",
@@ -33,6 +38,7 @@ class Delivery(TimestampMixin, Base):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
     order_id: Mapped[int | None] = mapped_column(
         ForeignKey("orders.id", ondelete="SET NULL"), index=True, nullable=True
     )
@@ -63,9 +69,17 @@ class ExchangeRequest(TimestampMixin, Base):
     """Structured product exchange / defect request routed to human review."""
 
     __tablename__ = "exchange_requests"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('open', 'in_review', 'approved', 'rejected', 'completed', 'cancelled')",
+            name="ck_exchange_requests_valid_status",
+        ),
+        Index("uq_exchange_requests_idempotency_key", "idempotency_key", unique=True),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     protocol: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
     order_id: Mapped[int | None] = mapped_column(
         ForeignKey("orders.id", ondelete="SET NULL"), index=True, nullable=True
     )
@@ -91,6 +105,12 @@ class Candidate(TimestampMixin, Base):
     """Recruitment candidate record with preliminary DISC & Enneagram screening."""
 
     __tablename__ = "candidates"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('forwarded_to_hr', 'talent_bank', 'interviewing', 'hired', 'rejected')",
+            name="ck_candidates_valid_status",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     full_name: Mapped[str] = mapped_column(String(150), nullable=False)
@@ -113,6 +133,12 @@ class Campaign(TimestampMixin, Base):
     """Campanha sazonal ou de relacionamento preparada e registrada para disparo futuro."""
 
     __tablename__ = "campaigns"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('prepared', 'scheduled', 'sent', 'cancelled')",
+            name="ck_campaigns_valid_status",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     title: Mapped[str] = mapped_column(String(200), nullable=False)

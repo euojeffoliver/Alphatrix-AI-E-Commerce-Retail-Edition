@@ -202,7 +202,7 @@ def _prompt_new_password(use_stdin: bool) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Recuperação administrativa local AKITEM (sem apagar produtos ou WhatsApp)."
+        description="Recuperação administrativa local ALPHATRIX (sem apagar produtos ou WhatsApp)."
     )
     parser.add_argument("--list", action="store_true", help="Lista contas cadastradas.")
     parser.add_argument(
@@ -236,7 +236,7 @@ def main(argv: list[str] | None = None) -> int:
     settings = get_settings()
 
     if created_secret:
-        print("[AKITEM] SECRET_KEY persistente gravada no .env.")
+        print("[ALPHATRIX] SECRET_KEY persistente gravada no .env.")
 
     if args.list:
         accounts = list_accounts(settings)
@@ -271,7 +271,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Erro: {exc}", file=sys.stderr)
         return 2
 
-    print(f"[AKITEM] Recuperação concluída para {result.email} ({result.role}).")
+    print(f"[ALPHATRIX] Recuperação concluída para {result.email} ({result.role}).")
     if result.reset_password_applied:
         print("- Senha redefinida com sucesso.")
     if result.reset_2fa_applied:

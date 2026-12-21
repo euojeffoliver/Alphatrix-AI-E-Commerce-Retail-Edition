@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+import threading
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
+from app.core.audit import record_audit_log
 from app.database.models import Customer, User
 from app.exceptions import AuthenticationError, AuthorizationError, DomainValidationError
 from app.schemas.auth import AdminSetupRequest, UserRegisterRequest
+from app.services.rbac_service import ADMIN_ROLES
 from app.services.security import (
     decrypt_secret,
     encrypt_secret,
@@ -72,33 +75,76 @@ def verify_user_second_factor(
     user: User,
     code: str,
     settings: Settings,
+    allow_same_step: bool = False,
 ) -> bool:
-    """Valida codigo TOTP (6 digitos) ou codigo de recuperacao unico."""
-    secret = decrypt_secret(user.totp_secret_enc, settings)
-    if secret:
-        ok, matched_step = verify_totp_code(
-            secret,
-            code,
-            last_used_step=user.totp_last_step,
-            valid_window=1,
+    """Valida codigo TOTP (6 digitos) ou codigo de recuperacao unico com trava atomica contra replay."""
+    with _get_user_2fa_lock(user.id):
+        if not db.new and not db.dirty and not db.deleted:
+            # Encerra eventual snapshot de leitura antigo (WAL) para enxergar consumo concorrente
+            db.rollback()
+        locked_user = db.scalar(
+            select(User)
+            .where(User.id == user.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
-        if ok:
-            user.totp_last_step = matched_step
-            user.totp_verified = True
+        if locked_user is None:
+            return False
+
+        secret = decrypt_secret(locked_user.totp_secret_enc, settings)
+        if secret:
+            ok, matched_step = verify_totp_code(
+                secret,
+                code,
+                last_used_step=None if allow_same_step else locked_user.totp_last_step,
+                valid_window=1,
+            )
+            if ok:
+                if not allow_same_step and matched_step is not None:
+                    upd = db.execute(
+                        update(User)
+                        .where(
+                            User.id == locked_user.id,
+                            or_(User.totp_last_step.is_(None), User.totp_last_step < matched_step),
+                        )
+                        .values(totp_last_step=matched_step, totp_verified=True)
+                    )
+                    if upd.rowcount != 1:
+                        db.rollback()
+                        return False
+                else:
+                    locked_user.totp_verified = True
+                db.commit()
+                db.refresh(locked_user)
+                user.totp_last_step = locked_user.totp_last_step
+                user.totp_verified = locked_user.totp_verified
+                return True
+
+        stored_hashes = list(locked_user.totp_recovery_hashes_json or [])
+        rec_ok, remaining = consume_recovery_code(code, stored_hashes)
+        if rec_ok:
+            locked_user.totp_recovery_hashes_json = remaining
+            locked_user.totp_verified = True
             db.commit()
-            db.refresh(user)
+            db.refresh(locked_user)
+            user.totp_recovery_hashes_json = locked_user.totp_recovery_hashes_json
+            user.totp_verified = locked_user.totp_verified
             return True
 
-    stored_hashes = list(user.totp_recovery_hashes_json or [])
-    rec_ok, remaining = consume_recovery_code(code, stored_hashes)
-    if rec_ok:
-        user.totp_recovery_hashes_json = remaining
-        user.totp_verified = True
-        db.commit()
-        db.refresh(user)
-        return True
+        return False
 
-    return False
+
+_USER_2FA_LOCKS_GUARD = threading.Lock()
+_USER_2FA_LOCKS: dict[int, threading.RLock] = {}
+
+
+def _get_user_2fa_lock(user_id: int) -> threading.RLock:
+    with _USER_2FA_LOCKS_GUARD:
+        lock = _USER_2FA_LOCKS.get(user_id)
+        if lock is None:
+            lock = threading.RLock()
+            _USER_2FA_LOCKS[user_id] = lock
+        return lock
 
 
 def register_customer(
@@ -148,15 +194,17 @@ def register_customer(
     return user
 
 
+_DUMMY_PASSWORD_HASH = hash_password("alphatrix-timing-guard-placeholder")
+
+
 def authenticate_user(db: Session, *, email: str, password: str) -> User:
-    """Authenticate credentials and return active User or raise AuthenticationError."""
+    """Autentica credenciais em tempo constante, evitando enumeracao de contas por timing ou mensagem."""
     normalized_email = email.strip().lower()
     user = db.scalar(select(User).where(User.email == normalized_email))
-    if user is None or not verify_password(password, user.password_hash):
+    candidate_hash = user.password_hash if user is not None else _DUMMY_PASSWORD_HASH
+    password_ok = verify_password(password, candidate_hash)
+    if user is None or not password_ok or not user.is_active:
         raise AuthenticationError("Invalid email or password")
-
-    if not user.is_active:
-        raise AuthenticationError("This account is inactive")
 
     return user
 
@@ -171,7 +219,10 @@ def get_active_user_by_id(db: Session, user_id: int) -> User | None:
 
 def has_admin_user(db: Session) -> bool:
     """Return True when at least one administrator account already exists."""
-    return int(db.scalar(select(func.count(User.id)).where(User.role == "admin")) or 0) > 0
+    return (
+        int(db.scalar(select(func.count(User.id)).where(User.role.in_(tuple(ADMIN_ROLES)))) or 0)
+        > 0
+    )
 
 
 def setup_initial_admin(
@@ -204,13 +255,23 @@ def setup_initial_admin(
         db.add(admin_user)
         db.flush()
         admin_ids = db.scalars(
-            select(User.id).where(User.role == "admin").order_by(User.id.asc())
+            select(User.id)
+            .where(User.role.in_(tuple(ADMIN_ROLES)))
+            .order_by(User.id.asc())
         ).all()
         if len(admin_ids) > 1 or (admin_ids and admin_ids[0] != admin_user.id):
             db.rollback()
             raise AuthorizationError(
                 "Configuração inicial já concluída: já existe uma conta administrativa cadastrada."
             )
+        record_audit_log(
+            db,
+            action="admin.initial_setup",
+            entity_type="user",
+            entity_id=admin_user.id,
+            actor_user=admin_user,
+            after_data={"email": admin_user.email, "role": admin_user.role},
+        )
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -232,6 +293,6 @@ def bootstrap_initial_admin(db: Session, settings: Settings) -> User | None:
     payload = AdminSetupRequest(
         email=email,
         password=password,
-        full_name="Administrador AKITEM",
+        full_name="Administrador ALPHATRIX",
     )
     return setup_initial_admin(db, payload, settings=settings)

@@ -22,7 +22,7 @@ from app.exceptions import (
     ResourceNotFoundError,
 )
 from app.logging_config import redact_sensitive_text
-from app.rag.chains import execute_rag_query
+from app.rag.chains import apply_inventory_safety_buffer, execute_rag_query
 from app.rag.document_loader import (
     compute_file_hash,
     load_pdf_documents,
@@ -359,6 +359,11 @@ class RagService:
                 model_name=self.settings.gemini_embedding_model,
             ) from exc
         sources = result["sources"]
+        for src in sources:
+            if hasattr(src, "snippet") and src.snippet:
+                src.snippet = apply_inventory_safety_buffer(src.snippet)
+            elif hasattr(src, "content") and src.content:
+                src.content = apply_inventory_safety_buffer(src.content)
         return RagSearchResponse(
             query=query,
             total_results=len(sources),
@@ -420,6 +425,9 @@ class RagService:
         counts = {str(status_val): int(cnt) for status_val, cnt in rows}
         total_docs = sum(counts.values())
         stats = self.vector_store_manager.get_stats()
+        last_updated_at = db.scalar(select(func.max(Document.indexed_at))) or db.scalar(
+            select(func.max(Document.updated_at))
+        )
         return RagStatusResponse(
             vector_store_exists=bool(stats["vector_store_exists"]),
             indexed_vectors=int(stats["indexed_vectors"]),
@@ -432,4 +440,5 @@ class RagService:
             chunk_size=self.settings.rag_chunk_size,
             chunk_overlap=self.settings.rag_chunk_overlap,
             retriever_k=self.settings.rag_retriever_k,
+            last_updated_at=last_updated_at,
         )

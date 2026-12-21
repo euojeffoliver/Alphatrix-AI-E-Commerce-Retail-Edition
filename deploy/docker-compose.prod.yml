@@ -1,0 +1,236 @@
+# Stack dedicada por cliente — ALPHATRIX Retail Edition
+# Uso: cp deploy/.env.prod.example deploy/.env.prod && docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env.prod up -d --build
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: alphatrix-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      APP_DOMAIN: "${APP_DOMAIN:-localhost}"
+      S3_BUCKET: "${S3_BUCKET:-alphatrix-retail}"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - alphatrix_caddy_data:/data
+      - alphatrix_caddy_config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+    networks:
+      - alphatrix_net
+
+  migrate:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: alphatrix-migrate
+    env_file:
+      - .env.prod
+    environment:
+      APP_ENV: "production"
+      DEBUG: "false"
+    command: ["sh", "-c", "alembic upgrade head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    networks:
+      - alphatrix_net
+
+  app:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: alphatrix-app
+    restart: unless-stopped
+    env_file:
+      - .env.prod
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "8000"
+      APP_ENV: "production"
+      DEBUG: "false"
+      APP_DOMAIN: "${APP_DOMAIN:-localhost}"
+      TRUSTED_PROXY_HEADERS: "true"
+      WORKER_MODE: "redis"
+      WORKER_INLINE_FALLBACK: "false"
+      AUTO_CREATE_SCHEMA: "false"
+      STORAGE_BACKEND: "${STORAGE_BACKEND:-s3}"
+    command:
+      - sh
+      - -c
+      - "uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers ${UVICORN_WORKERS:-2}"
+    volumes:
+      - alphatrix_app_data:/app/data
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks:
+      - alphatrix_net
+
+  worker:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: alphatrix-worker
+    restart: unless-stopped
+    env_file:
+      - .env.prod
+    environment:
+      APP_ENV: "production"
+      DEBUG: "false"
+      WORKER_MODE: "redis"
+      WORKER_INLINE_FALLBACK: "false"
+      AUTO_CREATE_SCHEMA: "false"
+      STORAGE_BACKEND: "${STORAGE_BACKEND:-s3}"
+    command: ["python", "-m", "app.core.workers.runner"]
+    volumes:
+      - alphatrix_app_data:/app/data
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import sys; from app.config import get_settings; from app.core.cache.redis_factory import create_redis_client; from app.core.workers.queue import read_worker_heartbeat; r=create_redis_client(get_settings()); hb=read_worker_heartbeat(r); sys.exit(0 if hb and hb.get('alive') else 1)",
+        ]
+      interval: 25s
+      timeout: 5s
+      retries: 4
+      start_period: 15s
+    networks:
+      - alphatrix_net
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: alphatrix-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: "${POSTGRES_DB:-alphatrix}"
+      POSTGRES_USER: "${POSTGRES_USER:-alphatrix}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD em deploy/.env.prod}"
+    volumes:
+      - alphatrix_pgdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-alphatrix} -d ${POSTGRES_DB:-alphatrix}"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    networks:
+      - alphatrix_net
+
+  redis:
+    image: redis:7-alpine
+    container_name: alphatrix-redis
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --requirepass
+      - "${REDIS_PASSWORD:?Defina REDIS_PASSWORD em deploy/.env.prod}"
+    volumes:
+      - alphatrix_redisdata:/data
+    ports:
+      - "127.0.0.1:6379:6379"
+    environment:
+      REDISCLI_AUTH: "${REDIS_PASSWORD:?Defina REDIS_PASSWORD em deploy/.env.prod}"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    networks:
+      - alphatrix_net
+
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    container_name: alphatrix-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: "${S3_ACCESS_KEY:?Defina S3_ACCESS_KEY em deploy/.env.prod}"
+      MINIO_ROOT_PASSWORD: "${S3_SECRET_KEY:?Defina S3_SECRET_KEY em deploy/.env.prod}"
+    volumes:
+      - alphatrix_miniodata:/data
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - alphatrix_net
+
+  minio-init:
+    image: minio/mc:RELEASE.2025-04-16T18-13-26Z
+    container_name: alphatrix-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      S3_BUCKET: "${S3_BUCKET:-alphatrix-retail}"
+      S3_ACCESS_KEY: "${S3_ACCESS_KEY:?Defina S3_ACCESS_KEY em deploy/.env.prod}"
+      S3_SECRET_KEY: "${S3_SECRET_KEY:?Defina S3_SECRET_KEY em deploy/.env.prod}"
+    entrypoint:
+      - /bin/sh
+      - -c
+      - "mc alias set local http://minio:9000 \"$S3_ACCESS_KEY\" \"$S3_SECRET_KEY\" && mc mb --ignore-existing local/\"$S3_BUCKET\" && mc anonymous set none local/\"$S3_BUCKET\" && mc anonymous set download local/\"$S3_BUCKET\"/products && mc anonymous set download local/\"$S3_BUCKET\"/website/logos && mc anonymous set download local/\"$S3_BUCKET\"/website/favicons"
+    restart: "no"
+    networks:
+      - alphatrix_net
+
+  wuzapi:
+    image: "${WUZAPI_IMAGE:-asternic/wuzapi:v1.0.5}"
+    container_name: alphatrix-wuzapi
+    profiles: ["wuzapi"]
+    restart: unless-stopped
+    environment:
+      WUZAPI_ADMIN_TOKEN: "${WUZAPI_ADMIN_TOKEN:?Defina WUZAPI_ADMIN_TOKEN para ativar Wuzapi}"
+    volumes:
+      - alphatrix_wuzapidata:/app/dbdata
+    ports:
+      - "127.0.0.1:8080:8080"
+    networks:
+      - alphatrix_net
+
+volumes:
+  alphatrix_caddy_data:
+  alphatrix_caddy_config:
+  alphatrix_app_data:
+  alphatrix_pgdata:
+  alphatrix_redisdata:
+  alphatrix_miniodata:
+  alphatrix_wuzapidata:
+
+networks:
+  alphatrix_net:
+    driver: bridge

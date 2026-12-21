@@ -51,6 +51,19 @@ class CreateReservationInput(BaseModel):
     notes: str | None = Field(default=None, max_length=300)
 
 
+class CheckReservationInput(BaseModel):
+    reservation_code: str | None = Field(default=None, max_length=64, description="Codigo RES- da reserva")
+    customer_phone: str | None = Field(default=None, max_length=32, description="Telefone/WhatsApp usado na reserva")
+
+
+class VerifyExchangeOrderInput(BaseModel):
+    order_number: str = Field(..., min_length=2, max_length=64, description="Codigo ou numero do pedido real")
+    customer_name: str | None = Field(default=None, max_length=150)
+    customer_phone: str | None = Field(default=None, max_length=32)
+    product_id: int | None = Field(default=None, gt=0)
+    product_description: str | None = Field(default=None, max_length=255)
+
+
 class CheckDeliveryScheduleInput(BaseModel):
     target_date: str = Field(..., description="Target delivery date in YYYY-MM-DD format")
 
@@ -106,7 +119,7 @@ class SearchKnowledgeBaseInput(BaseModel):
 class RegisterCandidateInput(BaseModel):
     full_name: str = Field(..., min_length=2, max_length=150)
     email: str | None = Field(default=None, max_length=255)
-    position_applied: str = Field(default="Banco de Talentos AKITEM", min_length=2, max_length=120)
+    position_applied: str = Field(default="Banco de Talentos ALPHATRIX", min_length=2, max_length=120)
     age: int | None = Field(default=None, ge=14, le=90)
     stock_or_sales_experience: str | None = Field(default=None, max_length=500)
     phone: str | None = Field(default=None, max_length=32)

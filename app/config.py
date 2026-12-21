@@ -61,10 +61,17 @@ for _env_key in (
     "ADMIN_PASSWORD",
     "GOOGLE_OAUTH_CLIENT_ID",
     "GOOGLE_OAUTH_CLIENT_SECRET",
+    "MERCADOPAGO_CLIENT_ID",
+    "MERCADOPAGO_CLIENT_SECRET",
+    "MERCADOPAGO_WEBHOOK_SECRET",
     "WUZAPI_BASE_URL",
     "WUZAPI_USER_TOKEN",
     "WUZAPI_WEBHOOK_SECRET",
     "WUZAPI_ADMIN_TOKEN",
+    "REDIS_URL",
+    "S3_ENDPOINT_URL",
+    "S3_ACCESS_KEY",
+    "S3_SECRET_KEY",
 ):
     _shell_val = os.environ.get(_env_key)
     if _shell_val is not None and (
@@ -74,8 +81,12 @@ for _env_key in (
             in {
                 "GOOGLE_API_KEY",
                 "GOOGLE_OAUTH_CLIENT_SECRET",
+                "MERCADOPAGO_CLIENT_SECRET",
+                "MERCADOPAGO_WEBHOOK_SECRET",
                 "WUZAPI_USER_TOKEN",
                 "WUZAPI_ADMIN_TOKEN",
+                "S3_ACCESS_KEY",
+                "S3_SECRET_KEY",
             }
             and _normalize_optional_secret(_shell_val) is None
         )
@@ -96,33 +107,53 @@ class Settings(BaseSettings):
     )
 
     # Aplicacao
-    app_name: str = Field(default="AKITEM AI Commerce")
+    app_name: str = Field(default="ALPHATRIX AI Commerce")
     app_version: str = Field(default="0.1.0")
     app_env: Literal["development", "testing", "production"] = Field(default="development")
     debug: bool = Field(default=True)
     host: str = Field(default="127.0.0.1")
     port: int = Field(default=8000, ge=1, le=65535)
+    app_domain: str | None = Field(default=None)
+    trusted_proxy_headers: bool = Field(default=False)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = Field(default="INFO")
 
     # Seguranca e sessao
     secret_key: SecretStr = Field(
         default_factory=lambda: SecretStr(secrets.token_urlsafe(32))
     )
-    session_cookie_name: str = Field(default="akitem_session")
+    session_cookie_name: str = Field(default="alphatrix_session")
     session_max_age_seconds: int = Field(default=86400, ge=300)
     max_upload_size_mb: int = Field(default=10, ge=1, le=100)
     rate_limit_requests_per_minute: int = Field(default=60, ge=1)
 
-    # Banco operacional (SQLite local, pronto para migrar para PostgreSQL)
-    database_url: str = Field(default="sqlite:///./data/akitem.db")
+    # Banco operacional e cache distribuido (SQLite em dev local; PostgreSQL + Redis em producao)
+    database_url: str = Field(default="sqlite:///./data/alphatrix.db")
+    redis_url: str | None = Field(default=None)
 
-    # Gemini e geracao de texto/embeddings
+    # Object Storage compativel com S3 (local em dev; MinIO / S3 / R2 em producao)
+    storage_backend: Literal["local", "s3"] = Field(default="local")
+    s3_endpoint_url: str | None = Field(default=None)
+    s3_bucket: str = Field(default="alphatrix-retail")
+    s3_region: str = Field(default="us-east-1")
+    s3_access_key: SecretStr | None = Field(default=None)
+    s3_secret_key: SecretStr | None = Field(default=None)
+    s3_public_base_url: str | None = Field(default=None)
+    default_store_name: str = Field(default="ALPHATRIX")
+
+    # Gemini e geracao de texto/embeddings/imagem (Nano Banana)
     google_api_key: SecretStr | None = Field(default=None)
     gemini_llm_model: str = Field(default="gemini-3.5-flash-lite")
     gemini_embedding_model: str = Field(default="models/gemini-embedding-001")
+    gemini_image_model: str = Field(default="gemini-2.5-flash-image")
     llm_temperature: float = Field(default=0.2, ge=0.0, le=2.0)
     llm_max_output_tokens: int = Field(default=2048, ge=64, le=65536)
     llm_top_p: float = Field(default=0.95, gt=0.0, le=1.0)
+
+    # Worker assincrono e fila Redis
+    worker_mode: Literal["auto", "inline", "redis"] = Field(default="auto")
+    worker_inline_fallback: bool = Field(default=True)
+    worker_heartbeat_ttl_seconds: int = Field(default=60, ge=10, le=600)
+    auto_create_schema: bool | None = Field(default=None)
 
     # RAG (chunking e recuperacao)
     rag_chunk_size: int = Field(default=1000, ge=100, le=8000)
@@ -155,9 +186,28 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "SECRET_KEY must be explicitly set to a strong random secret (>= 32 chars) in production"
                 )
-            if self.database_url.strip() == "sqlite:///./data/akitem.db":
+            db_url = self.database_url.strip()
+            if (
+                db_url in {"sqlite://", "sqlite:///:memory:", "sqlite:///./data/alphatrix.db", "sqlite:///./data/akitem.db"}
+                or db_url.startswith("sqlite:///./")
+            ):
                 raise ValueError(
-                    "DATABASE_URL in production cannot point to the default development SQLite file"
+                    "DATABASE_URL in production cannot point to a relative or in-memory development SQLite database"
+                )
+            if self.worker_mode == "redis" or self.storage_backend == "s3":
+                if db_url.startswith("sqlite:"):
+                    raise ValueError(
+                        "DATABASE_URL in multi-worker/S3 production must use PostgreSQL, not SQLite"
+                    )
+            if self.worker_mode == "redis" and not (self.redis_url and self.redis_url.strip()):
+                raise ValueError(
+                    "REDIS_URL must be configured when WORKER_MODE=redis in production"
+                )
+            if self.storage_backend == "s3" and (
+                not self.s3_access_key or not self.s3_secret_key
+            ):
+                raise ValueError(
+                    "S3_ACCESS_KEY and S3_SECRET_KEY must be configured when STORAGE_BACKEND=s3 in production"
                 )
 
         return self
@@ -190,15 +240,41 @@ class Settings(BaseSettings):
     admin_password: SecretStr | None = Field(default=None)
 
     # Autenticacao 2FA (TOTP), Google Calendar OAuth2 e WhatsApp Wuzapi
-    totp_issuer_name: str = Field(default="AKITEM AI Commerce")
+    totp_issuer_name: str = Field(default="ALPHATRIX AI Commerce")
     google_oauth_client_id: str | None = Field(default=None)
     google_oauth_client_secret: SecretStr | None = Field(default=None)
     google_oauth_redirect_uri: str | None = Field(default=None)
     google_calendar_timezone: str = Field(default="America/Sao_Paulo")
+    mercadopago_client_id: str | None = Field(default=None)
+    mercadopago_client_secret: SecretStr | None = Field(default=None)
+    mercadopago_redirect_uri: str | None = Field(default=None)
+    mercadopago_webhook_secret: SecretStr | None = Field(default=None)
+    mercadopago_platform_id: str = Field(default="mp")
+    mercadopago_sandbox_mode: bool = Field(default=True)
     wuzapi_base_url: str | None = Field(default=None)
     wuzapi_user_token: SecretStr | None = Field(default=None)
     wuzapi_webhook_secret: SecretStr | None = Field(default=None)
     wuzapi_admin_token: SecretStr | None = Field(default=None)
+
+    # Canais Multicanal: Meta WhatsApp Cloud API (prioritario), Evolution API (opcional), Instagram (contrato)
+    whatsapp_provider: Literal["wuzapi", "meta_cloud", "evolution"] = Field(default="wuzapi")
+    meta_whatsapp_token: SecretStr | None = Field(default=None)
+    meta_whatsapp_phone_number_id: str | None = Field(default=None)
+    meta_whatsapp_app_secret: SecretStr | None = Field(default=None)
+    meta_whatsapp_verify_token: SecretStr | None = Field(default=None)
+    meta_graph_api_version: str = Field(default="v21.0")
+    evolution_base_url: str | None = Field(default=None)
+    evolution_api_key: SecretStr | None = Field(default=None)
+    evolution_instance: str | None = Field(default=None)
+    evolution_webhook_secret: SecretStr | None = Field(default=None)
+    instagram_app_secret: SecretStr | None = Field(default=None)
+    instagram_verify_token: SecretStr | None = Field(default=None)
+
+    # Observabilidade opcional (Sentry / OpenTelemetry)
+    sentry_dsn: SecretStr | None = Field(default=None)
+    otel_enabled: bool = Field(default=False)
+    otel_service_name: str = Field(default="alphatrix-retail")
+    otel_exporter_otlp_endpoint: str | None = Field(default=None)
 
     @property
     def is_google_oauth_configured(self) -> bool:
@@ -208,10 +284,62 @@ class Settings(BaseSettings):
             and self.google_oauth_client_secret.get_secret_value().strip()
         )
 
-    @field_validator("google_api_key", mode="before")
+    @property
+    def is_mercadopago_oauth_configured(self) -> bool:
+        return bool(
+            (self.mercadopago_client_id or "").strip()
+            and self.mercadopago_client_secret is not None
+            and self.mercadopago_client_secret.get_secret_value().strip()
+        )
+
+    @field_validator(
+        "google_api_key",
+        "s3_access_key",
+        "s3_secret_key",
+        "mercadopago_client_secret",
+        "mercadopago_webhook_secret",
+        "meta_whatsapp_token",
+        "meta_whatsapp_app_secret",
+        "meta_whatsapp_verify_token",
+        "evolution_api_key",
+        "evolution_webhook_secret",
+        "instagram_app_secret",
+        "instagram_verify_token",
+        "sentry_dsn",
+        mode="before",
+    )
     @classmethod
     def _clean_google_api_key(cls, value: Any) -> str | None:
         return _normalize_optional_secret(value)
+
+    @field_validator(
+        "redis_url",
+        "s3_endpoint_url",
+        "s3_public_base_url",
+        "mercadopago_redirect_uri",
+        "evolution_base_url",
+        "otel_exporter_otlp_endpoint",
+        mode="before",
+    )
+    @classmethod
+    def _clean_optional_url(cls, value: Any) -> str | None:
+        if value is None:
+            return None
+        cleaned = str(value).strip().strip('"').strip("'").strip()
+        return cleaned or None
+
+    @property
+    def is_redis_configured(self) -> bool:
+        return bool(self.redis_url)
+
+    @property
+    def is_s3_configured(self) -> bool:
+        return (
+            self.storage_backend == "s3"
+            and bool(self.s3_bucket.strip())
+            and self.s3_access_key is not None
+            and self.s3_secret_key is not None
+        )
 
     @property
     def is_gemini_configured(self) -> bool:

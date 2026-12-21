@@ -344,12 +344,20 @@ class TestMultimodalApiEndToEnd:
     ) -> None:
         tts_resp = multimodal_client.post(
             "/api/v1/multimodal/tts",
-            json={"text": "Olá! Bem-vindo à AKITEM AI Commerce.", "language": "pt-BR"},
+            json={"text": "Olá! Bem-vindo à ALPHATRIX AI Commerce.", "language": "pt-BR"},
         )
         assert tts_resp.status_code == 200
         audio_info = tts_resp.json()
         assert audio_info["filename"].endswith(".wav")
+        assert "?exp=" in audio_info["audio_url"] and "&sig=" in audio_info["audio_url"]
         assert audio_info["size_bytes"] > 44
+
+        # Download autenticado por assinatura HMAC funciona; sem assinatura falha com 401
+        assert multimodal_client.get(audio_info["audio_url"]).status_code == 200
+        assert (
+            multimodal_client.get(f"/api/v1/multimodal/audio/{audio_info['filename']}").status_code
+            == 401
+        )
 
         # Verify portable fallback also produces valid WAV
         portable = PortableWavFallbackTtsProvider().synthesize(
@@ -358,8 +366,16 @@ class TestMultimodalApiEndToEnd:
         assert portable.size_bytes > 44
         assert portable.is_spoken_audio is False
 
-        # Path traversal & disallowed extension must be rejected
+        # Path traversal, extensao invalida e arquivo ausente com assinatura valida
         bad_ext = multimodal_client.get("/api/v1/multimodal/audio/secret.env")
         assert bad_ext.status_code == 422
-        missing = multimodal_client.get("/api/v1/multimodal/audio/does_not_exist.wav")
+        from app.services.security import create_signed_asset_params
+
+        exp_m, sig_m = create_signed_asset_params(
+            asset_name="does_not_exist.wav",
+            settings=multimodal_client.app.state.settings,
+        )
+        missing = multimodal_client.get(
+            f"/api/v1/multimodal/audio/does_not_exist.wav?exp={exp_m}&sig={sig_m}"
+        )
         assert missing.status_code == 404

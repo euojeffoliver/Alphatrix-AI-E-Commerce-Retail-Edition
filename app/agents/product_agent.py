@@ -16,7 +16,7 @@ from app.agents.state import AgentRuntime, AgentState
 from app.tools.registry import execute_authorized_tool
 
 PRODUCT_SYSTEM_PROMPT = (
-    "Você é o especialista em produtos da loja AKITEM.\n"
+    "Você é o especialista em produtos da loja ALPHATRIX.\n"
     "Como atender:\n"
     "- Consulte search_products / get_product_details e, se precisar ou não achar na vitrine, "
     "consulte também search_knowledge_base(query=..., k=6).\n"
@@ -86,9 +86,8 @@ def make_product_node(runtime: AgentRuntime):
         for p in items[:3]:
             specs = json.dumps(p.get("specifications", {}), ensure_ascii=False)
             lines.append(
-                f"- **{p['name']}** (`{p['sku']}`) | Categoria: {p['category_name']} | "
-                f"Preço: R$ {p['price']} | Estoque: {p['inventory']['sellable_quantity']} un.\n"
-                f"  Especificações: {specs}"
+                f"{p['name']} ({p['sku']}) — R$ {p['price']} | Estoque: {p['inventory']['sellable_quantity']} un.\n"
+                f"Detalhes: {specs}"
             )
 
         similar_block = ""
@@ -113,7 +112,7 @@ def make_product_node(runtime: AgentRuntime):
         prefix = (
             "Com base na análise visual enviada, encontrei os produtos mais compatíveis:\n"
             if media_ctx
-            else "Análise técnica e comparativo de produtos AKITEM:\n"
+            else "Análise técnica e comparativo de produtos ALPHATRIX:\n"
         )
         reply = prefix + "\n".join(lines) + similar_block
         return {

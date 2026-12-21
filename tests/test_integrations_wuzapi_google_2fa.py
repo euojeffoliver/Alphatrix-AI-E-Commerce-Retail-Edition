@@ -38,7 +38,9 @@ from tests.seed_fixtures import (
     TEST_CUSTOMER_PASSWORD,
     TEST_CUSTOMER_TOTP_SECRET,
     login_admin_with_2fa,
+    login_customer_with_2fa,
     seed_database,
+    seed_verified_order,
 )
 
 
@@ -226,13 +228,35 @@ class TestMandatoryTwoFactorAuthentication:
         admin_resp = seeded_client.get("/admin")
         assert admin_resp.status_code == 200
         for elem_id in (
+            'id="tab-btn-integrations"',
+            'id="tab-btn-settings"',
             'id="tab-panel-integrations"',
+            'id="tab-panel-settings"',
             'id="google-connect-btn"',
             'id="wuzapi-config-form"',
             'id="recipient-add-form"',
+            'id="dispatch-logs-tbody"',
+            'id="gemini-status-card"',
+            'id="gemini-enable-image-toggle"',
+            'id="gemini-image-model-select"',
             'id="admin-rotate-2fa-form"',
+            'id="admin-2fa-rotate-qr"',
+            'id="admin-2fa-rotate-download-btn"',
+            'id="ws-favicon-form"',
         ):
             assert elem_id in admin_resp.text
+        assert 'id="admin-2fa-rotate-codes"' not in admin_resp.text
+
+        # Garante que integracoes ficam isoladas na aba Integracoes e Gemini/2FA em Configuracoes
+        integrations_part, settings_part = admin_resp.text.split('id="tab-panel-settings"', 1)
+        assert 'id="wuzapi-config-form"' in integrations_part
+        assert 'id="google-calendar-dev-card"' in integrations_part
+        assert 'ax-dev-blur-card' in integrations_part
+        assert "Em desenvolvimento" in integrations_part
+        assert 'id="google-connect-btn"' in integrations_part
+        assert 'id="dispatch-logs-tbody"' in integrations_part
+        assert 'id="gemini-status-card"' in settings_part
+        assert 'id="admin-rotate-2fa-form"' in settings_part
 
 
 class TestGoogleCalendarSmartScheduling:
@@ -246,7 +270,7 @@ class TestGoogleCalendarSmartScheduling:
             "status": "confirmed",
             "start_iso": "2026-12-28T10:00:00-03:00",
             "end_iso": "2026-12-28T12:00:00-03:00",
-            "htmlLink": "https://calendar.google.com/event?eid=akitem1001",
+            "htmlLink": "https://calendar.google.com/event?eid=alphatrix1001",
         }
 
         def google_handler(request: httpx.Request) -> httpx.Response:
@@ -265,7 +289,7 @@ class TestGoogleCalendarSmartScheduling:
                     },
                 )
             if "oauth2/v2/userinfo" in url_str:
-                return httpx.Response(200, json={"email": "agenda.loja@akitem.local"})
+                return httpx.Response(200, json={"email": "agenda.loja@alphatrix.local"})
             if url_str.endswith("/calendar/v3/freeBusy"):
                 return httpx.Response(
                     200,
@@ -332,7 +356,7 @@ class TestGoogleCalendarSmartScheduling:
             )
             assert cb_resp.status_code == 200
             assert cb_resp.json()["connected"] is True
-            assert cb_resp.json()["connected_email"] == "agenda.loja@akitem.local"
+            assert cb_resp.json()["connected_email"] == "agenda.loja@alphatrix.local"
 
             # Tokens criptografados no banco (nunca em texto puro)
             with app.state.db_manager.session_factory() as db:
@@ -374,7 +398,7 @@ class TestGoogleCalendarSmartScheduling:
             assert booked.status_code == 200
             bdata = booked.json()
             assert bdata["google_sync_status"] == "synced"
-            assert bdata["google_event_link"] == "https://calendar.google.com/event?eid=akitem1001"
+            assert bdata["google_event_link"] == "https://calendar.google.com/event?eid=alphatrix1001"
             assert "calendar.google.com" in bdata["confirmation_message"]
 
             event_post = next(
@@ -454,6 +478,14 @@ class TestWuzapiIntegrationAndRecipientRouting:
         with TestClient(app) as client:
             with app.state.db_manager.session_factory() as db:
                 seed_database(db)
+                seed_verified_order(
+                    db,
+                    order_number="7721",
+                    customer_name="Carla Souza",
+                    customer_phone="11977772020",
+                    product_sku="AKI-001",
+                    payment_method="Cartão de Crédito",
+                )
 
             assert login_admin_with_2fa(client).status_code == 200
 
@@ -490,7 +522,8 @@ class TestWuzapiIntegrationAndRecipientRouting:
             assert conn_res.status_code == 200
             assert conn_res.json()["qr_data_uri"].startswith("data:image/svg+xml")
             assert len(webhook_Registrations) == 1
-            assert "token=hook-secret-123" in webhook_Registrations[0]["webhookurl"]
+            assert "/api/v1/webhooks/wuzapi" in webhook_Registrations[0]["webhookurl"]
+            assert "token=" not in webhook_Registrations[0]["webhookurl"]
 
             # Cadastra destinatarios por papel no /admin
             r_sales = client.post(
@@ -736,7 +769,15 @@ class TestWuzapiIntegrationAndRecipientRouting:
             assert len(created_users) == 1
             assert created_users[0]["token"].startswith("aki_")
             assert len(created_hooks) == 1
-            assert "/api/v1/webhooks/wuzapi?token=whk_" in created_hooks[0]["webhookurl"]
+            assert created_hooks[0]["webhookurl"].endswith("/api/v1/webhooks/wuzapi")
+            assert "?token=" not in created_hooks[0]["webhookurl"]
+
+            # Query string ?token= nao deve ser aceita no webhook (segredo nao vaza em URL/logs)
+            q_reject = client.post(
+                "/api/v1/webhooks/wuzapi?token=whk_fake",
+                json={"type": "Connected"},
+            )
+            assert q_reject.status_code == 401
 
     def test_wuzapi_autofill_connected_and_unconfigured_owner_fallback(self, tmp_path: Path) -> None:
         app = _make_integration_app(tmp_path)
@@ -759,6 +800,22 @@ class TestWuzapiIntegrationAndRecipientRouting:
         with TestClient(app) as client:
             with app.state.db_manager.session_factory() as db:
                 seed_database(db)
+                seed_verified_order(
+                    db,
+                    order_number="9012",
+                    customer_name="Cliente Teste",
+                    customer_phone="11999990001",
+                    product_sku="AKI-001",
+                    payment_method="PIX",
+                )
+                seed_verified_order(
+                    db,
+                    order_number="9099",
+                    customer_name="Lucas Alves",
+                    customer_phone="11977778888",
+                    product_sku="AKI-001",
+                    payment_method="Dinheiro",
+                )
 
             assert login_admin_with_2fa(client).status_code == 200
             assert (
@@ -915,7 +972,7 @@ class _SpyConversationalLlm(BaseChatModel):
         return ChatResult(
             generations=[
                 ChatGeneration(
-                    message=AIMessage(content="Por nada! Sempre que precisar da AKITEM, estou por aqui para ajudar.")
+                    message=AIMessage(content="Por nada! Sempre que precisar da ALPHATRIX, estou por aqui para ajudar.")
                 )
             ]
         )
@@ -936,6 +993,14 @@ def test_all_specialists_use_conversational_llm_and_ack_after_exchange_never_res
     with TestClient(app) as client:
         with app.state.db_manager.session_factory() as db:
             seed_database(db)
+            seed_verified_order(
+                db,
+                order_number="101010",
+                customer_name="Luiz",
+                customer_phone="11999990001",
+                product_sku="AKI-001",
+                payment_method="PIX",
+            )
 
         # 1. Troca multi-turno -> usa LLM na coleta e na confirmacao, sem colar boilerplate de Registro interno
         t1 = client.post("/api/v1/chat/message", json={"message": "Quero trocar um produto com defeito"})
@@ -1032,6 +1097,14 @@ def test_human_handoff_captures_whatsapp_phone_silently_and_formats_all_messages
     with TestClient(app) as client:
         with app.state.db_manager.session_factory() as db:
             seed_database(db)
+            seed_verified_order(
+                db,
+                order_number="564567",
+                customer_name="Luiz",
+                customer_phone="11999999999",
+                product_sku="AKI-001",
+                payment_method="PIX",
+            )
 
         assert login_admin_with_2fa(client).status_code == 200
         client.put(
@@ -1092,7 +1165,7 @@ def test_human_handoff_captures_whatsapp_phone_silently_and_formats_all_messages
         human_alerts = [m for m in sent_messages if m["Phone"] == "5511988884444"]
         assert len(human_alerts) == 1
         alert_body = human_alerts[0]["Body"]
-        assert "AKITEM ATENDIMENTO HUMANO" in alert_body
+        assert "ALPHATRIX ATENDIMENTO HUMANO" in alert_body
         assert "WhatsApp do cliente: 5511966664444" in alert_body
         assert "[" not in alert_body and "]" not in alert_body and "*" not in alert_body and "#" not in alert_body
 
@@ -1197,5 +1270,86 @@ def test_human_handoff_captures_whatsapp_phone_silently_and_formats_all_messages
         sales_alerts = [m for m in sent_messages if m["Phone"] == "5511988885555"]
         assert len(sales_alerts) == 1
         sbody = sales_alerts[0]["Body"]
-        assert "AKITEM RESERVA DE VENDA" in sbody
+        assert "ALPHATRIX RESERVA DE VENDA" in sbody
         assert "[" not in sbody and "]" not in sbody and "*" not in sbody and "#" not in sbody
+
+        # Frase natural "retirar na loja" no chat tambem aciona reserva e envia ao WhatsApp de vendas
+        natural_resv = client.post(
+            "/api/v1/chat/message",
+            json={
+                "message": "Quero retirar na loja 1 cafeteira AKI-001, meu nome é João Lima, telefone 11966664444, dinheiro"
+            },
+        )
+        assert natural_resv.status_code == 200
+        assert "RES-" in natural_resv.json()["response"]
+        sales_alerts_after_nat = [m for m in sent_messages if m["Phone"] == "5511988885555"]
+        assert len(sales_alerts_after_nat) == 2
+
+        # Finalizar compra na sacola (Retirada na Loja) notifica o setor de Vendas no WhatsApp sem frete
+        caf = client.get("/api/v1/products/AKI-001").json()
+        assert client.post("/api/v1/cart/items", json={"product_id": caf["id"], "quantity": 1}).status_code == 200
+        assert login_customer_with_2fa(client).status_code == 200
+        # Validacao 422 explica exatamente qual campo falhou (nunca apenas "Request validation failed")
+        bad_pickup = client.post(
+            "/api/v1/checkout",
+            json={
+                "fulfillment_mode": "store_pickup",
+                "customer_name": "Carla Mendes",
+                "customer_phone": "123",
+                "payment_method": "pickup_pix",
+            },
+        )
+        assert bad_pickup.status_code == 422
+        bad_msg = bad_pickup.json()["error"]["message"]
+        assert "Request validation failed" not in bad_msg
+        assert "telefone" in bad_msg.lower()
+
+        pickup_chk = client.post(
+            "/api/v1/checkout",
+            json={
+                "fulfillment_mode": "store_pickup",
+                "customer_name": "Carla Mendes",
+                "customer_phone": "11955557777",
+                "payment_method": "pickup_pix",
+                "notes": "Retiro hoje à tarde",
+            },
+        )
+        assert pickup_chk.status_code == 201
+        chk_body = pickup_chk.json()
+        assert chk_body["shipping_fee"] == "0.00"
+        assert chk_body["payment_status"] == "pay_on_pickup"
+        assert chk_body["staff_notification"]["wuzapi_sent_count"] >= 1
+        sales_alerts_after_chk = [m for m in sent_messages if m["Phone"] == "5511988885555"]
+        assert len(sales_alerts_after_chk) == 3
+        assert "Carla Mendes" in sales_alerts_after_chk[-1]["Body"]
+        assert "11955557777" in sales_alerts_after_chk[-1]["Body"]
+        assert "ALPHATRIX PEDIDO RESERVA SACOLA" in sales_alerts_after_chk[-1]["Body"]
+        client.post("/api/v1/auth/logout")
+
+        # Ditagem por voz de descricao no admin (RBAC + erro explicito sem API KEY + sucesso com transcricao)
+        wav_stub = (
+            b"RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00"
+            b"\x40\x1f\x00\x00\x80\x3e\x00\x00\x02\x00\x10\x00data\x00\x00\x00\x00"
+        )
+        assert (
+            client.post(
+                "/api/v1/admin/website/products/transcribe-description",
+                files={"file": ("desc.wav", wav_stub, "audio/wav")},
+            ).status_code
+            == 401
+        )
+        assert login_admin_with_2fa(client).status_code == 200
+        no_key_stt = client.post(
+            "/api/v1/admin/website/products/transcribe-description",
+            files={"file": ("desc.wav", wav_stub, "audio/wav")},
+        )
+        assert no_key_stt.status_code == 500
+        assert "GOOGLE_API_KEY" in no_key_stt.json()["error"]["message"]
+
+        ok_stt = client.post(
+            "/api/v1/admin/website/products/transcribe-description",
+            files={"file": ("desc.wav", wav_stub, "audio/wav")},
+            data={"transcript_hint": "Cafeteira em aluminio polido para 3 xicaras, cabo termico"},
+        )
+        assert ok_stt.status_code == 200
+        assert "aluminio polido" in ok_stt.json()["transcript"].lower()
