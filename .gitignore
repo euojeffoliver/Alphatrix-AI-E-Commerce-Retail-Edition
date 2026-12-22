@@ -62,7 +62,6 @@ data/objects/*
 data/storage/*
 !data/storage/.gitkeep
 *.pdf
-!docs/catalogo_demo_akitem.pdf
 *.faiss
 *.pkl
 *.pickle

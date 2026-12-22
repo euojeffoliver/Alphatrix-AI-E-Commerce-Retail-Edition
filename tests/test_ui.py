@@ -85,10 +85,7 @@ class TestPublicStorefrontAndWhatsAppUI:
             "/static/js/whatsapp_chat.js",
             "/static/js/admin.js",
             "/static/images/favicon.svg",
-            "/static/images/products/cafeteira-italiana-3-xicaras.png",
-            "/static/images/products/chaleira-eletrica-2l-127v.png",
-            "/static/images/products/garrafa-termica-roma-preta-1l-unitermi.png",
-            "/static/images/products/fone-de-ouvido-sem-fio.png",
+            "/static/images/products/placeholder.svg",
         ):
             resp = seeded_client.get(asset)
             assert resp.status_code == 200, f"Static asset failed: {asset}"

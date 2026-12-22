@@ -137,7 +137,7 @@
       row.style.borderBottom = "1px solid var(--border)";
 
       const img = document.createElement("img");
-      img.src = item.image_url || "/static/images/products/cafeteira-italiana-3-xicaras.png";
+      img.src = item.image_url || "/static/images/products/placeholder.svg";
       img.alt = item.name;
       img.style.width = "58px";
       img.style.height = "58px";
@@ -230,7 +230,7 @@
       imgWrap.style.display = "grid";
       imgWrap.style.placeItems = "center";
       const img = document.createElement("img");
-      img.src = p.image_url || "/static/images/products/cafeteira-italiana-3-xicaras.png";
+      img.src = p.image_url || "/static/images/products/placeholder.svg";
       img.alt = p.name;
       img.style.width = "100%";
       img.style.maxWidth = "260px";
@@ -420,7 +420,7 @@
         row.className = "cart-row";
 
         const img = document.createElement("img");
-        img.src = item.image_url || "/static/images/products/cafeteira-italiana-3-xicaras.png";
+        img.src = item.image_url || "/static/images/products/placeholder.svg";
         img.alt = item.name;
         img.style.width = "64px";
         img.style.height = "64px";
@@ -1272,7 +1272,7 @@
     const studioBrand = modal.querySelector(".ak-studio-brand")?.textContent?.trim() || "LOJA";
     const openModal = (trigger) => {
       lastFocused = document.activeElement;
-      const src = trigger.dataset.img || "/static/images/products/cafeteira-italiana-3-xicaras.png";
+      const src = trigger.dataset.img || "/static/images/products/placeholder.svg";
       const title = trigger.dataset.title || `Produto ${studioBrand}`;
       const sku = trigger.dataset.sku || "";
       const accent = trigger.dataset.accent || "cozinha-cafe";
