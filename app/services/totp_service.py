@@ -6,6 +6,7 @@ import base64
 import hashlib
 import hmac
 import io
+import math
 import secrets
 import struct
 import threading
@@ -17,10 +18,16 @@ import segno
 
 from app.services.security import hash_password, verify_password
 
-# Protege tokens de desafio 2FA contra tentativa e erro (max 5 erros por challenge jti)
+TWO_FACTOR_HYPHEN_ERROR_MSG = (
+    "Código 2FA inválido ou já utilizado. Adicione o hífen (-) no código (ex.: 123-123)."
+)
+
+# Protege autenticacao e desafios 2FA com bloqueio progressivo (3x=30s, 5x=60s, 10x=300s)
 _CHALLENGE_FAILURES: dict[str, int] = {}
+_ATTEMPT_STATE: dict[str, tuple[int, float, float]] = {}
 _CHALLENGE_LOCK = threading.Lock()
 MAX_CHALLENGE_ATTEMPTS = 5
+_ATTEMPT_STATE_TTL_SECONDS = 900
 
 
 def generate_totp_secret() -> str:
@@ -175,3 +182,134 @@ def clear_challenge_failures(jti: str, *, redis_client: Any | None = None) -> No
             pass
     with _CHALLENGE_LOCK:
         _CHALLENGE_FAILURES.pop(jti, None)
+
+
+def cooldown_seconds_for_failures(failure_count: int) -> int:
+    """Retorna o tempo de espera obrigatorio: 3 erros=30s, 5 erros=1min, >=10 erros=5min."""
+    if failure_count >= 10:
+        return 300
+    if failure_count == 5:
+        return 60
+    if failure_count == 3:
+        return 30
+    return 0
+
+
+def format_cooldown_pt(seconds: int) -> str:
+    """Formata segundos restantes de bloqueio de forma legivel em portugues."""
+    sec = max(1, int(seconds))
+    if sec == 30:
+        return "30 segundos"
+    if sec == 60:
+        return "1 minuto"
+    if sec == 300:
+        return "5 minutos"
+    minutes, rem = divmod(sec, 60)
+    if minutes > 0 and rem == 0:
+        return f"{minutes} minuto" if minutes == 1 else f"{minutes} minutos"
+    if minutes > 0:
+        m_label = "1 minuto" if minutes == 1 else f"{minutes} minutos"
+        return f"{m_label} e {rem}s"
+    return "1 segundo" if sec == 1 else f"{sec} segundos"
+
+
+def check_attempt_cooldown(
+    scope_key: str,
+    *,
+    redis_client: Any | None = None,
+    now: float | None = None,
+) -> int:
+    """Retorna quantos segundos ainda faltam de espera para o escopo (0 se liberado)."""
+    if not scope_key:
+        return 0
+    ts = time.time() if now is None else float(now)
+
+    if redis_client is not None:
+        lock_key = f"alphatrix:auth:cooldown:{scope_key}"
+        try:
+            raw_until = redis_client.get(lock_key)
+            if raw_until is not None:
+                until_val = float(
+                    raw_until.decode("utf-8") if isinstance(raw_until, bytes) else raw_until
+                )
+                if until_val > ts:
+                    return max(1, int(math.ceil(until_val - ts)))
+        except Exception:
+            pass
+
+    with _CHALLENGE_LOCK:
+        entry = _ATTEMPT_STATE.get(scope_key)
+        if entry is None:
+            return 0
+        count, blocked_until, updated_at = entry
+        if ts - updated_at > _ATTEMPT_STATE_TTL_SECONDS and ts >= blocked_until:
+            _ATTEMPT_STATE.pop(scope_key, None)
+            return 0
+        if blocked_until > ts:
+            return max(1, int(math.ceil(blocked_until - ts)))
+        return 0
+
+
+def record_failed_attempt(
+    scope_key: str,
+    *,
+    redis_client: Any | None = None,
+    now: float | None = None,
+) -> tuple[int, int]:
+    """Registra falha de autenticacao/2FA aplicando espera em 3 (30s), 5 (60s) e 10+ (300s) erros."""
+    if not scope_key:
+        return 1, 0
+    ts = time.time() if now is None else float(now)
+
+    active_wait = check_attempt_cooldown(scope_key, redis_client=redis_client, now=ts)
+    if active_wait > 0:
+        with _CHALLENGE_LOCK:
+            cur_count = _ATTEMPT_STATE.get(scope_key, (0, 0.0, ts))[0]
+        return cur_count, active_wait
+
+    count: int | None = None
+    if redis_client is not None:
+        cnt_key = f"alphatrix:auth:fails:{scope_key}"
+        lock_key = f"alphatrix:auth:cooldown:{scope_key}"
+        try:
+            count = int(redis_client.incr(cnt_key))
+            if hasattr(redis_client, "expire"):
+                redis_client.expire(cnt_key, _ATTEMPT_STATE_TTL_SECONDS)
+            cooldown = cooldown_seconds_for_failures(count)
+            if cooldown > 0:
+                redis_client.set(lock_key, f"{ts + cooldown:.3f}", ex=cooldown + 5)
+        except Exception:
+            count = None
+
+    with _CHALLENGE_LOCK:
+        if len(_ATTEMPT_STATE) > 4000:
+            _ATTEMPT_STATE.clear()
+        prev = _ATTEMPT_STATE.get(scope_key)
+        if prev is not None and (ts - prev[2] > _ATTEMPT_STATE_TTL_SECONDS) and ts >= prev[1]:
+            prev = None
+        next_count = count if count is not None else ((prev[0] if prev else 0) + 1)
+        cooldown = cooldown_seconds_for_failures(next_count)
+        blocked_until = (ts + cooldown) if cooldown > 0 else 0.0
+        _ATTEMPT_STATE[scope_key] = (next_count, blocked_until, ts)
+        return next_count, cooldown
+
+
+def clear_failed_attempts(scope_key: str, *, redis_client: Any | None = None) -> None:
+    """Limpa contador de erros e bloqueio temporario apos autenticacao bem-sucedida."""
+    if not scope_key:
+        return
+    if redis_client is not None:
+        try:
+            redis_client.delete(f"alphatrix:auth:fails:{scope_key}")
+            redis_client.delete(f"alphatrix:auth:cooldown:{scope_key}")
+        except Exception:
+            pass
+    with _CHALLENGE_LOCK:
+        _ATTEMPT_STATE.pop(scope_key, None)
+
+
+def reset_all_attempt_locks() -> None:
+    """Reseta contadores em memoria ao instanciar uma nova aplicacao."""
+    with _CHALLENGE_LOCK:
+        _CHALLENGE_FAILURES.clear()
+        _ATTEMPT_STATE.clear()

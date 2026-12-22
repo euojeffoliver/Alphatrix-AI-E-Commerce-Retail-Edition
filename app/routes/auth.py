@@ -37,7 +37,14 @@ from app.services.security import (
     revoke_session_token,
     verify_challenge_token,
 )
-from app.services.totp_service import clear_challenge_failures, register_challenge_failure
+from app.services.totp_service import (
+    TWO_FACTOR_HYPHEN_ERROR_MSG,
+    check_attempt_cooldown,
+    clear_challenge_failures,
+    clear_failed_attempts,
+    format_cooldown_pt,
+    record_failed_attempt,
+)
 
 router = APIRouter(prefix="/api/v1/auth", tags=["Authentication"])
 
@@ -128,7 +135,9 @@ def _issue_enrollment_challenge(
     bundle = auth_service.prepare_totp_enrollment(
         db, user=user, settings=settings, force_new_secret=True
     )
-    challenge = create_challenge_token(user_id=user.id, purpose="2fa_enroll", settings=settings)
+    challenge = create_challenge_token(
+        user_id=user.id, purpose="2fa_enroll", settings=settings, ttl_seconds=900
+    )
     return AuthSessionResponse(
         user=UserPublicResponse.model_validate(user),
         access_token=None,
@@ -202,7 +211,25 @@ def login(
     settings: Settings = Depends(get_app_settings),
     cart_token: str | None = Depends(get_optional_cart_token),
 ) -> AuthSessionResponse:
-    user = auth_service.authenticate_user(db, email=payload.email, password=payload.password)
+    redis_client = getattr(request.app.state, "redis_client", None)
+    login_scope = f"login:{payload.email.strip().lower()}"
+    wait_login = check_attempt_cooldown(login_scope, redis_client=redis_client)
+    if wait_login > 0:
+        raise AuthenticationError(
+            f"Limite de tentativas temporariamente bloqueado. Aguarde {format_cooldown_pt(wait_login)} antes de tentar novamente."
+        )
+
+    try:
+        user = auth_service.authenticate_user(db, email=payload.email, password=payload.password)
+    except AuthenticationError:
+        fail_count, lock_sec = record_failed_attempt(login_scope, redis_client=redis_client)
+        if lock_sec > 0:
+            raise AuthenticationError(
+                f"E-mail ou senha inválidos. Você errou {fail_count} vezes: aguarde {format_cooldown_pt(lock_sec)} para tentar novamente."
+            )
+        raise
+
+    clear_failed_attempts(login_scope, redis_client=redis_client)
     # Limpa/revoga eventual sessao preexistente ao iniciar desafio de segundo fator
     _clear_pending_session(request, response, settings, db)
 
@@ -215,10 +242,22 @@ def login(
         )
 
     if payload.totp_code is not None:
+        mfa_scope = f"2fa:{user.id}"
+        wait_mfa = check_attempt_cooldown(mfa_scope, redis_client=redis_client)
+        if wait_mfa > 0:
+            raise AuthenticationError(
+                f"Limite de tentativas temporariamente bloqueado. Aguarde {format_cooldown_pt(wait_mfa)} antes de tentar novamente (adicione o - no código, ex.: 123-123)."
+            )
         if not auth_service.verify_user_second_factor(
             db, user=user, code=payload.totp_code, settings=settings
         ):
-            raise AuthenticationError("Código de autenticação 2FA inválido ou já utilizado")
+            fail_count, lock_sec = record_failed_attempt(mfa_scope, redis_client=redis_client)
+            if lock_sec > 0:
+                raise AuthenticationError(
+                    f"Código 2FA inválido (adicione o - no código, ex.: 123-123). Você errou {fail_count} vezes: aguarde {format_cooldown_pt(lock_sec)} para tentar novamente."
+                )
+            raise AuthenticationError(TWO_FACTOR_HYPHEN_ERROR_MSG)
+        clear_failed_attempts(mfa_scope, redis_client=redis_client)
         return _complete_authenticated_session(
             response=response,
             db=db,
@@ -228,7 +267,9 @@ def login(
             message="Authenticated successfully",
         )
 
-    challenge = create_challenge_token(user_id=user.id, purpose="2fa_verify", settings=settings)
+    challenge = create_challenge_token(
+        user_id=user.id, purpose="2fa_verify", settings=settings, ttl_seconds=900
+    )
     return AuthSessionResponse(
         user=UserPublicResponse.model_validate(user),
         access_token=None,
@@ -266,17 +307,24 @@ def verify_two_factor(
 
     jti = str(challenge.get("jti") or "")
     redis_client = getattr(request.app.state, "redis_client", None)
+    mfa_scope = f"2fa:{user.id}"
+    wait_sec = check_attempt_cooldown(mfa_scope, redis_client=redis_client)
+    if wait_sec > 0:
+        raise AuthenticationError(
+            f"Limite de tentativas temporariamente bloqueado. Aguarde {format_cooldown_pt(wait_sec)} antes de tentar novamente (adicione o - no código, ex.: 123-123)."
+        )
+
     if not auth_service.verify_user_second_factor(
         db, user=user, code=payload.code, settings=settings
     ):
-        locked = register_challenge_failure(jti, redis_client=redis_client)
-        if locked:
-            revoke_session_token(payload.challenge_token, settings, db=db, allow_challenge=True)
+        fail_count, lock_sec = record_failed_attempt(mfa_scope, redis_client=redis_client)
+        if lock_sec > 0:
             raise AuthenticationError(
-                "Código 2FA inválido. Muitas tentativas consecutivas: faça login novamente."
+                f"Código 2FA inválido (adicione o - no código, ex.: 123-123). Você errou {fail_count} vezes: aguarde {format_cooldown_pt(lock_sec)} para tentar novamente."
             )
-        raise AuthenticationError("Código 2FA inválido ou já utilizado.")
+        raise AuthenticationError(TWO_FACTOR_HYPHEN_ERROR_MSG)
 
+    clear_failed_attempts(mfa_scope, redis_client=redis_client)
     clear_challenge_failures(jti, redis_client=redis_client)
     revoke_session_token(payload.challenge_token, settings, db=db, allow_challenge=True)
     return _complete_authenticated_session(
@@ -313,10 +361,25 @@ def rotate_two_factor(
     settings: Settings = Depends(get_app_settings),
     current_user: User = Depends(get_current_user),
 ) -> AuthSessionResponse:
+    redis_client = getattr(request.app.state, "redis_client", None)
+    mfa_scope = f"2fa:{current_user.id}"
+    wait_sec = check_attempt_cooldown(mfa_scope, redis_client=redis_client)
+    if wait_sec > 0:
+        raise AuthenticationError(
+            f"Limite de tentativas temporariamente bloqueado. Aguarde {format_cooldown_pt(wait_sec)} antes de tentar novamente (adicione o - no código, ex.: 123-123)."
+        )
     if not auth_service.verify_user_second_factor(
         db, user=current_user, code=payload.current_code, settings=settings
     ):
-        raise AuthenticationError("Código 2FA atual inválido.")
+        fail_count, lock_sec = record_failed_attempt(mfa_scope, redis_client=redis_client)
+        if lock_sec > 0:
+            raise AuthenticationError(
+                f"Código 2FA atual inválido (adicione o - no código, ex.: 123-123). Você errou {fail_count} vezes: aguarde {format_cooldown_pt(lock_sec)} para tentar novamente."
+            )
+        raise AuthenticationError(
+            "Código 2FA atual inválido. Adicione o hífen (-) no código (ex.: 123-123)."
+        )
+    clear_failed_attempts(mfa_scope, redis_client=redis_client)
     # Revoga imediatamente o token da sessao antiga e cookies antes de emitir novo desafio 2FA
     _clear_pending_session(request, response, settings, db)
     record_audit_log(

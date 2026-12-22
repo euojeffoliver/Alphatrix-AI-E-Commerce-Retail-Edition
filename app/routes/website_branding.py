@@ -25,6 +25,13 @@ from app.routes.deps import (
 )
 from app.services import auth_service, website_branding_service
 from app.services.security import compute_auth_version, create_stepup_token, revoke_session_token
+from app.services.totp_service import (
+    TWO_FACTOR_HYPHEN_ERROR_MSG,
+    check_attempt_cooldown,
+    clear_failed_attempts,
+    format_cooldown_pt,
+    record_failed_attempt,
+)
 from app.services.upload_security import read_upload_bounded
 
 router = APIRouter(
@@ -86,6 +93,14 @@ def unlock_website_module_with_2fa(
     settings: Settings = Depends(get_app_settings),
     actor: User = Depends(require_permission("store.manage")),
 ) -> dict[str, Any]:
+    redis_client = getattr(request.app.state, "redis_client", None)
+    mfa_scope = f"2fa:{actor.id}"
+    wait_sec = check_attempt_cooldown(mfa_scope, redis_client=redis_client)
+    if wait_sec > 0:
+        raise AuthenticationError(
+            f"Limite de tentativas temporariamente bloqueado. Aguarde {format_cooldown_pt(wait_sec)} antes de tentar novamente (adicione o - no código, ex.: 123-123)."
+        )
+
     if not auth_service.verify_user_second_factor(
         db,
         user=actor,
@@ -93,7 +108,14 @@ def unlock_website_module_with_2fa(
         settings=settings,
         allow_same_step=True,
     ):
-        raise AuthenticationError("Código 2FA inválido ou já utilizado para desbloquear o módulo Website.")
+        fail_count, lock_sec = record_failed_attempt(mfa_scope, redis_client=redis_client)
+        if lock_sec > 0:
+            raise AuthenticationError(
+                f"Código 2FA inválido (adicione o - no código, ex.: 123-123). Você errou {fail_count} vezes: aguarde {format_cooldown_pt(lock_sec)} para tentar novamente."
+            )
+        raise AuthenticationError(TWO_FACTOR_HYPHEN_ERROR_MSG)
+
+    clear_failed_attempts(mfa_scope, redis_client=redis_client)
 
     ttl_seconds = 1800
     token = create_stepup_token(

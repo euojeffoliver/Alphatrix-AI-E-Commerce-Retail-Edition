@@ -200,14 +200,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         "/api/v1/auth/2fa",
         "/api/v1/admin/website/branding/unlock-2fa",
     )
+    from app.services.totp_service import reset_all_attempt_locks
+
+    reset_all_attempt_locks()
     auth_rate_limiter: RateLimiter = (
         RedisSlidingWindowRateLimiter(
             redis_client,
-            max_requests_per_minute=min(15, resolved_settings.rate_limit_requests_per_minute),
+            max_requests_per_minute=min(30, resolved_settings.rate_limit_requests_per_minute),
         )
         if redis_client is not None
         else SlidingWindowRateLimiter(
-            max_requests_per_minute=min(15, resolved_settings.rate_limit_requests_per_minute)
+            max_requests_per_minute=min(30, resolved_settings.rate_limit_requests_per_minute)
         )
     )
     application.state.auth_rate_limiter = auth_rate_limiter

@@ -141,6 +141,61 @@ class TestMandatoryTwoFactorAuthentication:
         )
         assert after_lock.status_code == 401
 
+    def test_2fa_error_mentions_hyphen_and_progressive_cooldown_30s_1m_5m(
+        self, seeded_client: TestClient
+    ) -> None:
+        from app.services.totp_service import (
+            check_attempt_cooldown,
+            clear_failed_attempts,
+            record_failed_attempt,
+        )
+
+        login_res = seeded_client.post(
+            "/api/v1/auth/login",
+            json={"email": TEST_CUSTOMER_EMAIL, "password": TEST_CUSTOMER_PASSWORD},
+        )
+        ch = login_res.json()["challenge_token"]
+
+        # 1o e 2o erro: orientam adicionar o hifen (-) com exemplo 123-123 sem bloquear
+        err1 = seeded_client.post("/api/v1/auth/2fa/verify", json={"challenge_token": ch, "code": "000000"})
+        assert err1.status_code == 401
+        assert "123-123" in err1.json()["error"]["message"]
+        assert "-" in err1.json()["error"]["message"]
+
+        err2 = seeded_client.post("/api/v1/auth/2fa/verify", json={"challenge_token": ch, "code": "000000"})
+        assert err2.status_code == 401
+        assert "123-123" in err2.json()["error"]["message"]
+
+        # 3o erro: bloqueia por 30 segundos
+        err3 = seeded_client.post("/api/v1/auth/2fa/verify", json={"challenge_token": ch, "code": "000000"})
+        assert err3.status_code == 401
+        assert "30 segundos" in err3.json()["error"]["message"]
+        assert "123-123" in err3.json()["error"]["message"]
+
+        # Valida escalonamento deterministico 3x=30s -> 5x=60s -> 10x=300s
+        scope = "test_progressive_scope"
+        t0 = 1_800_000_000.0
+        assert record_failed_attempt(scope, now=t0) == (1, 0)
+        assert record_failed_attempt(scope, now=t0 + 1) == (2, 0)
+        assert record_failed_attempt(scope, now=t0 + 2) == (3, 30)
+        assert check_attempt_cooldown(scope, now=t0 + 12) == 20
+        assert check_attempt_cooldown(scope, now=t0 + 33) == 0
+
+        # Apos esperar os 30s: 4o erro livre, 5o erro espera 1 minuto (60s)
+        assert record_failed_attempt(scope, now=t0 + 33) == (4, 0)
+        assert record_failed_attempt(scope, now=t0 + 34) == (5, 60)
+        assert check_attempt_cooldown(scope, now=t0 + 64) == 30
+        assert check_attempt_cooldown(scope, now=t0 + 95) == 0
+
+        # Apos esperar 1 minuto: erros 6..9 livres, 10o erro espera 5 minutos (300s)
+        for expected_n, offset in ((6, 95), (7, 96), (8, 97), (9, 98)):
+            assert record_failed_attempt(scope, now=t0 + offset) == (expected_n, 0)
+        assert record_failed_attempt(scope, now=t0 + 99) == (10, 300)
+        assert check_attempt_cooldown(scope, now=t0 + 200) == 199
+        assert check_attempt_cooldown(scope, now=t0 + 400) == 0
+        clear_failed_attempts(scope)
+        assert check_attempt_cooldown(scope, now=t0 + 400) == 0
+
     def test_registration_qr_enrollment_recovery_code_single_use_and_rotation(
         self, seeded_client: TestClient
     ) -> None:
