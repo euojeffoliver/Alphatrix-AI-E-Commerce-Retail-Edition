@@ -1,6 +1,6 @@
-# ALPHATRIX AI Commerce — Ecossistema Multiagente, Gestão de Varejo e Automação Comercial
+# ALPHATRIX AI Commerce — Plataforma Multiagente de Vendas, Estoque e Atendimento
 
-Quem já acompanhou a rotina de uma loja física com mais de 5.000 itens no estoque sabe onde a venda trava: o balcão enche, chegam entre 30 e 40 mensagens por dia no WhatsApp e ninguém da equipe consegue responder tudo a tempo sem deixar quem está na loja esperando. Este projeto nasceu exatamente para resolver esse gargalo na prática e evoluiu para o **ALPHATRIX AI Commerce (Retail Edition)**, uma plataforma modular em **Python**, **FastAPI**, **LangGraph**, **LangChain** e **Google Gemini** que une atendimento multiagente, vitrine digital configurável, RAG com margem de segurança de estoque, roteamento operacional no WhatsApp, pagamentos via **Mercado Pago** e controles de segurança auditados de ponta a ponta.
+Em uma loja física com mais de 5.000 itens, o problema costuma aparecer no horário de pico: chegam de 30 a 40 mensagens por dia no WhatsApp enquanto a equipe atende o balcão, e venda parada significa receita perdida. Este projeto nasceu para resolver esse gargalo e evoluiu para o **ALPHATRIX AI Commerce (Retail Edition)** — um ecossistema em **Python**, **FastAPI**, **LangGraph**, **LangChain** e **Google Gemini** que une atendimento automatizado no WhatsApp, vitrine digital personalizável, controle de estoque com margem de segurança, pagamentos simulados em **Sandbox do Mercado Pago** e segurança auditada de ponta a ponta.
 
 <p align="center">
   <img src="docs/animations/telas_apresentacao.gif" alt="Apresentação animada em slides 16:9 do ecossistema ALPHATRIX AI Commerce" width="900" />
@@ -14,90 +14,125 @@ Quem já acompanhou a rotina de uma loja física com mais de 5.000 itens no esto
 | ![Vitrine Editorial ALPHATRIX & Studio Hero](docs/screenshots/01_vitrine_editorial.png) | ![Catálogo por Categorias e Chat Multiagente IA](docs/screenshots/02_catalogo_chat_ia.png) |
 | **03/08 — Dashboard Executivo & Saúde Operacional** | **04/08 — Estoque: Foto, Voz & SKU Sequencial** |
 | ![Dashboard Executivo ALPHATRIX](docs/screenshots/03_admin_dashboard.png) | ![Cadastro com Foto, Voz e SKU Sequencial](docs/screenshots/04_estoque_voz_sku.png) |
-| **05/08 — Base Vetorial RAG (PDF + Margem -1)** | **06/08 — Integrações & WhatsApp Oficial (Wuzapi)** |
+| **05/08 — Base Vetorial RAG (PDF + Margem -1)** | **06/08 — Integrações & WhatsApp (Wuzapi)** |
 | ![Base Vetorial RAG com Margem de Segurança](docs/screenshots/05_base_pdf_rag.png) | ![Configurações de Integrações e WhatsApp Wuzapi](docs/screenshots/06_integracoes_wuzapi.png) |
 | **07/08 — Roteamento por Setor & Entregadores** | **08/08 — Website Manager (2FA) & 9 Temas Fixos** |
 | ![Roteamento WhatsApp por Setor e Entregadores](docs/screenshots/07_setores_entregadores.png) | ![Website Manager com 9 Temas Visuais Fixos](docs/screenshots/08_website_temas_2fa.png) |
 
 </details>
 
-## Como o Projeto Nasceu, Evoluiu e Minha Atuação no Código
+## Como Nasceu, Evoluiu e Minha Atuação
 
-Bom, vale deixar a história técnica transparente desde o primeiro dia. Quando o gestor da empresa me procurou, ele precisava primeiro enxergar se a automação realmente daria conta do atendimento da loja. Antes de escrever uma plataforma inteira, montei uma prova de conceito funcional no **n8n**, já aplicando regras de RAG com **Qdrant**, memória no **Redis** e disparos pela **Evolution API**. Com a aprovação do cliente, parti para o desenvolvimento multiagente em **Python**.
+Comecei validando o atendimento com o gestor em um protótipo rápido no **n8n** (`Qdrant`, `Redis` e `Evolution API`). Depois da aprovação, concebi a arquitetura e escrevi manualmente o núcleo inicial do **Orquestrador**, dos fluxos base em **LangChain** e dos **agentes centrais** em Python. Na sequência, usei IA como acelerador para expandir módulos auxiliares, testes e interface (com apoio do **MCP do Figma** na vitrine e no painel), mantendo minha revisão técnica e validação em cada etapa.
 
-A concepção da arquitetura, o levantamento das regras operacionais com a loja e a implementação inicial do **Orquestrador**, dos fluxos base em **LangChain** e dos **agentes centrais** foram escritos manualmente por mim. A partir dessa base funcional, utilizei ferramentas de IA como acelerador de engenharia para expandir e refinar módulos auxiliares, rotas, migrações, suíte de testes e interface (contando também com o **MCP do Figma** na construção visual da vitrine e do painel), mantendo a revisão técnica, os testes intrusivos e a validação de cada entrega.
-
-| Fase | Canal, Pagamentos e IA | Dados, Busca e Infra | O que entrou em operação / reconstrução |
+| Fase | Canal, Pagamentos e IA | Dados e Infra | Escopo principal |
 | :--- | :--- | :--- | :--- |
-| **1. Protótipo inicial** | `n8n` + `Evolution API` | `Qdrant` (vetores) + `Redis` (memória) | Prova de conceito para validar triagem e consulta de catálogo no WhatsApp com o gestor. |
-| **2. Operação na loja** | Núcleo multiagente em `Python` + `Evolution API` | Estrutura anterior apoiada em `Firestore` | Atendimento em produção no WhatsApp para vendas, reservas de balcão, trocas, entregas e pré-triagem de vagas (sem e-commerce web). |
-| **3. Reconstrução pública** | `FastAPI` + `LangGraph` + `LangChain` + `Gemini` + `Wuzapi` | `SQLite` com `WAL` (`SQLAlchemy 2.0`) + `FAISS` local + memória TTL | Vitrine web com chat multimodal (texto, foto e áudio), MFA 2FA obrigatório, pareamento WhatsApp via QR Code e inicialização 100% zerada. |
-| **4. ALPHATRIX Retail Edition** | `Wuzapi` + `Meta WhatsApp Cloud API` + `Evolution` + `Instagram` + `Mercado Pago` (OAuth2 + Sandbox) | `PostgreSQL 16 + pgvector` + `Alembic` (`0001`–`0007`) + `Redis` + `S3 / MinIO` | Arquitetura Modular Monolith instalável por lojista (`CORE`, `RETAIL`, `THEMES`), painel `/admin` reorganizado, Website Manager com 9 temas fixos e Step-Up 2FA, RAG com trava de segurança (`-1`), despacho para entregadores e hardening AppSec completo. |
+| **1. Protótipo inicial** | `n8n` + `Evolution API` | `Qdrant` + `Redis` | Prova de conceito para validar triagem e consulta de catálogo no WhatsApp. |
+| **2. Operação na loja** | Núcleo `Python` + `Evolution API` | `Firestore` | WhatsApp em produção para vendas, reservas de balcão, trocas, entregas e pré-triagem de vagas. |
+| **3. Reconstrução pública** | `FastAPI` + `LangGraph` + `LangChain` + `Gemini` + `Wuzapi` | `SQLite` (`WAL`) + `FAISS` + memória TTL | Vitrine web multimodal (texto, foto e voz), 2FA obrigatório, pareamento WhatsApp por QR Code e boot zerado. |
+| **4. ALPHATRIX Retail Edition** | `Wuzapi` + `Mercado Pago` (Sandbox) + `Gemini` | `PostgreSQL 16 + pgvector` + `Alembic` (`0001`–`0007`) + `Redis` + `S3/MinIO` | Arquitetura modular instalável por lojista (`CORE`, `RETAIL`, `THEMES`), painel `/admin` reorganizado, 9 temas fixos com Step-Up 2FA, RAG com margem (`-1`), despacho para entregadores e hardening AppSec. |
 
-Sobre o funcionamento na primeira loja: o sistema não está rodando lá hoje por uma decisão administrativa do próprio gestor. Para cortar custos, ele encerrou o contrato com a equipe de marketing (Instagram e Google Ads), que era justamente por onde o fluxo diário de clientes chegava até o WhatsApp. Mesmo com retorno positivo dos compradores sobre a velocidade do atendimento, sem tráfego pago o volume caiu e os servidores não foram renovados cerca de um a dois meses depois. Todo o uso demonstrativo e a evolução deste código seguem autorização prevista em contrato.
+Hoje o sistema não está ativo na primeira loja por decisão administrativa: o gestor encerrou os contratos de tráfego pago (Instagram e Google Ads) para cortar custos; sem entrada contínua de clientes no WhatsApp, o volume caiu mesmo com elogios ao atendimento e os servidores não foram renovados. O uso demonstrativo possui autorização prevista em contrato.
 
-## Regras de Negócio e Arquitetura Multiagente
+## Visão de Negócio e Arquitetura Multiagente
 
 <p align="center">
   <img src="docs/animations/fluxo_multiagente.svg" alt="Fluxo animado do ecossistema multiagente ALPHATRIX" width="900" />
 </p>
 
-Em vez de deixar um modelo de linguagem decidir preço, estoque ou permissão por conta própria, o `StateGraph` (`LangGraph`) usa o LLM apenas para interpretar a intenção e conduzir a conversa, enquanto toda regra crítica roda de forma determinística no backend (`operations_service.py`, `order_service.py` e `cart_service.py`):
+Para quem olha resultado (CMO/CFO), a ideia é simples: o cliente recebe resposta rápida e natural, enquanto o estoque, os prazos e o dinheiro seguem travas rígidas do sistema. Para quem olha engenharia, o `StateGraph` (`LangGraph`) usa o LLM apenas para interpretar a conversa — toda decisão crítica roda de forma determinística no backend:
 
-- **Memória deslizante de 10 minutos (`600s`):** O contexto da conversa fica em um armazenamento híbrido (`SessionMemoryStore`, operando em RAM local com `InMemoryTTLSessionStore` ou em `Redis` em produção) que guarda até **24 mensagens**, último agente ativo e entidades recentes com expiração deslizante renovada a cada mensagem. O histórico completo persiste no banco relacional (`conversations` e `messages`). Traduzindo: se o processo reiniciar no meio de um atendimento, o sistema reidrata automaticamente os últimos 10 minutos; se o cliente sumir e voltar horas depois, o agente não mistura assunto antigo com pedido novo.
-- **Reservas avulsas com TTL configurável (padrão 5 minutos) vs. Compras no carrinho:** Na reserva rápida pelo chat, o cliente não precisa criar conta na largada — basta informar nome e telefone para o sistema travar **1 unidade real** do estoque exclusivamente para **retirada na loja**. O painel `/admin` permite configurar quantos minutos essa reserva aguarda confirmação: faltando até 2 minutos para vencer, o sistema dispara um lembrete automático (`notify_expiring_reservations`), e se o prazo estourar sem fechamento, a peça volta sozinha para o estoque disponível. Já para compras fechadas pelo carrinho (ou pagamento online posterior), o sistema exige criação/login na conta do cliente com 2FA.
-- **Retirada no balcão e integração Mercado Pago (OAuth2 + Sandbox):** Na operação original da loja, eu cheguei a sugerir gateways de pagamento imediato como Asaas e Stripe, só que em reuniões com o gestor e os colaboradores foi relatado que a clientela principal passava dos 35 a 40 anos e preferia conferir e pagar no balcão (e o gestor não confiava em cobrança online na época). Na versão **ALPHATRIX**, mantive o fluxo nativo de retirada na loja (`store_pickup`) e adicionei a camada de pagamento online com **Mercado Pago** (`/admin/integrations/payments`), usando conexão **OAuth2 + PKCE** individual por lojista e ambiente **Sandbox** interativo para homologação, com trava que impede qualquer pagamento simulado quando `APP_ENV=production`.
-- **Trocas validadas no pedido real, recebimentos e horário de Brasília:** Diferente de um formulário cego, o agente de trocas confere se o número do pedido e os dados batem com uma compra existente antes de abrir o protocolo, coleta produto, motivo e janela de atendimento no horário oficial de Brasília (`America/Sao_Paulo`) e já orienta levar o item na embalagem original com Nota Fiscal para perícia técnica na loja. No recebimento de fornecedores, a agenda trabalha em blocos exclusivos de **2 em 2 horas** (`08h–18h`) travados no banco contra colisão.
-- **Atendimento natural, down-sell e pré-triagem de vagas (LGPD):** Saudações simples ("Bom dia", áudios curtos ou fotos casuais) recebem resposta natural sem empurrar oferta. Quando um item esgota ou o cliente hesita na consulta comercial, o backend sugere até duas opções similares mais baratas com saldo disponível. No fluxo de **Recrutamento**, os relatos ficam restritos ao `/admin` autenticado sem compartilhamento externo; a leitura preliminar de **DISC** e **Eneagrama** funciona apenas como anotação inicial por palavras-chave para apoiar a entrevista humana — **nunca é usada para pontuação, ranking, corte eliminatório ou decisão automatizada**, exigindo definição formal de finalidade, base legal, transparência ao candidato e política de retenção para uso contínuo em produção conforme a LGPD.
+- **Memória curta de 10 minutos (`600s`):** Armazenamento híbrido (RAM local ou `Redis` + histórico SQL) que guarda até 24 mensagens por atendimento. Traduzindo: o agente não perde o fio se o servidor reiniciar e não mistura pedido antigo quando o cliente volta dias depois.
+- **Reservas rápidas (TTL configurável) vs. Vendas no carrinho:** A reserva avulsa pelo chat segura **1 unidade real** para retirada no balcão sem exigir cadastro na largada (padrão de **5 minutos**, ajustável no `/admin`), envia lembrete perto do vencimento e devolve a peça ao estoque se expirar. Já compras pelo carrinho exigem login do cliente com 2FA.
+- **Mercado Pago em Sandbox (pronto para produção):** Na primeira loja, o gestor preferiu retirada e pagamento no balcão pelo perfil do público (acima de 35–40 anos). Na versão **ALPHATRIX**, mantive a retirada na loja e integrei o **Mercado Pago** (`/admin/integrations/payments`). A conexão em tempo real é direta (OAuth2 + PKCE ou Access Token), mas **neste case usamos o Sandbox** para simular aprovações/recusas (PIX e cartão), devolução automática de estoque e disparos em tempo real para pós-venda, reservas, setores e entregadores — com trava que bloqueia qualquer simulação em `APP_ENV=production`.
+- **Trocas, recebimentos e horário de Brasília:** O agente de trocas valida se o pedido realmente existe antes de abrir protocolo, agenda em horário oficial de Brasília (`America/Sao_Paulo`) e orienta embalagem original + Nota Fiscal. Fornecedores usam agenda exclusiva de **2 em 2 horas** (`08h–18h`) travada no banco contra conflitos.
+- **Down-sell e pré-triagem de vagas (LGPD):** Saudações casuais recebem resposta natural; em item esgotado, o backend sugere até duas opções mais baratas em estoque. No recrutamento, os dados ficam restritos ao `/admin` e a leitura preliminar de **DISC/Eneagrama** serve apenas como anotação inicial para entrevista humana — nunca para pontuação, ranking ou eliminação automática.
 
-## Linha Administrativa (`/admin`), Gestão de Estoque e Pipeline RAG
+## Painel Administrativo (`/admin`) e Pipeline RAG
 
-O painel administrativo foi reorganizado para funcionar bem tanto no computador do escritório quanto no celular do gestor, agrupando a operação em **quatro áreas diretas** (sem submenus espalhados ou métricas inventadas):
+O painel foi pensado para rodar bem no desktop e no celular do gestor, dividido em **quatro abas**:
 
-1. **Dashboard Operacional:** Exibe faturamento, pedidos, clientes e contadores reais do banco (nascendo tudo em zero numa instalação limpa), além de um indicador de saúde e onboarding em tempo real (`/api/v1/admin/health-overview`) que mostra de cara se `GOOGLE_API_KEY`, WhatsApp, catálogo/RAG e 2FA já estão prontos. Os blocos de produtos mais vendidos e vendas/reservas recentes seguem empilhados na mesma proporção visual, permitindo atualizar o status de um pedido e avisar o cliente automaticamente no WhatsApp.
+1. **Dashboard:** Mostra faturamento, pedidos, clientes e saúde da operação em tempo real (`/api/v1/admin/health-overview`), nascendo zerado em toda nova instalação. Atualizar o status de um pedido já avisa o cliente no WhatsApp.
 2. **Gestão de Estoque (`Produtos` | `Base PDF`):**
-   - **Cadastro Manual com Revisão por IA e Voz:** O formulário começa pelo upload da foto original do produto (com opção de padronização visual em fundo transparente e enquadramento centralizado na vitrine), traz botão de **microfone** ao lado da descrição para ditar os detalhes do item pelo celular ou navegador, gerador sequencial automático de **SKU** (`/api/v1/admin/website/products/next-sku`) baseado no último código cadastrado e etapa de otimização comercial de título e descrição via Gemini com pré-visualização antes de publicar — sem permissão para a IA alterar preço, saldo ou SKU. *(A geração de imagem comercial com Nano Banana segue implementada no core, porém mantida desligada por padrão no fluxo simplificado para não exigir faturamento extra na chave do lojista).* Na loja pública, a vitrine agrupa os itens publicados automaticamente em linhas por **categoria**, navega direto para a seção selecionada e exibe ao final do catálogo o aviso orientando o cliente a chamar no chat para consultar o restante do estoque.
-   - **Base PDF, Separação Relacional vs. Vetorial e Regra de Segurança (`-1`):** Enquanto a versão antiga na loja apoiava dados e documentos no **Firestore**, aqui o banco relacional (`SQLite` com `WAL` localmente, ou `PostgreSQL 16 + pgvector` via `SQLAlchemy 2.0` e `Alembic` em produção) é a fonte oficial de preços, pedidos e saldo, ficando separado do índice **FAISS**, que guarda apenas os blocos de texto extraídos dos PDFs (`PyPDFLoader` + `RecursiveCharacterTextSplitter`). A vetorização roda em lotes de 20 chunks com backoff contra erro `429` e busca híbrida (semântica + lexical sem acentos). Além disso, apliquei uma **margem de segurança automática (`-1` unidade)** direto na leitura do RAG (`apply_inventory_safety_buffer`): se o PDF importado aponta `10 unidades` de um item, o sistema informa apenas `9 unidades` ao cliente. Traduzindo: sempre sobra uma peça física de reserva na prateleira para cobrir qualquer atraso de baixa no balcão.
-3. **Central de Solicitações:** Reúne em um só lugar reservas ativas, pedidos fechados, agendamentos de recebimento de mercadoria, protocolos de troca e o banco de talentos.
+   - **Produtos:** Upload da foto no topo (com enquadramento centralizado na vitrine), botão de **microfone** para ditar a descrição por voz, gerador sequencial de **SKU** e revisão de título/descrição via Gemini sem deixar a IA alterar preço, saldo ou código. A vitrine pública agrupa os itens por categoria.
+   - **Base PDF (RAG com trava `-1`):** O banco relacional (`SQLite WAL` local ou `PostgreSQL 16 + pgvector` em produção) é a fonte oficial de preço e saldo; o **FAISS** indexa apenas os textos dos PDFs enviados. A leitura aplica **margem de segurança automática (`-1` unidade)**: se o PDF mostra `10 unidades`, o atendimento informa `9`, preservando sempre uma peça extra contra atraso de baixa no balcão.
+3. **Central de Solicitações:** Reúne reservas ativas, pedidos, entregas de fornecedores, protocolos de troca e banco de talentos.
 4. **Configurações (`Geral` | `Integrações` | `Website`):**
-   - **Geral:** Ajuste dinâmico do tempo de expiração das reservas avulsas e controles de segurança 2FA da conta.
-   - **Integrações e Roteamento WhatsApp (Setores + Entregadores):** Pareamento direto do WhatsApp oficial da loja por QR Code usando **Wuzapi** (`asternic/wuzapi`), além de adaptadores prontos no mesmo motor de conversação para **Meta WhatsApp Cloud API**, **Evolution API** e contrato **Instagram** (o card do Google Calendar permanece sinalizado como *Em desenvolvimento* para manter a operação focada no WhatsApp). O número conectado da loja dispara mensagens limpas, linha por linha e sem emojis, para o responsável de cada área dentro do expediente comercial (`09h–19h` seg–sex e `09h–14h` sáb em Brasília): **Vendas e Reservas**, **Trocas**, **Gestor de Recebimentos** e **Atendimento Humano** (capturando o número da conversa sem obrigar o cliente a digitar tudo de novo). Separada abaixo da equipe interna, há uma grade exclusiva para cadastrar até **3 Entregadores (`courier`)**, que recebem a ordem estruturada de entrega (nome da loja, pedido, produto, quantidade, endereço de retirada e endereço do cliente) **somente** nas vendas concluídas pelo carrinho.
-   - **Website Manager (com Step-Up 2FA e 9 Temas Fixos):** Protegido por uma segunda checagem de 2FA antes de liberar edição, permite atualizar nome da empresa, slogan, upload de logotipo, **favicon** da aba do navegador, cores/textos do bloco institucional e escolher entre **9 temas visuais fixos** com degradês, botões e contrastes já calibrados (substituindo seletores soltos de cor hexadecimal que quebravam a harmonia visual entre lojas diferentes).
-   - **WhatsApp Manager para o Gestor:** Pelo próprio WhatsApp vinculado (`UserChannelBinding` + RBAC), o gestor também consegue administrar o catálogo em linguagem natural por meio de **12 ferramentas determinísticas** do backend e aprovar publicações versionadas (`DRAFT -> PROCESSING -> PENDING_APPROVAL -> PUBLISHED`) com código único.
+   - **Geral:** Tempo de expiração das reservas avulsas e segurança 2FA da conta.
+   - **Integrações (WhatsApp via Wuzapi + Entregadores):** Pareamento direto do WhatsApp da loja por QR Code com **Wuzapi** (`asternic/wuzapi`), sem API paga intermediária. Cada evento dispara uma mensagem limpa (texto direto, sem emojis) para o setor certo — **Vendas e Reservas**, **Trocas**, **Gestor de Recebimentos** e **Atendimento Humano** — e, separado abaixo, para até **3 Entregadores (`courier`)** apenas em vendas fechadas pelo carrinho. *(O card do Google Calendar segue marcado como Em desenvolvimento).*
+   - **Website Manager (Step-Up 2FA):** Exige segunda confirmação 2FA para alterar nome da marca, slogan, logotipo, favicon e escolher entre **9 temas visuais fixos** com contraste e degradês calibrados. Pelo próprio WhatsApp vinculado, o gestor também opera o catálogo via **12 ferramentas determinísticas** e aprovação versionada (`DRAFT -> PUBLISHED`).
 
 ## Engenharia de Segurança, Hardening AppSec e Pentest de Prompt Injection
 
-Segurança aqui não entrou como checklist decorativo no final: o repositório passou por auditoria completa de código, modelagem **OWASP Top 10 / API Security Top 10 / MITRE ATT&CK & CWE** e validação por testes negativos automatizados na suíte `tests/` ([test_security_audit_remediations.py](tests/test_security_audit_remediations.py) e [test_security_hardening.py](tests/test_security_hardening.py)):
+Eu (Jeff) venho estudando e praticando cibersegurança há bastante tempo, com base sólida e experiência prática auditando sistemas. Por isso, segurança aqui entrou desde a arquitetura — e não como ajuste de última hora:
 
-- **Autenticação Forte, Sessões Revogáveis e Step-Up MFA (2FA):** Senhas armazenadas com `scrypt`, tokens assinados via HMAC-SHA256 com `jti`, versão de credencial (`auth_ver`) e revogação persistida em banco (`revoked_tokens`), além de comparação em tempo constante e rate limiting dedicado nas rotas de login. Todos os acessos (`/login` e `/admin/login`) exigem **2FA TOTP (RFC 6238)** sem brecha de bypass ao navegar entre vitrine e `/admin`: a ativação gera o QR Code localmente (compatível com Google Authenticator e similares) e disponibiliza os **8 códigos de recuperação** de uso único apenas por download de arquivo `.txt` (gravados como hash `scrypt`, sem deixar chaves expostas na tela). Alterações sensíveis de identidade visual em **Configurações → Website** exigem token adicional de **Step-Up 2FA**, e em caso de perda do celular o administrador recupera o acesso via terminal com [`scripts/recover_admin.py`](scripts/recover_admin.py) sem perder dados da loja.
-- **Isolamento de Canais, Anti-BOLA/IDOR e Blindagem Financeira:** O chat web bloqueia (`403`) qualquer tentativa de sequestrar ou ler sessões de canais externos usando prefixos como `wuzapi_`, `meta_`, `evo_` ou `ig_` (`SEC-002`) e impede apropriação de carrinho alheio via `X-Cart-Token` (`SEC-008`). Consultas de reserva mascaram dados pessoais para quem não é dono da reserva nem membro da equipe (`SEC-004`). No webhook do WhatsApp, há verificação de segredo compartilhado, idempotência por evento e trava estrita contra grupos (`@g.us`), listas de transmissão e canais (`@newsletter`), eliminando disparos acidentais para terceiros. Nos pagamentos, o backend bloqueia métodos simulados em produção (`SEC-001`), aplica `UPDATE` atômico, `with_for_update()` e `Idempotency-Key` contra corrida de estoque, e valida valor integral, moeda (`BRL`) e não-regressão de status na reconciliação do Mercado Pago (`SEC-003`).
-- **Defesas Web, Anti-SSRF, Páginas de Erro Seguras e Infraestrutura:** Cabeçalho `Content-Security-Policy` estrito (`script-src 'self'`), sandbox específico para arquivos SVG servidos no proxy Caddy/MinIO contra Stored XSS (`SEC-005`), sanitização de tokens de tema contra CSS Injection (`SEC-006`), validação anti-SSRF via `ipaddress` no cliente Wuzapi bloqueando redes internas/metadata cloud (IPv4, IPv6 mapeado, link-local e redirecionamentos HTTP, `SEC-007`), proteção CSRF verificando `Origin`, `Sec-Fetch-Site`, `Referer` e `Host` (`SEC-009`, `SEC-010`), criptografia **Fernet** para tokens OAuth/Wuzapi/TOTP em repouso e páginas HTML amigáveis para erros de acesso/rota não encontrada **sem exibir códigos de erro HTTP** ao visitante.
-- **Segurança de IA, Integridade do RAG e Pentest com E.V.O.N:** Nenhum segredo ou chave de exemplo fica no código-fonte — tudo é lido exclusivamente do `.env`, e quando `GOOGLE_API_KEY` está ausente, inválida ou sem cota, o chat, o RAG e o multimodal retornam erro explícito de `API KEY` em vez de mascarar falha com resposta genérica. Os trechos recuperados de PDF entram isolados em `<untrusted_document_context>`, o carregamento do índice FAISS valida assinatura `HMAC-SHA256` antes de desserializar metadados locais e a camada de entrada barra mensagens acima de 2.000 caracteres (`422`) e inspeciona payloads ofuscados em Base64, binário e hexadecimal. Validei essa defesa na prática executando um pentest de prompt injection em binário e hexadecimal com a minha ferramenta [E.V.O.N](https://github.com/euojeffoliver/E.V.O.N), confirmando o bloqueio das cargas maliciosas antes de qualquer desvio de instrução.
-- **177 Testes Automatizados e Limites Transparentes:** A suíte soma **177 testes automatizados** (`Pytest` + `HTTPX`) rodando em bancos isolados por teste, cobrindo fluxos multiagente, concorrência de estoque e entregas, MFA/Step-Up 2FA, Website Manager, Mercado Pago Sandbox, RAG com margem `-1`, notificações de setores e entregadores, inicialização limpa e regressão das 14 vulnerabilidades (`SEC-001` a `SEC-014`). Como premissa de engenharia, testes e auditorias reduzem riscos operacionais de forma concreta, mas **não garantem ausência absoluta de falhas**; scanners externos de CVE e imagem (`pip-audit`, `bandit` e `trivy`) estão configurados no template de CI ([deploy/ci/ci.yml](deploy/ci/ci.yml)) para execução obrigatória antes da publicação em VPS.
+- **Autenticação forte e 2FA em tudo:** Senhas com `scrypt`, tokens HMAC-SHA256 revogáveis em banco (`revoked_tokens`), rate limit no login e **2FA TOTP (RFC 6238)** obrigatório para clientes e admins (QR Code local + 8 códigos de recuperação disponíveis apenas por download `.txt`). Alterações visuais em **Configurações → Website** pedem **Step-Up 2FA** adicional.
+- **Blindagem de canais, dados e pagamentos:** Bloqueio (`403`) contra sequestro de sessões externas no chat web, proteção anti-BOLA em carrinhos e reservas (com máscara de dados pessoais), trava no webhook **Wuzapi** contra grupos (`@g.us`) e canais (`@newsletter`), idempotência e locks atômicos no estoque/pedidos, e validação de valor/moeda (`BRL`) na reconciliação do Mercado Pago.
+- **Defesas web e infraestrutura:** `Content-Security-Policy` estrita, sandbox para SVG contra XSS, sanitização de temas contra CSS Injection, validação anti-SSRF no cliente Wuzapi, proteção CSRF (`Origin`/`Sec-Fetch-Site`/`Host`), segredos de integrações criptografados com **Fernet** e páginas amigáveis de erro sem expor códigos HTTP internos.
+- **Segurança de IA, RAG e pentest com E.V.O.N:** Nenhuma chave de exemplo ou dado real sobe no Git — tudo vem do `.env`, e sem `GOOGLE_API_KEY` válida o sistema devolve erro explícito de `API KEY`. Trechos de PDF entram isolados em `<untrusted_document_context>`, o índice FAISS valida assinatura `HMAC-SHA256` antes de carregar e testei resistência a prompt injection em binário e hexadecimal com minha ferramenta [E.V.O.N](https://github.com/euojeffoliver/E.V.O.N).
+- **Testes automatizados (177):** A suíte (`Pytest` + `HTTPX`) valida regras de negócio, concorrência, MFA, Mercado Pago Sandbox, RAG (`-1`), Wuzapi e regressão das 14 correções de segurança (`SEC-001` a `SEC-014`). Testes reduzem risco, mas não garantem falha zero; `bandit` e `pip-audit` estão prontos em [deploy/ci/ci.yml](deploy/ci/ci.yml).
 
-## Stack Tecnológica, Execução Limpa e Comandos Operacionais
+## Stack Tecnológica e Comandos Operacionais
 
-- **Backend, Banco e Persistência:** Python 3.12, FastAPI, Uvicorn, Pydantic v2, SQLAlchemy 2.0, **Alembic** (`0001`–`0007`), SQLite com `WAL` (desenvolvimento local estruturado para migração) e **PostgreSQL 16 + `pgvector`**, **Redis 7** e **Object Storage S3 / MinIO** (produção dedicada por cliente).
-- **IA, RAG e Integrações:** LangGraph, LangChain, Google Gemini (chat, embeddings, visão, áudio e pipeline opcional Nano Banana via `google-genai`), FAISS + busca híbrida, PyPDFLoader, TOTP RFC 6238 (`segno`), **Wuzapi**, **Meta WhatsApp Cloud API**, **Evolution API** (opcional), **Mercado Pago** (OAuth2 + PKCE e Sandbox) e Google Calendar OAuth2 (em desenvolvimento).
-- **Front-end, Infra e Operação:** HTML5, CSS3, JavaScript, Jinja2, Pytest, HTTPX, Docker, [deploy/docker-compose.prod.yml](deploy/docker-compose.prod.yml) (`Caddy` HTTPS + `App` + `Worker` + `Postgres/pgvector` + `Redis` + `MinIO`), [Guia de Instalação em VPS](deploy/docs/INSTALL_VPS.md), [Runbook de Backup e Restauração](deploy/docs/BACKUP_RESTORE.md) e scripts de operação local ([start_server.py](scripts/start_server.py), [reset_clean.py](scripts/reset_clean.py), [recover_admin.py](scripts/recover_admin.py), [backup_sqlite.py](scripts/backup_sqlite.py), [backup_postgres.sh](scripts/backup_postgres.sh), [restore_postgres.sh](scripts/restore_postgres.sh)).
+- **Backend e Dados:** Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2.0, Alembic (`0001`–`0007`), SQLite `WAL` (local) e PostgreSQL 16 + `pgvector`, Redis 7 e S3/MinIO (produção em VPS).
+- **IA e Integrações:** LangGraph, LangChain, Google Gemini, FAISS + busca híbrida, TOTP (`segno`), **Wuzapi** (`asternic/wuzapi`), **Mercado Pago** (Sandbox / OAuth2 + PKCE).
+- **Front-end e Infra:** HTML5, CSS3, JavaScript, Jinja2, Docker ([deploy/docker-compose.prod.yml](deploy/docker-compose.prod.yml)), [Guia VPS](deploy/docs/INSTALL_VPS.md), [Backup/Restore](deploy/docs/BACKUP_RESTORE.md) e [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+### 1. Instalação e execução completa (WhatsApp Wuzapi + Sandbox + RAG + Agentes)
 ```bash
 python3.12 -m venv .venv
-source .venv/bin/activate
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env
+cp .env.example .env               # Defina sua GOOGLE_API_KEY no .env
 
-# Adicione sua GOOGLE_API_KEY no .env e suba o ecossistema completo em um único comando (Ctrl+C encerra tudo).
-# Em clones novos (Windows, Linux ou macOS), o script baixa/compila o Wuzapi automaticamente na 1a execução:
+# Sobe o ecossistema completo em 1 comando (baixa/compila o Wuzapi automaticamente via Go portátil ou Docker):
 .venv/bin/python scripts/start_server.py
 ```
 
-Regra absoluta deste repositório: o projeto sobe **100% zerado**, sem banco local, sem produtos fictícios, sem sessões de WhatsApp e sem chaves de API no código. Sempre que precisar zerar dados de testes locais antes de versionar, execute `.venv/bin/python scripts/reset_clean.py`.
+- **Vitrine e Chat:** `http://127.0.0.1:8000/` | **Login Cliente:** `/login`
+- **Painel Admin:** `http://127.0.0.1:8000/admin/login` | **Conexão Mercado Pago Sandbox:** `/admin/integrations/payments`
 
-- **Vitrine e chat:** `http://127.0.0.1:8000/` | **Login/Cadastro de cliente:** `/login`
-- **Painel Admin:** `http://127.0.0.1:8000/admin/login` (o primeiro acesso cria o administrador inicial com 2FA)
-- **Suíte completa de testes:** `.venv/bin/pytest -q` | **Documentação de arquitetura:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+### 2. Gestão de contas, MFA (2FA) e senhas (`scripts/recover_admin.py`)
+```bash
+# Listar todas as contas (admins e clientes)
+.venv/bin/python scripts/recover_admin.py --list
 
-A maior lição prática deste projeto é direta: IA em operação comercial só funciona de verdade quando o modelo conversa bem na ponta, mas quem manda no dinheiro, no estoque e na segurança continua sendo engenharia determinística no backend.
+# Listar apenas administradores (Linux/macOS)
+.venv/bin/python scripts/recover_admin.py --list | grep -E "Role|admin"
+
+# Listar apenas clientes (Linux/macOS)
+.venv/bin/python scripts/recover_admin.py --list | grep -E "Role|customer"
+
+# Resetar MFA (2FA) do administrador (gera novo QR Code no próximo login)
+.venv/bin/python scripts/recover_admin.py --reset-2fa
+
+# Resetar MFA (2FA) de um cliente específico
+.venv/bin/python scripts/recover_admin.py --email cliente@exemplo.com --reset-2fa
+
+# Resetar senha do administrador
+.venv/bin/python scripts/recover_admin.py --email admin@exemplo.com --reset-password
+
+# Resetar senha de um cliente específico
+.venv/bin/python scripts/recover_admin.py --email cliente@exemplo.com --reset-password
+
+# Reset completo de qualquer conta (MFA 2FA + senha juntos)
+.venv/bin/python scripts/recover_admin.py --email conta@exemplo.com --reset-2fa --reset-password
+```
+
+### 3. Manutenção, limpeza pré-deploy e testes
+```bash
+# Zerar todos os dados locais antes de subir ao Git (banco, PDFs, vetores, uploads, Wuzapi e caches)
+.venv/bin/python scripts/reset_clean.py
+
+# Backup do banco SQLite local
+.venv/bin/python scripts/backup_sqlite.py
+
+# Rodar a suíte completa de testes automatizados
+.venv/bin/pytest -q
+```
+
+Regra absoluta deste repositório: o sistema sempre sobe **100% zerado**, sem banco local, sem produtos fictícios, sem sessões de WhatsApp e sem chaves de API no código.
+
+A maior lição prática aqui é direta: IA em operação comercial só funciona de verdade quando o modelo conversa bem na ponta, mas quem manda no dinheiro, no estoque e na segurança continua sendo engenharia determinística no backend.
 
 Desenvolvido por Jeff Oliveira

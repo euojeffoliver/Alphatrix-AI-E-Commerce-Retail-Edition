@@ -67,7 +67,7 @@
   <rect x="24" y="148" width="172" height="190" rx="14" fill="url(#darkCardGrad)" stroke="#2E3646" stroke-width="1.2"/>
   <text x="40" y="174" font-family="Arial, Helvetica, sans-serif" font-size="12.5" font-weight="bold" fill="#FF7A1A">CANAIS DE ENTRADA</text>
   <rect x="38" y="188" width="144" height="32" rx="8" fill="#10B981" fill-opacity="0.16" stroke="#10B981" stroke-opacity="0.5"/>
-  <text x="48" y="208" font-family="Arial, Helvetica, sans-serif" font-size="11.5" font-weight="bold" fill="#ECFDF5">WhatsApp (Wuzapi/Meta)</text>
+  <text x="48" y="208" font-family="Arial, Helvetica, sans-serif" font-size="11.5" font-weight="bold" fill="#ECFDF5">WhatsApp (Wuzapi)</text>
   <rect x="38" y="228" width="144" height="32" rx="8" fill="#252B38" stroke="#475569" stroke-opacity="0.5"/>
   <text x="48" y="248" font-family="Arial, Helvetica, sans-serif" font-size="11.5" font-weight="bold" fill="#F8FAFC">Vitrine &amp; Chat Web</text>
   <rect x="38" y="268" width="144" height="32" rx="8" fill="#252B38" stroke="#475569" stroke-opacity="0.5"/>
