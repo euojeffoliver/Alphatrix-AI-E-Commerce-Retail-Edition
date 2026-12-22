@@ -101,8 +101,8 @@ def main() -> int:
                 print(f"[Wuzapi] Container Docker iniciado em {cfg['WUZAPI_BASE_URL']}.")
             else:
                 print(
-                    "[Wuzapi] Aviso: nem Go nem Docker ativos para subir o Wuzapi automaticamente na porta 8080. "
-                    "Instale o Go (`brew install go` / `apt install golang-go`) ou abra o Docker Desktop para ativar o WhatsApp."
+                    "[Wuzapi] Aviso: nao foi possivel baixar/iniciar o Wuzapi automaticamente na porta 8080. "
+                    "Verifique a conexao com a internet na 1a execucao ou abra o Docker Desktop para ativar o WhatsApp."
                 )
 
         uvicorn_cmd = [

@@ -88,7 +88,7 @@ pip install -r requirements.txt
 cp .env.example .env
 
 # Adicione sua GOOGLE_API_KEY no .env e suba o ecossistema completo em um único comando (Ctrl+C encerra tudo).
-# Em clones novos do Git, o script compila/sobe o Wuzapi local automaticamente (via Go ou Docker):
+# Em clones novos (Windows, Linux ou macOS), o script baixa/compila o Wuzapi automaticamente na 1a execução:
 .venv/bin/python scripts/start_server.py
 ```
 

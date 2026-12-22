@@ -1,26 +1,33 @@
-"""Inicializa (e instala automaticamente via Go ou Docker em clones limpos) o servidor local asternic/wuzapi."""
+"""Inicializa (e instala automaticamente em Windows, Linux e macOS) o servidor local asternic/wuzapi."""
 
 from __future__ import annotations
 
+import hashlib
 import os
 from pathlib import Path
+import platform
 import re
 import secrets
 import shutil
 import socket
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 from typing import Any
+import zipfile
+
+import httpx
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 WUZAPI_DIR = BASE_DIR / "data" / "wuzapi"
-WUZAPI_BIN = WUZAPI_DIR / "wuzapi"
+WUZAPI_BIN = WUZAPI_DIR / ("wuzapi.exe" if os.name == "nt" else "wuzapi")
 WUZAPI_DB_DIR = WUZAPI_DIR / "dbdata"
 ENV_PATH = BASE_DIR / ".env"
 ENV_EXAMPLE_PATH = BASE_DIR / ".env.example"
-WUZAPI_REPO_URL = "https://github.com/asternic/wuzapi.git"
+WUZAPI_ARCHIVE_URL = "https://github.com/asternic/wuzapi/archive/refs/heads/main.zip"
+GO_DL_JSON_URL = "https://go.dev/dl/?mode=json"
 WUZAPI_DOCKER_CONTAINER = "alphatrix-wuzapi"
 
 _EXTRA_BIN_DIRS: tuple[str, ...] = (
@@ -32,7 +39,7 @@ _EXTRA_BIN_DIRS: tuple[str, ...] = (
 
 
 def _find_system_binary(name: str) -> str | None:
-    """Localiza binario no PATH atual ou nos diretorios padrao de macOS/Linux."""
+    """Localiza binario no PATH atual ou nos diretorios padrao de macOS/Linux/Windows."""
     found = shutil.which(name)
     if found:
         return found
@@ -112,16 +119,114 @@ def ensure_wuzapi_env() -> dict[str, str]:
     return updates
 
 
+def _detect_go_platform() -> tuple[str, str, str]:
+    """Mapeia sistema operacional e arquitetura para o pacote oficial do go.dev."""
+    sys_name = platform.system().lower()
+    if sys_name == "darwin":
+        go_os, ext = "darwin", "tar.gz"
+    elif sys_name == "windows":
+        go_os, ext = "windows", "zip"
+    else:
+        go_os, ext = "linux", "tar.gz"
+
+    machine = platform.machine().lower()
+    if machine in {"x86_64", "amd64"}:
+        go_arch = "amd64"
+    elif machine in {"arm64", "aarch64"}:
+        go_arch = "arm64"
+    elif machine in {"i386", "i686", "x86"}:
+        go_arch = "386"
+    else:
+        go_arch = "amd64"
+    return go_os, go_arch, ext
+
+
+def _download_file(client: httpx.Client, url: str, dest: Path) -> None:
+    with client.stream("GET", url, follow_redirects=True) as resp:
+        resp.raise_for_status()
+        with open(dest, "wb") as fp:
+            for chunk in resp.iter_bytes(chunk_size=1024 * 256):
+                if chunk:
+                    fp.write(chunk)
+
+
+def _install_portable_go(tmp_dir: Path) -> str | None:
+    """Baixa o Go portatil oficial do go.dev com validacao SHA-256 em pasta temporaria."""
+    go_os, go_arch, ext = _detect_go_platform()
+    print(f"[Wuzapi] Go nao encontrado no sistema; baixando toolchain portatil ({go_os}/{go_arch})...")
+
+    try:
+        with httpx.Client(timeout=180.0, follow_redirects=True) as client:
+            releases = client.get(GO_DL_JSON_URL).json()
+            chosen_file: dict[str, Any] | None = None
+            for rel in releases:
+                if not rel.get("stable"):
+                    continue
+                for f in rel.get("files", []):
+                    if (
+                        f.get("os") == go_os
+                        and f.get("arch") == go_arch
+                        and f.get("kind") == "archive"
+                        and str(f.get("filename", "")).endswith(f".{ext}")
+                    ):
+                        chosen_file = f
+                        break
+                if chosen_file is not None:
+                    break
+
+            if chosen_file is None:
+                return None
+
+            filename = str(chosen_file["filename"])
+            expected_sha256 = str(chosen_file.get("sha256") or "").lower()
+            archive_path = tmp_dir / filename
+            _download_file(client, f"https://go.dev/dl/{filename}", archive_path)
+
+            if expected_sha256:
+                h = hashlib.sha256()
+                with open(archive_path, "rb") as fp:
+                    for chunk in iter(lambda: fp.read(1024 * 256), b""):
+                        h.update(chunk)
+                if h.hexdigest().lower() != expected_sha256:
+                    raise RuntimeError(f"Checksum SHA-256 divergente ao baixar {filename}.")
+
+            toolchain_dir = tmp_dir / "toolchain"
+            toolchain_dir.mkdir(parents=True, exist_ok=True)
+            if ext == "zip":
+                with zipfile.ZipFile(archive_path, "r") as zf:
+                    zf.extractall(toolchain_dir)
+            else:
+                with tarfile.open(archive_path, "r:gz") as tf:
+                    tf.extractall(toolchain_dir, filter="data")
+
+            go_exe = "go.exe" if os.name == "nt" else "go"
+            go_bin = toolchain_dir / "go" / "bin" / go_exe
+            return str(go_bin) if go_bin.is_file() else None
+    except Exception as exc:
+        print(f"[Wuzapi] Falha ao baixar Go portatil: {exc}", file=sys.stderr)
+        return None
+
+
+def _download_wuzapi_source(tmp_dir: Path) -> Path | None:
+    """Baixa codigo-fonte do asternic/wuzapi via HTTPS ZIP (sem depender do git CLI)."""
+    src_zip = tmp_dir / "wuzapi-main.zip"
+    extract_dir = tmp_dir / "src"
+    try:
+        with httpx.Client(timeout=120.0, follow_redirects=True) as client:
+            _download_file(client, WUZAPI_ARCHIVE_URL, src_zip)
+        with zipfile.ZipFile(src_zip, "r") as zf:
+            zf.extractall(extract_dir)
+        for child in extract_dir.iterdir():
+            if child.is_dir() and (child / "go.mod").is_file():
+                return child
+        return None
+    except Exception as exc:
+        print(f"[Wuzapi] Falha ao baixar codigo-fonte do Wuzapi: {exc}", file=sys.stderr)
+        return None
+
+
 def ensure_wuzapi_binary(*, auto_install: bool = True) -> Path | None:
-    """Retorna o binario local data/wuzapi/wuzapi, compilando-o via Go automaticamente apos git clone."""
-    bin_name = "wuzapi.exe" if os.name == "nt" else "wuzapi"
-    target_bin = WUZAPI_DIR / bin_name
-    if target_bin.is_file():
-        try:
-            os.chmod(target_bin, 0o755)
-        except OSError:
-            pass
-        return target_bin
+    """Retorna data/wuzapi/wuzapi(.exe), compilando automaticamente em Windows/Linux/macOS."""
     if WUZAPI_BIN.is_file():
         try:
             os.chmod(WUZAPI_BIN, 0o755)
@@ -132,30 +237,34 @@ def ensure_wuzapi_binary(*, auto_install: bool = True) -> Path | None:
     if not auto_install:
         return None
 
-    git_bin = _find_system_binary("git")
-    go_bin = _find_system_binary("go")
-    if not git_bin or not go_bin:
-        return None
-
-    print("[Wuzapi] Clone limpo detectado: baixando e compilando asternic/wuzapi localmente com Go (1a vez)...")
+    print("[Wuzapi] Clone limpo detectado: preparando compilacao local do asternic/wuzapi (1a vez)...")
     WUZAPI_DIR.mkdir(parents=True, exist_ok=True)
     try:
-        with tempfile.TemporaryDirectory(prefix="wuzapi_build_") as tmp_dir:
-            src_dir = Path(tmp_dir) / "wuzapi"
-            subprocess.run(
-                [git_bin, "clone", "--depth", "1", WUZAPI_REPO_URL, str(src_dir)],
-                check=True,
-                timeout=120,
-            )
+        with tempfile.TemporaryDirectory(prefix="wuzapi_build_") as tmp_str:
+            tmp_dir = Path(tmp_str)
+            go_bin = _find_system_binary("go.exe" if os.name == "nt" else "go") or _install_portable_go(tmp_dir)
+            if not go_bin:
+                return None
+
+            src_dir = _download_wuzapi_source(tmp_dir)
+            if src_dir is None:
+                return None
+
             build_env = os.environ.copy()
             go_dir = str(Path(go_bin).parent)
             build_env["PATH"] = f"{go_dir}{os.pathsep}{build_env.get('PATH', '')}"
+            # asternic/wuzapi usa modernc.org/sqlite (Go puro): CGO_ENABLED=0 dispensa gcc/MinGW/Xcode
+            build_env["CGO_ENABLED"] = "0"
+            build_env["GOPATH"] = str(tmp_dir / "gopath")
+            build_env["GOMODCACHE"] = str(tmp_dir / "gomodcache")
+            build_env["GOCACHE"] = str(tmp_dir / "gocache")
+
             subprocess.run(
-                [go_bin, "build", "-o", str(target_bin), "."],
+                [go_bin, "build", "-o", str(WUZAPI_BIN), "."],
                 cwd=str(src_dir),
                 env=build_env,
                 check=True,
-                timeout=240,
+                timeout=300,
             )
             static_src = src_dir / "static"
             static_dst = WUZAPI_DIR / "static"
@@ -163,18 +272,18 @@ def ensure_wuzapi_binary(*, auto_install: bool = True) -> Path | None:
                 shutil.copytree(static_src, static_dst)
 
         try:
-            os.chmod(target_bin, 0o755)
+            os.chmod(WUZAPI_BIN, 0o755)
         except OSError:
             pass
-        print(f"[Wuzapi] Binario compilado com sucesso em {target_bin}")
-        return target_bin
+        print(f"[Wuzapi] Binario compilado com sucesso em {WUZAPI_BIN}")
+        return WUZAPI_BIN
     except Exception as exc:
-        print(f"[Wuzapi] Falha ao compilar asternic/wuzapi via Go: {exc}", file=sys.stderr)
+        print(f"[Wuzapi] Falha ao compilar asternic/wuzapi: {exc}", file=sys.stderr)
         return None
 
 
 def start_wuzapi_docker_fallback(admin_token: str, *, port: int = 8080) -> bool:
-    """Sobe asternic/wuzapi via Docker caso Go nao esteja instalado na maquina."""
+    """Sobe asternic/wuzapi via Docker caso a compilacao local nao esteja disponivel."""
     docker_bin = _find_system_binary("docker")
     if not docker_bin:
         return False
@@ -222,7 +331,7 @@ def start_wuzapi_docker_fallback(admin_token: str, *, port: int = 8080) -> bool:
 
 
 def ensure_local_wuzapi_running(*, port: int = 8080, wait_seconds: float = 8.0) -> dict[str, Any]:
-    """Garante que o servidor local Wuzapi esteja rodando em 127.0.0.1:8080 (binario Go ou Docker)."""
+    """Garante que o servidor local Wuzapi esteja rodando em 127.0.0.1:8080 (binario nativo ou Docker)."""
     cfg = ensure_wuzapi_env()
     if is_port_open("127.0.0.1", port):
         return {"running": True, "mode": "already_running", "config": cfg}
@@ -293,8 +402,8 @@ def main() -> int:
         return 0
 
     print(
-        "Nao foi possivel iniciar o Wuzapi automaticamente: instale o Go (`brew install go` / `apt install golang-go`) "
-        "ou inicie o Docker Desktop para compilacao/execucao automatica.",
+        "Nao foi possivel iniciar o Wuzapi automaticamente. Verifique a conexao com a internet na 1a execucao "
+        "ou abra o Docker Desktop.",
         file=sys.stderr,
     )
     return 1

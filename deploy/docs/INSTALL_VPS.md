@@ -13,8 +13,8 @@ Cada cliente possui instalação independente, banco de dados isolado, armazenam
 ## 2. Preparação do Ambiente
 
 ```bash
-git clone https://github.com/euojeffoliver/alphatrix-ai-commerce.git
-cd alphatrix-ai-commerce
+git clone https://github.com/euojeffoliver/Alphatrix-AI-E-Commerce-Retail-Edition.git
+cd Alphatrix-AI-E-Commerce-Retail-Edition
 cp deploy/.env.prod.example deploy/.env.prod
 ```
 
@@ -44,6 +44,8 @@ Se este cliente optar por usar o adaptador opcional **Wuzapi**:
 ```bash
 docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env.prod --profile wuzapi up -d --build
 ```
+
+> **Execução local / sem Docker (Windows, Linux ou macOS):** se o Docker não subir ou não estiver instalado no ambiente, execute `.venv/bin/python scripts/start_server.py` (ou `.venv/bin/python scripts/run_wuzapi.py --install-only` após `pip install -r requirements.txt`). O bootstrap em Python baixa automaticamente o **Go portátil oficial** (`go.dev`, com validação SHA-256) e compila o binário nativo do `asternic/wuzapi` (`CGO_ENABLED=0`) em `data/wuzapi/`.
 
 O contêiner `app` executa automaticamente `alembic upgrade head` antes de iniciar o `uvicorn`, e o serviço `caddy` provisiona TLS/HTTPS automático para `APP_DOMAIN`.
 

@@ -1,5 +1,10 @@
 # ==============================================================================
-# AKITEM AI Commerce — Verified & Pinned Dependencies (Python 3.12+)
+# ALPHATRIX AI Commerce — Verified & Pinned Dependencies (Python 3.12+)
+# Nota de instalacao (Windows, Linux e macOS):
+#   O pacote `httpx` abaixo tambem alimenta o auto-bootstrap do Wuzapi em
+#   `scripts/run_wuzapi.py`: caso o Docker nao esteja ativo na maquina, o
+#   `scripts/start_server.py` baixa o Go portatil oficial (go.dev) e compila
+#   `data/wuzapi/wuzapi(.exe)` automaticamente (sem exigir Go ou gcc previos).
 # ==============================================================================
 
 # --- Backend & Web ---

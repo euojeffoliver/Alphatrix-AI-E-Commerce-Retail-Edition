@@ -445,9 +445,9 @@ def _maybe_autostart_local_wuzapi(
     cfg_tokens = boot.get("config") if isinstance(boot.get("config"), dict) else None
     if not boot.get("running"):
         raise ExternalServiceError(
-            "Servidor local Wuzapi (porta 8080) não está ativo. Como o binário do Wuzapi não sobe no Git, "
-            "instale o Go (macOS: brew install go | Ubuntu: sudo apt install golang-go) ou abra o Docker Desktop "
-            "e clique novamente (ou reinicie com .venv/bin/python scripts/start_server.py) para instalá-lo automaticamente.",
+            "Não foi possível iniciar o servidor local Wuzapi (porta 8080). "
+            "Verifique sua conexão com a internet para o download inicial automático ou abra o Docker Desktop "
+            "e reinicie com .venv/bin/python scripts/start_server.py.",
             details={"port": port, "mode": boot.get("mode")},
         )
     return cfg_tokens
