@@ -420,6 +420,39 @@ def _configure_webhook_if_possible(
         logger.warning("Aviso ao registrar webhook automaticamente no Wuzapi: %s", exc)
 
 
+def _maybe_autostart_local_wuzapi(
+    target_url: str,
+    settings: Settings,
+    transport: httpx.BaseTransport | None,
+) -> dict[str, str] | None:
+    """Auto-inicia (e compila via Go ou usa Docker) o Wuzapi local em 127.0.0.1:8080 apos git clone."""
+    if transport is not None or settings.app_env != "development":
+        return None
+    parsed = urlparse(target_url)
+    if (parsed.hostname or "").lower() not in {"127.0.0.1", "localhost"}:
+        return None
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    if port != 8080:
+        return None
+
+    try:
+        from scripts.run_wuzapi import ensure_local_wuzapi_running
+    except Exception as exc:
+        logger.warning("Nao foi possivel carregar auto-bootstrap do Wuzapi: %s", exc)
+        return None
+
+    boot = ensure_local_wuzapi_running(port=port, wait_seconds=8.0)
+    cfg_tokens = boot.get("config") if isinstance(boot.get("config"), dict) else None
+    if not boot.get("running"):
+        raise ExternalServiceError(
+            "Servidor local Wuzapi (porta 8080) não está ativo. Como o binário do Wuzapi não sobe no Git, "
+            "instale o Go (macOS: brew install go | Ubuntu: sudo apt install golang-go) ou abra o Docker Desktop "
+            "e clique novamente (ou reinicie com .venv/bin/python scripts/start_server.py) para instalá-lo automaticamente.",
+            details={"port": port, "mode": boot.get("mode")},
+        )
+    return cfg_tokens
+
+
 def connect_and_fetch_qr(
     db: Session,
     settings: Settings,
@@ -430,15 +463,53 @@ def connect_and_fetch_qr(
     """Inicia conexao com o servidor Wuzapi, configura webhook e busca status ou QR Code."""
     client, cfg = build_wuzapi_client_from_db(db, settings, transport=transport)
     if client is None or cfg is None:
+        # Em ambiente local recem-clonado sem config no banco, provisiona tudo em 1 clique
+        if transport is None and settings.app_env == "development":
+            return provision_wuzapi_instance(
+                db,
+                settings,
+                webhook_base_url=webhook_base_url,
+                transport=transport,
+            )
         raise DomainValidationError(
             "Configure a URL e o User Token do Wuzapi antes de conectar."
         )
+
+    local_tokens = _maybe_autostart_local_wuzapi(cfg.base_url, settings, transport)
 
     try:
         _configure_webhook_if_possible(
             client, cfg, settings, webhook_base_url=webhook_base_url
         )
-        client.connect_session()
+        try:
+            client.connect_session()
+        except ExternalServiceError as first_err:
+            # Se o dbdata do Wuzapi nasceu limpo apos git clone/reset, recria o usuario via Admin Token e reconecta
+            admin_tok = (
+                (local_tokens or {}).get("WUZAPI_ADMIN_TOKEN")
+                or (
+                    settings.wuzapi_admin_token.get_secret_value().strip()
+                    if settings.wuzapi_admin_token
+                    else ""
+                )
+            )
+            if local_tokens is not None and admin_tok and ("401" in str(first_err) or "403" in str(first_err)):
+                hook_target = (
+                    f"{webhook_base_url.strip().rstrip('/')}/api/v1/webhooks/wuzapi"
+                    if webhook_base_url
+                    else None
+                )
+                create_wuzapi_user_via_admin(
+                    base_url=cfg.base_url,
+                    admin_token=admin_tok,
+                    name="alphatrix-loja",
+                    user_token=client.user_token,
+                    webhook_url=hook_target,
+                    transport=transport,
+                )
+                client.connect_session()
+            else:
+                raise
         st = client.get_status()
         cfg.connected = st["connected"]
         cfg.logged_in = st["logged_in"]
@@ -520,6 +591,8 @@ def provision_wuzapi_instance(
         or f"whk_{secrets.token_hex(16)}"
     )
 
+    local_tokens = _maybe_autostart_local_wuzapi(resolved_url, settings, transport)
+
     resolved_admin_token = (
         (admin_token or "").strip()
         or (
@@ -527,6 +600,7 @@ def provision_wuzapi_instance(
             if settings.wuzapi_admin_token
             else ""
         )
+        or ((local_tokens or {}).get("WUZAPI_ADMIN_TOKEN") or "").strip()
     )
     hook_target = (
         f"{webhook_base_url.strip().rstrip('/')}/api/v1/webhooks/wuzapi"
