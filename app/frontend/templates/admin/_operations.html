@@ -1,0 +1,39 @@
+    {# Operacoes da loja #}
+    <div id="tab-panel-operations" class="admin-tab-panel" role="tabpanel" aria-labelledby="tab-btn-operations" data-tab-panel="operations" hidden>
+      <section class="admin-hero-bar">
+        <div>
+          <h1>Central de Solicitações</h1>
+          <p>Cada assunto na sua aba. O número mostra o que ainda espera a equipe.</p>
+        </div>
+        <button type="button" id="ops-refresh-btn" class="admin-btn admin-btn-ghost">Atualizar</button>
+      </section>
+      <div id="ops-feedback" class="ax-feedback"></div>
+      <div class="ax-tabs" role="tablist" aria-label="Assuntos" data-ax-tabs="central">
+        <button type="button" role="tab" id="axt-central-atendimentos" data-ax-tab="atendimentos" aria-controls="axv-central-atendimentos" aria-selected="true" tabindex="0">Atendimentos <span class="ax-tab-count" id="ops-count-handoffs" hidden></span></button>
+        <button type="button" role="tab" id="axt-central-trocas" data-ax-tab="trocas" aria-controls="axv-central-trocas" aria-selected="false" tabindex="-1">Trocas <span class="ax-tab-count" id="ops-count-exchanges" hidden></span></button>
+        <button type="button" role="tab" id="axt-central-reservas" data-ax-tab="reservas" aria-controls="axv-central-reservas" aria-selected="false" tabindex="-1">Reservas <span class="ax-tab-count" id="ops-count-reservations" hidden></span></button>
+        <button type="button" role="tab" id="axt-central-fornecedores" data-ax-tab="fornecedores" aria-controls="axv-central-fornecedores" aria-selected="false" tabindex="-1">Fornecedores <span class="ax-tab-count" id="ops-count-deliveries" hidden></span></button>
+        <button type="button" role="tab" id="axt-central-vagas" data-ax-tab="vagas" aria-controls="axv-central-vagas" aria-selected="false" tabindex="-1">Vagas</button>
+      </div>
+      <div role="tabpanel" id="axv-central-atendimentos" data-ax-view="central:atendimentos" aria-labelledby="axt-central-atendimentos">
+        <p class="ax-lead">Clientes que pediram uma pessoa. No WhatsApp, a IA para de responder até o atendimento ser encerrado, ou até acabar o tempo definido em Regras de venda, na aba Mensagens.</p>
+        <div id="handoffs-list" class="ax-requests"><p class="ax-empty">Carregando.</p></div>
+        <div id="handoff-chat" hidden></div>
+      </div>
+      <div role="tabpanel" id="axv-central-trocas" data-ax-view="central:trocas" aria-labelledby="axt-central-trocas" hidden>
+        <p class="ax-lead">Pedidos de troca abertos pelo atendimento, com o motivo e os dados da compra.</p>
+        <div id="ops-exchanges-list" class="ax-requests"><p class="ax-empty">Carregando.</p></div>
+      </div>
+      <div role="tabpanel" id="axv-central-reservas" data-ax-view="central:reservas" aria-labelledby="axt-central-reservas" hidden>
+        <p class="ax-lead">Produtos separados pela conversa. Quem recebe em casa tem <strong id="ops-resv-ttl-badge">{{ store_cfg.get('reservation_ttl_minutes', 30) }} min</strong> para pagar pelo site. Quem retira paga na loja, no prazo em dias das Regras de venda. Passou do prazo, volta ao estoque.</p>
+        <div id="ops-reservations-list" class="ax-requests"><p class="ax-empty">Carregando.</p></div>
+      </div>
+      <div role="tabpanel" id="axv-central-fornecedores" data-ax-view="central:fornecedores" aria-labelledby="axt-central-fornecedores" hidden>
+        <p class="ax-lead">Entregas de mercadoria marcadas para a loja, em janelas de 2 horas.</p>
+        <div id="ops-deliveries-list" class="ax-requests"><p class="ax-empty">Carregando.</p></div>
+      </div>
+      <div role="tabpanel" id="axv-central-vagas" data-ax-view="central:vagas" aria-labelledby="axt-central-vagas" hidden>
+        <p class="ax-lead">Pessoas que se candidataram pelo atendimento.</p>
+        <div id="ops-candidates-list" class="ax-requests"><p class="ax-empty">Carregando.</p></div>
+      </div>
+    </div>

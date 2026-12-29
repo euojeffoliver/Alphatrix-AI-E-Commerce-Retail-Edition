@@ -1,0 +1,28 @@
+{# Palco do produto: nome gigante atras da foto. Usado na vitrine, nos cartoes e na pagina do produto. #}
+
+{# Tira do nome completo a palavra que cabe em letras gigantes: "Creatina Monohidratada 100g" vira "Creatina", "Kit Rosa Completo" vira "Kit Rosa". #}
+{% macro short_name(name) -%}
+  {%- set words = name.replace(',', ' ').split() -%}
+  {%- set first = words[0] if words else '' -%}
+  {%- set links = ['de', 'da', 'do', 'das', 'dos', 'com', 'para', 'e', 'em'] -%}
+  {%- set take = 3 if words|length > 2 and words[1]|lower in links else 2 -%}
+  {%- set longer = words[:take]|join(' ') -%}
+  {{- longer if first|length <= 5 and longer|length <= 12 else first[:16] -}}
+{%- endmacro %}
+
+{# So desenho: quem usa leitor de tela recebe o nome completo do produto no titulo. #}
+{% macro giant_name(name) %}
+{% set word = short_name(name)|trim %}
+{% set word = word.unescape() if word.unescape is defined else word %}
+<span class="ax-word" style="--n: {{ [word|length, 5]|max }}" aria-hidden="true">
+  {%- for letter in word -%}
+    <span class="ax-letter" style="--i: {{ loop.index0 }}">{{ letter if letter != ' ' else '&nbsp;'|safe }}</span>
+  {%- endfor -%}
+</span>
+{% endmacro %}
+
+{# Nome da loja em letras gigantes atras do cartao de entrada. Nome longo mostra so a primeira palavra. #}
+{% macro gate_word(brand) %}
+{% set word = brand if brand|length <= 14 else brand.split()[0] %}
+<div class="ax-gate-word" style="--n: {{ [word|length, 6]|max }}" aria-hidden="true">{{ word }}</div>
+{% endmacro %}

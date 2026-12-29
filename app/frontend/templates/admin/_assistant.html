@@ -1,0 +1,30 @@
+  <button type="button" id="assistant-toggle" class="admin-btn admin-btn-primary ax-assist-toggle" aria-expanded="false" aria-controls="assistant-panel">Assistente</button>
+  <section id="assistant-panel" class="ax-assist" aria-label="Assistente do painel" hidden>
+    <header class="ax-assist-head">
+      <div>
+        <h2>Assistente</h2>
+        <span class="ax-sub">Produtos e campanhas</span>
+      </div>
+      <div class="ax-actions">
+        <button type="button" id="assistant-reset" class="admin-btn admin-btn-ghost">Nova conversa</button>
+        <button type="button" id="assistant-close" class="admin-btn admin-btn-ghost">Fechar</button>
+      </div>
+    </header>
+    <div id="assistant-thread" class="ax-assist-thread" role="log" aria-live="polite" tabindex="0"></div>
+    <form id="assistant-form" class="ax-assist-form">
+      <div id="assistant-photo" class="ax-assist-photo" hidden>
+        <img id="assistant-photo-img" alt="Foto escolhida" />
+        <button type="button" id="assistant-photo-remove" class="admin-btn admin-btn-ghost">Tirar foto da mensagem</button>
+      </div>
+      <label class="sr-only" for="assistant-text">Mensagem para o assistente</label>
+      <textarea id="assistant-text" class="admin-input" rows="2" maxlength="4000" placeholder="Ex.: cadastre esta caneca por 49,90, tenho 12"></textarea>
+      <div class="ax-assist-send">
+        <label class="admin-btn admin-btn-ghost" for="assistant-file">Foto</label>
+        <button type="button" id="assistant-mic" class="admin-btn admin-btn-ghost">Falar</button>
+        <input type="file" id="assistant-file" class="sr-only" accept="image/png,image/jpeg,image/webp" />
+        <button type="submit" id="assistant-send" class="admin-btn admin-btn-primary">Enviar</button>
+      </div>
+      <p class="ax-sub">Para a foto combinar com a loja, prefira PNG ou WebP com fundo transparente.</p>
+      <div id="assistant-feedback" class="ax-feedback"></div>
+    </form>
+  </section>

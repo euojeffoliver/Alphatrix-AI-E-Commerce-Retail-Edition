@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% from "_account_access.html" import account_access %}
+{% from "store/_stage.html" import gate_word %}
+{% set _cfg = store_cfg if store_cfg is defined and store_cfg else {} %}
+{% set _brand_name = _cfg.get('store_name', 'ALPHATRIX') %}
+{% block title %}Entrar na Conta — {{ _brand_name }}{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="/static/css/account-access.css?v=20261226-ax84" />
+<div class="ax-gate ax-gate-store">
+  {{ gate_word(_brand_name) }}
+  <div class="ax-gate-card">
+    {{ account_access(_cfg, next_url=next_url or '/', signup=true) }}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/js/account_access.js?v=20261228-ax96" defer></script>{% endblock %}

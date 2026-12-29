@@ -1,0 +1,134 @@
+{# Entrar em etapas: e-mail, senha e o codigo (WhatsApp para o cliente, autenticador para o painel). Usado na loja, no painel e em Conectar pagamentos.
+   access: next (destino), panel (exige perfil do painel), setup (criar o primeiro ADM), setup_code (pede o codigo de instalacao), signup (criar conta) #}
+{% macro account_access(cfg, next_url="/", panel=false, setup=false, setup_code=false, signup=false) %}
+{% set _hours = cfg.get('business_hours') or {} %}
+{% set _phone = _hours.get('support_phone', '') %}
+{% set _email = _hours.get('support_email', '') %}
+<div class="aa" id="account-access" data-next="{{ next_url }}" data-panel="{{ '1' if panel else '' }}" data-start="{{ 'register' if setup else 'email' }}" data-setup="{{ '1' if setup else '' }}">
+  <p class="aa-notice" id="aa-notice" role="status" hidden></p>
+
+  <form class="aa-step" data-step="email"{% if setup %} hidden{% endif %}>
+    <h1 tabindex="-1">Entrar</h1>
+    <label for="login-email">E-mail</label>
+    <input type="email" id="login-email" name="email" required maxlength="255" autocomplete="username" placeholder="seuemail@exemplo.com" />
+    <button type="submit" class="aa-btn">Continuar</button>
+    {% if signup %}
+    <button type="button" class="aa-btn is-plain" id="show-register-btn" data-go="register">Criar conta</button>
+    {% endif %}
+    <button type="button" class="aa-link" data-go="support">Não conseguiu entrar?</button>
+  </form>
+
+  <form class="aa-step" data-step="password" hidden>
+    <h1 tabindex="-1">Digite sua senha</h1>
+    <p class="aa-who"><span data-email></span> <button type="button" class="aa-link" data-go="email">Trocar</button></p>
+    <input type="email" name="username" autocomplete="username" data-email-value hidden readonly tabindex="-1" aria-hidden="true" />
+    <label for="login-password">Senha</label>
+    <input type="password" id="login-password" required maxlength="128" autocomplete="current-password" />
+    <button type="submit" class="aa-btn">Continuar</button>
+    <button type="button" class="aa-link" id="forgot-start-btn">Esqueci a senha</button>
+  </form>
+
+  <form class="aa-step" data-step="twofa" hidden>
+    <h1 tabindex="-1" data-twofa-title>Código do 2FA</h1>
+    <div class="aa-enroll" id="auth-2fa-enroll-box" hidden>
+      <ol>
+        <li>Abra o Google Authenticator, o Authy ou outro aplicativo autenticador.</li>
+        <li>Leia este QR Code com ele.</li>
+        <li>Baixe as chaves de recuperação e guarde bem. Elas servem se você perder o celular.</li>
+      </ol>
+      <img id="auth-2fa-qr" alt="QR Code para o aplicativo autenticador" width="168" height="168" />
+      <button type="button" class="aa-btn is-plain" id="auth-2fa-download-codes-btn">Baixar chaves de recuperação</button>
+    </div>
+    <label for="auth-2fa-code">Código de 6 dígitos</label>
+    <input type="text" id="auth-2fa-code" required minlength="6" maxlength="24" autocomplete="one-time-code" placeholder="000000" aria-describedby="auth-2fa-hint" />
+    <p class="aa-hint" id="auth-2fa-hint">Está no seu aplicativo autenticador.</p>
+    <button type="submit" class="aa-btn">Confirmar</button>
+    <button type="button" class="aa-link" data-go="support">Não tenho mais o autenticador</button>
+  </form>
+
+  <form class="aa-step" data-step="code" hidden>
+    <h1 tabindex="-1" data-code-title>Código do WhatsApp</h1>
+    <p data-code-text></p>
+    <label for="aa-code">Código de 6 dígitos</label>
+    <input type="text" id="aa-code" required minlength="6" maxlength="7" inputmode="numeric" autocomplete="one-time-code" placeholder="000 000" />
+    <button type="submit" class="aa-btn">Confirmar</button>
+    <button type="button" class="aa-link" id="aa-resend" disabled>Enviar de novo</button>
+    <button type="button" class="aa-link" id="aa-fix-phone" hidden>Número errado? Corrigir</button>
+    <button type="button" class="aa-link" data-go="support" id="aa-code-support">Não recebi o código</button>
+    <button type="button" class="aa-link" data-skip-phone hidden>Continuar sem confirmar</button>
+  </form>
+
+  <form class="aa-step" data-step="newpassword" hidden>
+    <h1 tabindex="-1">Crie uma senha nova</h1>
+    <input type="email" name="username" autocomplete="username" data-email-value hidden readonly tabindex="-1" aria-hidden="true" />
+    <label for="aa-new-password">Senha nova</label>
+    <input type="password" id="aa-new-password" required minlength="8" maxlength="128" autocomplete="new-password" aria-describedby="aa-new-password-hint" />
+    <p class="aa-hint" id="aa-new-password-hint">8 caracteres ou mais, com letra e número. Evite nome, time e datas.</p>
+    <label for="aa-new-password-2">Repita a senha</label>
+    <input type="password" id="aa-new-password-2" required minlength="8" maxlength="128" autocomplete="new-password" />
+    <button type="submit" class="aa-btn">Salvar senha</button>
+  </form>
+
+  <form class="aa-step" data-step="phone" hidden>
+    <h1 tabindex="-1">Confirme seu WhatsApp</h1>
+    <p>É por ele que você recupera o acesso se esquecer a senha.</p>
+    <label for="aa-phone">WhatsApp com DDD</label>
+    <input type="tel" id="aa-phone" minlength="10" maxlength="20" autocomplete="tel-national" placeholder="(11) 98888-7777" aria-describedby="aa-phone-hint" />
+    <p class="aa-hint" id="aa-phone-hint"></p>
+    <button type="submit" class="aa-btn">Enviar código</button>
+    <button type="button" class="aa-link" data-skip-phone hidden>Continuar sem confirmar</button>
+  </form>
+
+  {% if signup or setup %}
+  <form class="aa-step" data-step="register"{% if not setup %} hidden{% endif %}>
+    <h1 tabindex="-1">{{ 'Criar o primeiro administrador' if setup else 'Criar conta' }}</h1>
+    {% if setup and setup_code %}
+    <label for="reg-setup-code">Código de instalação</label>
+    <input type="text" id="reg-setup-code" required maxlength="128" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="reg-setup-code-hint" />
+    <p class="aa-hint" id="reg-setup-code-hint">Quem instalou a loja tem este código.</p>
+    {% endif %}
+    <label for="reg-name">Nome completo</label>
+    <input type="text" id="reg-name" required minlength="2" maxlength="150" autocomplete="name" />
+    <label for="reg-email">E-mail</label>
+    <input type="email" id="reg-email" required maxlength="255" autocomplete="email" placeholder="seuemail@exemplo.com" />
+    {% if not setup %}
+    <label for="reg-phone">WhatsApp com DDD</label>
+    <input type="tel" id="reg-phone" required minlength="10" maxlength="20" autocomplete="tel-national" placeholder="(11) 98888-7777" aria-describedby="reg-phone-hint" />
+    <p class="aa-hint" id="reg-phone-hint">Vamos mandar um código por ele para confirmar a conta. O número fica cifrado no nosso banco.</p>
+    {% endif %}
+    <label for="reg-password">Senha</label>
+    <input type="password" id="reg-password" required minlength="8" maxlength="128" autocomplete="new-password" aria-describedby="reg-password-hint" />
+    <p class="aa-hint" id="reg-password-hint">8 caracteres ou mais, com letra e número. Evite nome, time e datas.</p>
+    <button type="submit" class="aa-btn">Criar conta</button>
+    {% if not setup %}<button type="button" class="aa-link" data-go="email">Já tenho conta</button>{% endif %}
+  </form>
+  {% endif %}
+
+  <section class="aa-step" data-step="support" hidden>
+    <h1 tabindex="-1">Não conseguiu entrar?</h1>
+    {% if panel %}
+    {# Tela publica: nao diz como cada perfil recupera o acesso. O passo a passo vai so para o dono da conta. #}
+    <p>Fale com o responsável pelo sistema na sua empresa.</p>
+    <p class="aa-hint">Nunca pedimos sua senha nem seus códigos.</p>
+    {% else %}
+    <p>Fale com a loja.</p>
+    <div class="aa-contact">
+      {% if _phone or _email %}
+        {% if _phone %}<a href="tel:{{ _phone|replace(' ', '')|replace('(', '')|replace(')', '')|replace('-', '') }}">{{ _phone }}</a>{% endif %}
+        {% if _email %}<a href="mailto:{{ _email }}">{{ _email }}</a>{% endif %}
+      {% else %}
+        <span>{{ cfg.get('support_channels', '') }}</span>
+      {% endif %}
+      <span class="aa-hint">{{ _hours|semana }}</span>
+    </div>
+    <p class="aa-hint">Nunca pedimos sua senha nem seus códigos.</p>
+    {% endif %}
+    <button type="button" class="aa-btn is-plain" data-go="back">Voltar</button>
+  </section>
+
+  <dialog class="aa-dialog" id="aa-error" aria-labelledby="aa-error-text">
+    <p id="aa-error-text"></p>
+    <form method="dialog"><button class="aa-btn" autofocus>OK</button></form>
+  </dialog>
+</div>
+{% endmacro %}

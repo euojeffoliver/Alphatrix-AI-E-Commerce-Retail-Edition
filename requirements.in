@@ -1,0 +1,47 @@
+# ==============================================================================
+# ALPHATRIX AI Commerce: o que o projeto usa diretamente (Python 3.12+)
+#
+# Mude a versao aqui e gere de novo o requirements.txt, que trava tudo com hash:
+#   uv pip compile requirements.in --universal --python-version 3.12 --generate-hashes -o requirements.txt
+#
+# Nota de instalacao (Windows, Linux e macOS):
+#   O pacote `httpx` abaixo tambem alimenta o auto-bootstrap do Wuzapi em
+#   `scripts/run_wuzapi.py`: caso o Docker nao esteja ativo na maquina, o
+#   `scripts/start_server.py` baixa o Go portatil oficial (go.dev) e compila
+#   `data/wuzapi/wuzapi(.exe)` automaticamente (sem exigir Go ou gcc previos).
+# ==============================================================================
+
+# --- Backend & Web ---
+fastapi==0.167.0
+uvicorn[standard]==0.56.0
+pydantic==2.14.4
+pydantic-settings==2.16.4
+sqlalchemy==2.1.10
+alembic==1.20.1
+psycopg[binary]==3.3.10
+pgvector==0.5.1
+redis==8.2.1
+boto3==1.45.0
+python-dotenv==1.2.4
+jinja2==3.1.6
+python-multipart==0.0.34
+
+# --- AI, Multi-Agent Orchestration, Google, OpenAI & Anthropic ---
+langchain==1.6.0
+langchain-core==1.9.4
+langchain-community==0.4.2
+langchain-text-splitters==1.2.0
+langgraph==1.3.2
+langchain-google-genai==4.6.0
+langchain-openai==1.8.11
+langchain-anthropic==1.9.3
+openai==3.76.1
+
+# --- RAG & Vector Store ---
+pypdf==7.3.1
+faiss-cpu==1.12.0
+
+# --- Testing & HTTP Client ---
+pytest==9.2.0
+httpx==0.29.0
+segno==1.6.6

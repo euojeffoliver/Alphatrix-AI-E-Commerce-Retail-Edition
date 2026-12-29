@@ -1,0 +1,81 @@
+{% set _cfg = store_cfg or {} %}
+{% set _tokens = _cfg.get('theme_tokens', {}) %}
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  {# Sem nome de cliente: o titulo aparece na previa do WhatsApp #}
+  <title>Atendimento da loja</title>
+  <link rel="stylesheet" href="/static/css/styles.css?v=20261228-ax97" />
+  <link rel="stylesheet" href="/static/css/store-refresh.css?v=20261226-ax84" />
+  <link rel="stylesheet" href="/static/css/look.css?v=20261226-ax84" />
+  <link rel="stylesheet" href="/static/css/team-chat.css?v=20261227-ax91" />
+  {% include "_theme_vars.html" %}
+</head>
+<body class="ax-body">
+  <main class="courier-page staff-order">
+    <p class="courier-store">{{ _cfg.get('store_name', 'Loja') }}</p>
+    {% if view == 'invalid' %}
+      <h1>Link sem validade</h1>
+      <div class="alert alert-error">Este link não vale mais. Abra o aviso mais recente ou fale com quem cuida da loja.</div>
+    {% else %}
+      <h1>{{ customer if view == 'chat' else 'Atendimento ' ~ number }}</h1>
+      {% if notice %}<div class="alert alert-{{ notice[0] }}" role="status">{{ notice[1] }}</div>{% endif %}
+    {% endif %}
+
+    {% macro about() %}
+      <dl>
+        <div><dt>Cliente</dt><dd>{{ customer }}</dd></div>
+        <div><dt>Motivo</dt><dd>{{ reason }}</dd></div>
+      </dl>
+      {% if summary %}<h2>Resumo da conversa</h2><p class="team-chat-summary">{{ summary }}</p>{% endif %}
+    {% endmacro %}
+
+    {% if view == 'code' %}
+      {% include "store/_staff_code.html" %}
+    {% elif view == 'closed' %}
+      <section class="panel"><h2>Atendimento encerrado</h2><p>A IA voltou a responder este cliente. Obrigado.</p></section>
+    {% elif view == 'taken' %}
+      <section class="panel"><h2>{{ owner }} está atendendo</h2><p>Você não precisa fazer nada.</p></section>
+    {% elif view == 'offer' %}
+      <section class="panel">
+        {{ about() }}
+        <form method="post" action="{{ url }}/assumir"><button class="btn btn-primary">Assumir atendimento</button></form>
+        <p class="courier-hint">Ao assumir, a IA para de responder este cliente, e seus colegas veem que é com você.</p>
+      </section>
+    {% elif view == 'chat' %}
+      <details class="panel team-chat-about"><summary>Resumo e motivo</summary>{{ about() }}</details>
+      <section class="team-chat" id="team-chat" data-url="{{ url }}/mensagens" data-last="{{ messages[-1].id if messages else 0 }}" aria-live="polite" aria-label="Conversa com o cliente">
+        {% for m in messages %}
+          <article class="team-line is-{{ m.who }}"><p>{{ m.text }}</p><small>{{ customer if m.who == 'customer' else m.by or 'Equipe' }}, {{ m.time }}</small></article>
+        {% endfor %}
+      </section>
+      {% if blocked %}
+        <div class="alert alert-error">{{ blocked }}</div>
+      {% else %}
+        <form method="post" action="{{ url }}/responder" class="team-chat-form" id="team-chat-form">
+          <label for="text">Sua resposta</label>
+          <textarea id="text" name="text" rows="3" maxlength="{{ max_reply }}" required></textarea>
+          <button class="btn btn-primary">{{ 'Enviar no chat do site' if on_site else 'Enviar pelo número da loja' }}</button>
+        </form>
+      {% endif %}
+      <details class="courier-decline">
+        <summary>Encerrar atendimento</summary>
+        <p>A IA volta a responder este cliente.</p>
+        <form method="post" action="{{ url }}/encerrar"><button class="btn btn-outline">Sim, encerrar</button></form>
+      </details>
+      <p class="courier-hint">O que for respondido pelo celular da loja não aparece aqui.</p>
+    {% endif %}
+
+    {% if others %}
+      <section class="panel">
+        <h2>Seus outros atendimentos</h2>
+        {% for id, name, link in others %}<a class="btn btn-outline" href="{{ link }}">{{ name }} ({{ id }})</a>{% endfor %}
+      </section>
+    {% endif %}
+  </main>
+  {% if view == 'chat' %}<script src="/static/js/staff_chat.js?v=20261227-ax91" defer></script>{% endif %}
+</body>
+</html>

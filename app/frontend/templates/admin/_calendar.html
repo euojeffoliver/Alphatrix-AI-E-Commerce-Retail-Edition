@@ -1,0 +1,49 @@
+    <div id="tab-panel-calendar" class="admin-tab-panel" role="tabpanel" aria-labelledby="tab-btn-calendar" data-tab-panel="calendar" hidden>
+      <h1 class="ax-page-title">Calendário de recebimentos</h1>
+      <section class="admin-card">
+        <div class="integration-head">
+          <h2 class="admin-card-title" id="calendar-title">Semana</h2>
+          <div class="ax-actions">
+            <button type="button" id="calendar-prev" class="admin-btn admin-btn-ghost">Semana anterior</button>
+            <button type="button" id="calendar-today" class="admin-btn admin-btn-ghost">Hoje</button>
+            <button type="button" id="calendar-next" class="admin-btn admin-btn-ghost">Próxima semana</button>
+          </div>
+        </div>
+        <p class="admin-card-sub">Clique em um horário livre para agendar ou bloquear. Um recebimento por vez, em janelas de 2 horas.</p>
+        <div id="calendar-feedback" class="ax-feedback"></div>
+        <div id="calendar-grid" class="ax-week"></div>
+        <div id="calendar-detail" class="ax-detail-box"></div>
+      </section>
+
+      <dialog id="calendar-dialog" class="ax-dialog" aria-labelledby="calendar-form-title">
+        <form id="calendar-form" class="ax-form">
+          <h2 class="admin-card-title" id="calendar-form-title">Novo agendamento</h2>
+          <input type="hidden" id="calendar-start" />
+          <label for="calendar-kind">O que fazer
+            <select id="calendar-kind" class="admin-input">
+              <option value="booking">Agendar recebimento</option>
+              <option value="block">Bloquear horário</option>
+            </select>
+          </label>
+          <div id="calendar-booking-fields" class="ax-form">
+            <label for="calendar-company">Empresa
+              <input type="text" id="calendar-company" class="admin-input" minlength="2" maxlength="120" required />
+            </label>
+            <label for="calendar-driver">Motorista (opcional)
+              <input type="text" id="calendar-driver" class="admin-input" maxlength="120" />
+            </label>
+            <label for="calendar-quantity">Quantidade (opcional)
+              <input type="text" id="calendar-quantity" class="admin-input" maxlength="120" />
+            </label>
+          </div>
+          <label for="calendar-notes">Observação (opcional)
+            <input type="text" id="calendar-notes" class="admin-input" maxlength="200" />
+          </label>
+          <div id="calendar-form-feedback" class="ax-feedback"></div>
+          <div class="ax-actions">
+            <button type="button" id="calendar-cancel" class="admin-btn admin-btn-ghost">Voltar</button>
+            <button type="submit" class="admin-btn admin-btn-primary">Salvar</button>
+          </div>
+        </form>
+      </dialog>
+    </div>

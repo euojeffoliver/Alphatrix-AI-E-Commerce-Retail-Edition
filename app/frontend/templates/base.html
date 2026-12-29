@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+{% set _cfg = store_cfg if store_cfg is defined and store_cfg else {} %}
+{% set _brand_name = _cfg.get('store_name', 'ALPHATRIX') %}
+{% set _brand_tagline = _cfg.get('tagline', 'Curadoria & Inovação') %}
+{% set _campaign = _cfg.get('campaign') %}
+{% set _tokens = dict(_cfg.get('theme_tokens', {}), **(_campaign.tokens if _campaign else {})) %}
+{% set _chat = _cfg.get('site_chat') or {} %}
+{% set _brand_mark = _tokens.get('logo_mark', _brand_name[:2].upper()) %}
+{% set _logo_url = _cfg.get('logo_url') or _tokens.get('logo_url') or '' %}
+{% set _favicon_url = _cfg.get('favicon_url') or _tokens.get('favicon_url') or _logo_url or '/static/images/favicon.svg' %}
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" id="site-favicon-link" href="{{ _favicon_url }}" />
+  <title>{% block title %}{{ _brand_name }} — {{ _brand_tagline }}{% endblock %}</title>
+  <link rel="stylesheet" href="/static/css/styles.css?v=20261228-ax97" />
+  <link rel="stylesheet" href="/static/css/store-refresh.css?v=20261226-ax84" />
+  <link rel="stylesheet" href="/static/css/product-stage.css?v=20261226-ax84" />
+  <link rel="stylesheet" href="/static/css/look.css?v=20261227-ax88" />
+  {% include "_theme_vars.html" %}
+</head>
+<body class="ax-body{% if _campaign and _campaign.background %} has-campaign-colors{% endif %}{% if not _chat.enabled %} is-chat-off{% endif %}">
+  {% if _campaign %}
+  <aside class="ax-campaign-bar" aria-label="Campanha">
+    <strong>{{ _campaign.headline }}</strong>
+    {% if _campaign.offer %}<span>{{ _campaign.offer.text }}</span>{% endif %}
+    {% if request.url.path not in ('/', '/checkout') %}<a href="/#vitrine-ofertas">Ver produtos</a>{% endif %}
+  </aside>
+  {% endif %}
+  {# Topo: transparente sobre a vitrine, sólido ao rolar #}
+  <header class="site-header ax-header">
+    <div class="header-main ax-header-inner">
+      <a href="/" class="brand-logo ax-brand" aria-label="{{ _brand_name }} Página Inicial">
+        {% if _logo_url %}
+          <img src="{{ _logo_url }}" alt="{{ _brand_name }}" class="ax-brand-img" />
+        {% else %}
+          <span class="brand-mark ax-brand-mark">{{ _brand_mark }}</span>
+        {% endif %}
+        <span class="ax-brand-text">
+          <span class="brand-wordmark">{{ _brand_name }}</span>
+          <span class="brand-sub">{{ _brand_tagline }}</span>
+        </span>
+      </a>
+
+      <nav class="header-nav ax-pill-nav" aria-label="Navegação principal">
+        <a href="/" data-nav-key="novidades" class="nav-link ax-nav-pill {% if not active_category and not selected_category and request.url.path == '/' %}is-active{% endif %}">Novidades</a>
+        <a href="/#vitrine" data-nav-key="vitrine" class="nav-link ax-nav-pill {% if active_category %}is-active{% endif %}">Vitrine</a>
+        <a href="/#categorias" data-nav-key="categorias" class="nav-link ax-nav-pill">Categorias</a>
+        {% if current_user %}
+          <a href="/pedidos" class="nav-link ax-nav-pill {% if request.url.path == '/pedidos' %}is-active{% endif %}">Pedidos</a>
+        {% else %}
+          <a href="#atendimento" class="nav-link ax-nav-pill js-open-assistant" data-prompt="Olá! Quero falar com o atendimento {{ _brand_name }}.">Atendimento</a>
+        {% endif %}
+      </nav>
+
+      <div class="ax-header-actions">
+        <form action="/#vitrine-ofertas" method="get" class="ax-header-search" role="search" aria-label="Buscar produtos">
+          <label for="header-search" title="Buscar produto">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          </label>
+          <input type="search" id="header-search" name="q" value="{{ search_query or '' }}" placeholder="Buscar produto" aria-label="Buscar produto" />
+        </form>
+        <button
+          type="button"
+          id="open-cart-drawer-btn"
+          class="cart-btn ax-glass-btn"
+          aria-label="Abrir carrinho"
+        >
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <path d="M16 10a4 4 0 0 1-8 0"></path>
+          </svg>
+          <span class="ax-cart-label">Sacola</span>
+          <span class="cart-badge" id="header-cart-count">{{ cart_count or 0 }}</span>
+        </button>
+
+        {% if current_user %}
+          <button type="button" class="ax-auth-pill ax-auth-logout" id="logout-btn" title="Encerrar sessão">
+            Sair<span class="ax-auth-name">&nbsp;({{ current_user.full_name.split()[0] }})</span>
+          </button>
+        {% else %}
+          <a href="/login" class="ax-auth-pill">Entrar</a>
+        {% endif %}
+      </div>
+    </div>
+  </header>
+
+  <main class="main-container ax-main">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="site-footer ax-footer">
+    <div class="footer-inner">
+      <div class="ax-footer-brand">
+        <strong>{{ _brand_name }}</strong> · {{ _brand_tagline }} · {{ _cfg.get('support_channels', 'Utilidades, Casa, Cozinha e Tecnologia.') }}
+      </div>
+      <div class="footer-links">
+        <a href="/" class="nav-link">Vitrine</a>
+        <a href="/carrinho" class="nav-link">Sacola</a>
+        <a href="/pedidos" class="nav-link">Meus Pedidos</a>
+        <a href="/login" class="nav-link">Minha Conta</a>
+      </div>
+    </div>
+  </footer>
+
+  {# Gaveta lateral do carrinho #}
+  <div id="cart-drawer-backdrop" class="drawer-backdrop"></div>
+  <aside id="cart-drawer" class="cart-drawer" aria-label="Gaveta lateral do carrinho">
+    <div class="cart-drawer-header">
+      <h3>Sua Sacola {{ _brand_name }}</h3>
+      <button type="button" id="close-cart-drawer-btn" class="ax-icon-close" aria-label="Fechar sacola">&times;</button>
+    </div>
+    <div class="shipping-progress-wrap">
+      <div id="drawer-shipping-text" class="ax-shipping-text"></div>
+      <div class="shipping-progress-track">
+        <div id="drawer-shipping-bar" class="shipping-progress-fill"></div>
+      </div>
+    </div>
+    <div id="drawer-cart-items" class="cart-drawer-body">
+      <div class="empty-state" style="padding:28px 14px;">Sua sacola está vazia no momento.</div>
+    </div>
+    <div class="cart-drawer-footer">
+      <p id="drawer-coupon" class="ax-coupon-note" role="status" hidden></p>
+      <div class="summary-line"><span>Subtotal</span><strong id="drawer-subtotal">R$ 0,00</strong></div>
+      <div class="summary-line" id="drawer-discount-line" hidden><span>Desconto</span><strong id="drawer-discount"></strong></div>
+      <div class="summary-line"><span>Frete</span><strong id="drawer-shipping">R$ 0,00</strong></div>
+      <div class="summary-line summary-total"><span>Total</span><span id="drawer-total">R$ 0,00</span></div>
+      <div style="display:grid;gap:8px;margin-top:12px;">
+        <a href="/checkout" class="btn btn-primary" style="width:100%;">Finalizar Compra</a>
+        <a href="/carrinho" class="btn btn-outline" style="width:100%;">Ver Sacola Completa</a>
+      </div>
+    </div>
+  </aside>
+
+  {# Visualizacao rapida do produto #}
+  <div id="quickview-modal" class="modal-overlay" aria-label="Visualização rápida de produto">
+    <div class="modal-card ax-glass-modal">
+      <div class="modal-header">
+        <span class="category-tag" id="qv-category">{{ _brand_name }}</span>
+        <button type="button" id="qv-close" class="ax-icon-close" aria-label="Fechar janela">&times;</button>
+      </div>
+      <div id="qv-body">Carregando...</div>
+    </div>
+  </div>
+
+  {# Aviso rapido #}
+  <div id="app-toast" class="toast" role="status" aria-live="polite"></div>
+
+  {% if _chat.enabled %}
+  {# Botão flutuante de atendimento #}
+  <button
+    type="button"
+    id="wa-fab"
+    class="wa-fab"
+    aria-label="Abrir atendimento {{ _brand_name }} no WhatsApp"
+  >
+    <span class="wa-dot"></span>
+    <span>Atendimento<span class="ax-fab-brand"> {{ _brand_name }}</span></span>
+  </button>
+
+  {# Painel lateral de atendimento #}
+  <aside
+    id="wa-drawer"
+    class="wa-drawer"
+    data-brand-name="{{ _brand_name }}"
+    data-read-wait="{{ _chat.read_wait }}"
+    data-reply-wait="{{ _chat.reply_wait }}"
+    data-offer-minutes="{{ _chat.offer_minutes if _chat.offer else 0 }}"
+    aria-label="Atendimento {{ _brand_name }} estilo WhatsApp"
+  >
+    <div class="wa-header">
+      <div class="wa-header-title">
+        <div class="wa-avatar">
+          {% if _logo_url %}
+            <img src="{{ _logo_url }}" alt="{{ _brand_name }}" style="width:100%;height:100%;object-fit:contain;" />
+          {% else %}
+            {{ _brand_mark }}
+          {% endif %}
+        </div>
+        <div>
+          <h4>Atendimento {{ _brand_name }}</h4>
+          <small>Online agora · Tire dúvidas ou reserve seu produto</small>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <button type="button" id="wa-reset-session" title="Nova conversa" class="ax-wa-reset-btn">Nova</button>
+        <button type="button" id="wa-close" class="wa-close" aria-label="Fechar chat">&times;</button>
+      </div>
+    </div>
+
+    <div class="wa-quickbar" aria-label="Atalhos rápidos de atendimento">
+      <button type="button" class="wa-quick-chip" data-prompt="Quais produtos estão disponíveis hoje na {{ _brand_name }}?">Ver ofertas</button>
+      <button type="button" class="wa-quick-chip" data-prompt="Quero reservar um produto da vitrine">Reservar</button>
+      <button type="button" class="wa-quick-chip" data-prompt="Sou entregador e quero agendar recebimento de mercadoria">Recebimento</button>
+      <button type="button" class="wa-quick-chip" data-prompt="Quero solicitar uma troca de produto">Troca</button>
+      <button type="button" class="wa-quick-chip" data-prompt="Quero saber sobre proposta de emprego na loja">Trabalhe conosco</button>
+    </div>
+
+    <div id="wa-messages" class="wa-messages"></div>
+
+    <div id="wa-media-preview" class="wa-media-preview">
+      <span id="wa-media-label">Arquivo anexado</span>
+      <button type="button" id="wa-media-clear" style="background:none;border:none;color:#dc2626;font-weight:700;cursor:pointer;">Remover</button>
+    </div>
+
+    <form id="wa-form" class="wa-input-bar">
+      <input type="file" id="wa-image-input" accept="image/png,image/jpeg,image/webp" hidden />
+      <input type="file" id="wa-audio-input" accept="audio/wav,audio/mpeg,audio/ogg,audio/webm,audio/mp4,.wav,.mp3,.ogg,.webm,.m4a" hidden />
+
+      {% if _chat.read_image %}<button type="button" id="wa-image-btn" class="wa-icon-btn" title="Enviar foto de um produto" aria-label="Enviar imagem">&#128247;</button>{% endif %}
+      {% if _chat.read_audio %}<button type="button" id="wa-audio-btn" class="wa-icon-btn" title="Gravar mensagem de voz pelo microfone" aria-label="Gravar mensagem de voz">&#127897;</button>{% endif %}
+
+      <input
+        type="text"
+        id="wa-text-input"
+        placeholder="Escreva sua mensagem..."
+        autocomplete="off"
+      />
+      <button type="submit" class="wa-send-btn" id="wa-send-btn">Enviar</button>
+    </form>
+  </aside>
+  {% endif %}
+
+  {# Transicao entre paginas #}
+  <div class="ax-transition-veil" id="ax-transition-veil" aria-hidden="true"></div>
+
+  {# Foto em tela cheia #}
+  <div
+    class="ax-studio-modal"
+    id="studio-media-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="studio-media-title"
+    hidden
+  >
+    <div class="ax-studio-backdrop"></div>
+    <header class="ax-studio-header">
+      <div class="ax-studio-brand">{{ _brand_name }}</div>
+      <button
+        type="button"
+        class="ax-studio-close"
+        id="studio-media-close"
+        aria-label="Fechar visualização em tela cheia"
+      >
+        &#10005;
+      </button>
+    </header>
+
+    <div class="ax-studio-stage">
+      <div class="ax-ring-loader" id="studio-media-loader" aria-hidden="true"></div>
+      <img id="studio-media-img" class="ax-studio-img" src="" alt="" />
+    </div>
+
+    <footer class="ax-studio-footer">
+      <div class="ax-studio-meta">
+        <span class="ax-micro-label" id="studio-media-sku"></span>
+        <h2 id="studio-media-title" class="ax-studio-title"></h2>
+      </div>
+      <div class="ax-studio-controls">
+        <button type="button" class="ax-circle-btn" id="studio-zoom-toggle" aria-pressed="false" aria-label="Alternar zoom">
+          <span>Zoom</span>
+        </button>
+        <button type="button" class="ax-circle-btn" id="studio-rotate-toggle" aria-pressed="false" aria-label="Girar produto">
+          <span>360°</span>
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  {# Cursor da loja, so com mouse #}
+  <div class="ax-cursor" id="ax-cursor" aria-hidden="true">
+    <span class="ax-cursor-ring"></span>
+    <span class="ax-cursor-pill"></span>
+  </div>
+
+  <script src="/static/js/store.js?v=20261228-ax97" defer></script>
+  <script src="/static/js/product_stage.js?v=20261226-ax84" defer></script>
+  <script src="/static/js/store_visual.js?v=20261227-ax92" defer></script>
+  <script src="/static/js/store_orders.js?v=20261228-ax97" defer></script>
+  <script src="/static/js/whatsapp_chat.js?v=20261228-ax97" defer></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

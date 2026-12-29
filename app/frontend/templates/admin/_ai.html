@@ -1,0 +1,141 @@
+    <div id="tab-panel-ai" class="admin-tab-panel" role="tabpanel" aria-labelledby="tab-btn-ai" data-tab-panel="ai" hidden>
+      <section class="admin-hero-bar">
+        <div>
+          <h1>Inteligência artificial</h1>
+          <p>Quanto a IA trabalha, quanto custa e qual modelo faz cada coisa.</p>
+        </div>
+        {{ settings_lock() }}
+      </section>
+      <div id="ai-usage-feedback" class="ax-feedback"></div>
+      <div class="ax-tabs" role="tablist" aria-label="Partes da IA" data-ax-tabs="ia">
+        <button type="button" role="tab" id="axt-ia-visao" data-ax-tab="visao" aria-controls="axv-ia-visao" aria-selected="true" tabindex="0">Visão geral</button>
+        <button type="button" role="tab" id="axt-ia-tom" data-ax-tab="tom" aria-controls="axv-ia-tom" aria-selected="false" tabindex="-1">Tom das respostas</button>
+        <button type="button" role="tab" id="axt-ia-acompanhamento" data-ax-tab="acompanhamento" aria-controls="axv-ia-acompanhamento" aria-selected="false" tabindex="-1">Acompanhamento</button>
+        <button type="button" role="tab" id="axt-ia-modelos" data-ax-tab="modelos" aria-controls="axv-ia-modelos" aria-selected="false" tabindex="-1">Funções da IA</button>
+        <button type="button" role="tab" id="axt-ia-chaves" data-ax-tab="chaves" aria-controls="axv-ia-chaves" aria-selected="false" tabindex="-1">Chaves</button>
+        <button type="button" role="tab" id="axt-ia-gastos" data-ax-tab="gastos" aria-controls="axv-ia-gastos" aria-selected="false" tabindex="-1">Preços e limite</button>
+        <button type="button" role="tab" id="axt-ia-avancado" data-ax-tab="avancado" aria-controls="axv-ia-avancado" aria-selected="false" tabindex="-1">Avançado</button>
+      </div>
+      <div role="tabpanel" id="axv-ia-visao" data-ax-view="ia:visao" aria-labelledby="axt-ia-visao">
+        <div id="ai-usage"></div>
+        <p class="ax-lead">O gasto é uma estimativa. A cobrança oficial é a de cada empresa. A conversa do cliente não é guardada aqui.</p>
+      </div>
+      <div role="tabpanel" id="axv-ia-tom" data-ax-view="ia:tom" aria-labelledby="axt-ia-tom" hidden>
+        <section class="admin-card">
+          <h2 class="admin-card-title">Como a IA fala</h2>
+          <p class="admin-card-sub">Vale para todas as respostas que a IA escreve. Avisos prontos do sistema, como o de chamar um atendente, não mudam.</p>
+          <div id="ai-style-feedback" class="ax-feedback"></div>
+          <div id="ai-style"></div>
+        </section>
+      </div>
+      <div role="tabpanel" id="axv-ia-acompanhamento" data-ax-view="ia:acompanhamento" aria-labelledby="axt-ia-acompanhamento" hidden>
+        <div id="ai-quality-feedback" class="ax-feedback"></div>
+        <div id="ai-quality"></div>
+        <section class="admin-card">
+          <h2 class="admin-card-title">Avisos e limpeza</h2>
+          <p class="admin-card-sub">O aviso vai para o e-mail e o WhatsApp do dono, no máximo uma vez a cada 6 horas para cada problema.</p>
+          <form id="ai-quality-form" class="ax-form" data-confirm="Os avisos ao dono e o tempo de guarda dos registros passam a seguir estes valores.">
+            <label class="ax-check" for="ai-quality-alerts"><input type="checkbox" id="ai-quality-alerts" /> Avisar quando a IA parar, errar muito ou ficar lenta</label>
+            <label for="ai-quality-slow">Considerar lenta a resposta que passa de (segundos)
+              <input type="number" id="ai-quality-slow" class="admin-input" min="5" max="120" step="1" required />
+            </label>
+            <label for="ai-quality-keep">Guardar o passo a passo por
+              <select id="ai-quality-keep" class="admin-input">
+                <option value="30">30 dias</option>
+                <option value="90">90 dias</option>
+                <option value="180">6 meses</option>
+                <option value="365">1 ano</option>
+              </select>
+            </label>
+            <label for="ai-quality-chats">Apagar conversas com clientes paradas há mais de
+              <select id="ai-quality-chats" class="admin-input">
+                <option value="0">Nunca apagar</option>
+                <option value="365">1 ano</option>
+                <option value="730">2 anos</option>
+                <option value="1825">5 anos</option>
+              </select>
+            </label>
+            <p class="admin-card-sub">Conversa apagada não volta. Pedidos e auditoria nunca são apagados.</p>
+            <button type="submit" class="admin-btn admin-btn-primary">Salvar</button>
+          </form>
+        </section>
+      </div>
+      <div role="tabpanel" id="axv-ia-modelos" data-ax-view="ia:modelos" aria-labelledby="axt-ia-modelos" hidden>
+        <section class="admin-card">
+          <h2 class="admin-card-title">O que a IA faz na sua loja</h2>
+          <p class="admin-card-sub">Cada função tem o seu modelo, que passa por um teste antes de entrar em uso. Se a empresa escolhida sair do ar, quem escreve pelo WhatsApp vai para um atendente.</p>
+          <div id="ai-models-feedback" class="ax-feedback"></div>
+          <div id="ai-models"></div>
+        </section>
+        <section class="admin-card">
+          <h2 class="admin-card-title">Modelo de cada agente</h2>
+          <p class="admin-card-sub">Cada agente pode usar um modelo só dele. Um barato na triagem e um mais capaz em vendas, por exemplo. Em Testar conversa, você fala com eles como um cliente, sem mudar nada na loja.</p>
+          <div id="ai-agents"></div>
+        </section>
+      </div>
+      <div role="tabpanel" id="axv-ia-chaves" data-ax-view="ia:chaves" aria-labelledby="axt-ia-chaves" hidden>
+        <section class="admin-card">
+          <h2 class="admin-card-title">Chaves das empresas</h2>
+          <p class="admin-card-sub">Uma chave por empresa serve para todas as funções. A do Google é sempre necessária.</p>
+          <div id="ai-providers"></div>
+        </section>
+      </div>
+      <div role="tabpanel" id="axv-ia-gastos" data-ax-view="ia:gastos" aria-labelledby="axt-ia-gastos" hidden>
+        <section class="admin-card">
+          <h2 class="admin-card-title">Preços e limite do mês</h2>
+          <p class="admin-card-sub">Usados para calcular o gasto e avisar você. A IA não para quando chega ao limite.</p>
+            <form id="ai-usage-form" data-confirm="O gasto estimado e o aviso de limite passam a usar estes valores." class="ax-form">
+              <div id="ai-prices"></div>
+              <label for="ai-usd-brl">Dólar em reais <input type="number" id="ai-usd-brl" class="admin-input" min="0.01" max="100" step="0.01" required /></label>
+              <label for="ai-monthly-limit">Avisar ao chegar perto de (R$ por mês, 0 desliga)
+                <input type="number" id="ai-monthly-limit" class="admin-input" min="0" step="0.01" required />
+              </label>
+              <button type="submit" class="admin-btn admin-btn-primary">Salvar</button>
+            </form>
+        </section>
+      </div>
+      <div role="tabpanel" id="axv-ia-avancado" data-ax-view="ia:avancado" aria-labelledby="axt-ia-avancado" hidden>
+        <p class="ax-lead">Para quem quer mexer nos detalhes. A loja funciona bem sem isto.</p>
+        <div class="ax-tabs" role="tablist" aria-label="Modo avançado" data-ax-tabs="avancado">
+          <button type="button" role="tab" id="axt-avancado-textos" data-ax-tab="textos" aria-controls="axv-avancado-textos" aria-selected="true" tabindex="0">Textos da IA</button>
+          <button type="button" role="tab" id="axt-avancado-skills" data-ax-tab="skills" aria-controls="axv-avancado-skills" aria-selected="false" tabindex="-1">Jeitos de atender</button>
+          <button type="button" role="tab" id="axt-avancado-evals" data-ax-tab="evals" aria-controls="axv-avancado-evals" aria-selected="false" tabindex="-1">Avaliação</button>
+        </div>
+        <div role="tabpanel" id="axv-avancado-textos" data-ax-view="avancado:textos" aria-labelledby="axt-avancado-textos">
+          <section class="admin-card">
+            <h2 class="admin-card-title">O que cada agente lê</h2>
+            <p class="admin-card-sub">Cada agente cuida de um assunto e tem o próprio texto. As regras de segurança ficam fora dele e não mudam.</p>
+            <div id="ai-texts-feedback" class="ax-feedback"></div>
+            <div id="ai-texts"></div>
+          </section>
+        </div>
+        <div role="tabpanel" id="axv-avancado-skills" data-ax-view="avancado:skills" aria-labelledby="axt-avancado-skills" hidden>
+          <section class="admin-card">
+            <h2 class="admin-card-title">Jeitos de atender (skills)</h2>
+            <p class="admin-card-sub">Ensine a IA a atender como você atenderia. Ela lê a ficha certa quando o assunto aparece na conversa. Preço, estoque e regras de segurança continuam os mesmos.</p>
+            <div id="ai-skills-feedback" class="ax-feedback"></div>
+            <div id="ai-skills"></div>
+          </section>
+        </div>
+        <div role="tabpanel" id="axv-avancado-evals" data-ax-view="avancado:evals" aria-labelledby="axt-avancado-evals" hidden>
+          <section class="admin-card">
+            <h2 class="admin-card-title">Avaliação dos modelos (evals)</h2>
+            <p class="admin-card-sub">As mesmas perguntas de cliente vão para cada modelo. Você vê quem acerta mais, o tempo e o custo antes de trocar.</p>
+            <div id="ai-evals-feedback" class="ax-feedback"></div>
+            <div id="ai-evals-run"></div>
+          </section>
+          <section class="admin-card">
+            <h2 class="admin-card-title">Resultado</h2>
+            <div id="ai-evals-history"></div>
+            <div id="ai-evals-report"><p class="ax-empty">Nenhuma avaliação feita ainda.</p></div>
+          </section>
+          <section class="admin-card">
+            <h2 class="admin-card-title">Busca nos PDFs (RAG)</h2>
+            <p class="admin-card-sub">Mede se a IA acha o trecho certo dos documentos e se responde só com o que está neles. Usa documentos fictícios, e não os seus.</p>
+            <div id="ai-pdf-evals-feedback" class="ax-feedback"></div>
+            <div id="ai-pdf-evals-run"></div>
+            <div id="ai-pdf-evals-report"></div>
+          </section>
+        </div>
+      </div>
+    </div>

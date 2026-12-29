@@ -1,0 +1,18 @@
+{# Codigo no WhatsApp antes de abrir um link da equipe #}
+<section class="panel">
+  <h2>Olá, {{ person }}</h2>
+  <p>Para abrir {{ what }}, confirme que é você com um código no seu WhatsApp ({{ phone }}).</p>
+  {% if code_sent %}
+    <form method="post" action="{{ url }}/entrar">
+      <div class="form-group">
+        <label for="code">Código de 6 números</label>
+        <input type="text" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required autofocus />
+      </div>
+      <button class="btn btn-primary">Abrir {{ what }}</button>
+    </form>
+    <form method="post" action="{{ url }}/codigo"><button class="btn btn-outline">Enviar outro código</button></form>
+  {% else %}
+    <form method="post" action="{{ url }}/codigo"><button class="btn btn-primary">Enviar código</button></form>
+  {% endif %}
+  <p class="courier-hint">Este celular fica liberado por 7 dias.</p>
+</section>

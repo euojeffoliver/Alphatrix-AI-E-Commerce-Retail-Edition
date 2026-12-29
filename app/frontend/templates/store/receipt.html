@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% set _cfg = store_cfg if store_cfg is defined and store_cfg else {} %}
+{% block title %}Comprovante {{ order.order_number }} — {{ _cfg.get('store_name', 'Loja') }}{% endblock %}
+
+{% block content %}
+<div class="container receipt-page">
+  <article class="panel receipt">
+    <p class="receipt-store">{{ _cfg.get('store_name', 'Loja') }}</p>
+    <h1>Comprovante do pedido</h1>
+    <p class="receipt-number">{{ order.order_number }}</p>
+    <dl>
+      <dt>Data</dt><dd>{{ order.created_at | brasilia }}</dd>
+      <dt>Cliente</dt><dd>{{ customer_name }}</dd>
+      <dt>Situação</dt><dd>{{ order.status_label }}</dd>
+      <dt>Pagamento</dt><dd>{{ 'Pagar na retirada' if order.payment_status == 'pay_on_pickup' else 'Pago' }}</dd>
+      <dt>{{ 'Retirada' if order.is_pickup else 'Entrega' }}</dt><dd>{{ order.shipping_address }}</dd>
+    </dl>
+    <ul>
+      {% for item in order.items %}
+        <li><span>{{ item.quantity }}x {{ item.product_name }}</span><span>R$ {{ "%.2f"|format(item.line_total)|replace(".", ",") }}</span></li>
+      {% endfor %}
+      {% if order.discount_amount %}<li><span>Desconto ({{ order.coupon_code }})</span><span>- R$ {{ "%.2f"|format(order.discount_amount)|replace(".", ",") }}</span></li>{% endif %}
+      {% if order.shipping_fee %}<li><span>Frete</span><span>R$ {{ "%.2f"|format(order.shipping_fee)|replace(".", ",") }}</span></li>{% endif %}
+    </ul>
+    <p class="receipt-total">Total: R$ {{ "%.2f"|format(order.total_amount)|replace(".", ",") }}</p>
+    {% if order.is_pickup and order.status != 'delivered' %}<p>Mostre esta tela no balcão para retirar.</p>{% endif %}
+    <p class="receipt-note">Este comprovante não é nota fiscal.</p>
+  </article>
+  <a href="/pedidos" class="btn btn-outline">Voltar aos pedidos</a>
+</div>
+{% endblock %}

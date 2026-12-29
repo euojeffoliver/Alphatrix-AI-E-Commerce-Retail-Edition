@@ -1,0 +1,53 @@
+{% set _cfg = store_cfg or {} %}
+{% set _tokens = _cfg.get('theme_tokens', {}) %}
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Entrega {{ order.order_number }}</title>
+  <link rel="stylesheet" href="/static/css/styles.css?v=20261228-ax97" />
+  <link rel="stylesheet" href="/static/css/store-refresh.css?v=20261226-ax84" />
+  <link rel="stylesheet" href="/static/css/look.css?v=20261226-ax84" />
+  {% include "_theme_vars.html" %}
+</head>
+<body class="ax-body">
+  <main class="courier-page">
+    <p class="courier-store">{{ _cfg.get('store_name', 'Loja') }}</p>
+    <h1>Entrega {{ order.order_number }}</h1>
+    {% if not theirs %}
+      <div class="alert alert-info">Esta entrega não está mais com você. Não precisa ir. Em caso de dúvida, fale com a loja.</div>
+    {% elif state == 'delivered' %}
+      <div class="alert alert-success">Entrega confirmada. Obrigado.</div>
+    {% elif state == 'cancelled' or order.payment_status == 'refunded' %}
+      <div class="alert alert-error">Este pedido foi cancelado. Não entregue e fale com a loja.</div>
+    {% else %}
+      {% if state == 'ready_for_courier' %}
+        <div class="alert alert-success">O pedido está pronto. Pode buscar na loja.</div>
+      {% elif state == 'preparing' %}
+        <div class="alert alert-info">O pedido está sendo preparado. Avisamos quando estiver pronto.</div>
+      {% endif %}
+      <section class="panel">
+        <h2>Local de Retirada</h2>
+        <p>{{ _cfg.get('address') or 'Consulte o endereço da loja' }}</p>
+        <h2>Local de Entrega</h2>
+        <p>{{ order.shipping_address }}</p>
+        <h2>Quem recebe</h2>
+        <p>{{ recipient or 'Não informado' }}{% if phone %}<br /><a href="tel:{{ phone }}">{{ phone }}</a>{% endif %}</p>
+      </section>
+      {% if state != 'shipped' %}
+        <form method="post" action="{{ action_url }}/saida"><button class="btn btn-primary">Saí para entregar</button></form>
+        <details class="courier-decline">
+          <summary>Não posso ir</summary>
+          <p class="courier-hint">A loja é avisada e escolhe outra pessoa. Vale só para esta entrega.</p>
+          <form method="post" action="{{ action_url }}/nao-posso"><button class="btn btn-outline">Avisar que não posso ir</button></form>
+        </details>
+      {% else %}
+        <p class="courier-hint">Toque só depois de entregar.{% if customer_told %} O cliente recebe um aviso.{% endif %}</p>
+        <form method="post" action="{{ action_url }}/entregue"><button class="btn btn-primary">Entreguei</button></form>
+      {% endif %}
+    {% endif %}
+  </main>
+</body>
+</html>

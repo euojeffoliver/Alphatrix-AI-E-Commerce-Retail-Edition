@@ -1,0 +1,200 @@
+{
+  "customer": {
+    "name": "Mariana Silva",
+    "email": "mariana@exemplo.local",
+    "phone": "+55 11 98888-7766",
+    "address": "Av. Paulista, 1000, Apto 42",
+    "city": "São Paulo",
+    "state": "SP",
+    "postal_code": "01310-100"
+  },
+  "categories": [
+    {
+      "name": "Cozinha & Café",
+      "slug": "cozinha-cafe",
+      "description": "Cafeteiras, filtros reutilizáveis e itens práticos para o preparo do café no dia a dia."
+    },
+    {
+      "name": "Eletro & Cozinha",
+      "slug": "eletro-cozinha",
+      "description": "Chaleiras elétricas, caçarolas e utilidades resistentes para equipar sua cozinha."
+    },
+    {
+      "name": "Térmicos & Bebidas",
+      "slug": "termicos-bebidas",
+      "description": "Garrafas térmicas de alta conservação para café, chá e água na temperatura ideal."
+    },
+    {
+      "name": "Organização & Casa",
+      "slug": "organizacao-casa",
+      "description": "Caixas organizadoras com trava e aromatizadores para deixar sua casa organizada e perfumada."
+    },
+    {
+      "name": "Eletrônicos & Iluminação",
+      "slug": "eletronicos-iluminacao",
+      "description": "Luminárias LED com sensor e acessórios de áudio para casa, trabalho e lazer."
+    }
+  ],
+  "products": [
+    {
+      "sku": "AX-001",
+      "name": "Cafeteira Italiana 3 Xícaras",
+      "slug": "cafeteira-italiana-3-xicaras",
+      "category_slug": "cozinha-cafe",
+      "price": "48.90",
+      "description": "Cafeteira italiana tradicional estilo moka em alumínio polido para preparo rápido de café encorpado no fogão.",
+      "specifications": {
+        "capacidade": "3 xícaras (150ml)",
+        "material": "Alumínio polido",
+        "cabo": "Ergonômico antitérmico",
+        "compatibilidade": "Fogão a gás e elétrico"
+      },
+      "is_featured": true,
+      "quantity_available": 4
+    },
+    {
+      "sku": "AX-002",
+      "name": "Filtro Permanente para Café",
+      "slug": "filtro-permanente-para-cafe",
+      "category_slug": "cozinha-cafe",
+      "price": "54.90",
+      "description": "Filtro reutilizável de alta durabilidade para café coado, dispensa filtros de papel e preserva o sabor natural da bebida.",
+      "specifications": {
+        "tipo": "Filtro permanente reutilizável",
+        "material": "Malha fina de longa durabilidade",
+        "limpeza": "Lavável em água corrente",
+        "indicacao": "Uso diário residencial"
+      },
+      "is_featured": true,
+      "quantity_available": 10
+    },
+    {
+      "sku": "AX-003",
+      "name": "Chaleira Elétrica 2L 127V",
+      "slug": "chaleira-eletrica-2l-127v",
+      "category_slug": "eletro-cozinha",
+      "price": "82.90",
+      "description": "Chaleira elétrica prática com capacidade para 2 litros, aquecimento rápido e desligamento automático ao ferver.",
+      "specifications": {
+        "capacidade": "2 Litros",
+        "voltagem": "127V",
+        "desligamento": "Automático ao atingir fervura",
+        "base": "Giratória 360 graus"
+      },
+      "is_featured": true,
+      "quantity_available": 2
+    },
+    {
+      "sku": "AX-004",
+      "name": "Caçarola de Alumínio Polido 24cm 4L Montelar",
+      "slug": "cacarola-aluminio-polido-24cm-4l-montelar",
+      "category_slug": "eletro-cozinha",
+      "price": "66.90",
+      "description": "Caçarola resistente linha Polida da Montelar com diâmetro de 24cm e 4 litros, ideal para receitas em família.",
+      "specifications": {
+        "marca": "Montelar",
+        "diametro": "24 cm",
+        "capacidade": "4 Litros",
+        "acabamento": "Alumínio polido"
+      },
+      "is_featured": false,
+      "quantity_available": 3
+    },
+    {
+      "sku": "AX-005",
+      "name": "Garrafa Térmica Serra Preta 1L Nevoar",
+      "slug": "garrafa-termica-serra-preta-1l-nevoar",
+      "category_slug": "termicos-bebidas",
+      "price": "42.90",
+      "description": "Garrafa térmica Nevoar modelo Serra S100 de 1 litro na cor preta, leve e eficiente para manter café ou chá quentes por horas.",
+      "specifications": {
+        "marca": "Nevoar",
+        "modelo": "Serra S100",
+        "capacidade": "1 Litro",
+        "cor": "Preto"
+      },
+      "is_featured": true,
+      "quantity_available": 6
+    },
+    {
+      "sku": "AX-006",
+      "name": "Garrafa Térmica Serra Azul 500ml Nevoar",
+      "slug": "garrafa-termica-serra-azul-500ml-nevoar",
+      "category_slug": "termicos-bebidas",
+      "price": "36.90",
+      "description": "Garrafa térmica compacta Nevoar modelo Serra S050 de 500ml na cor azul, perfeita para mesa de escritório ou viagens.",
+      "specifications": {
+        "marca": "Nevoar",
+        "modelo": "Serra S050",
+        "capacidade": "500 ml",
+        "cor": "Azul"
+      },
+      "is_featured": false,
+      "quantity_available": 2
+    },
+    {
+      "sku": "AX-007",
+      "name": "Caixa Organizadora 20L com Trava",
+      "slug": "caixa-organizadora-20l-com-trava",
+      "category_slug": "organizacao-casa",
+      "price": "47.90",
+      "description": "Caixa organizadora espaçosa de 20 litros com tampa reforçada e travas laterais para guardar roupas, documentos e utilidades.",
+      "specifications": {
+        "capacidade": "20 Litros",
+        "fechamento": "Tampa com travas laterais",
+        "material": "Polipropileno resistente",
+        "empilhavel": "Sim"
+      },
+      "is_featured": true,
+      "quantity_available": 12
+    },
+    {
+      "sku": "AX-008",
+      "name": "Difusor de Ambiente Brisa Clara 250ml Chá Branco",
+      "slug": "difusor-ambiente-brisa-clara-250ml-cha-branco",
+      "category_slug": "organizacao-casa",
+      "price": "21.90",
+      "description": "Difusor aromático Brisa Clara de 250ml com fragrância suave de Chá Branco para perfumar salas, quartos e escritórios.",
+      "specifications": {
+        "marca": "Brisa Clara",
+        "fragrancia": "Chá Branco",
+        "volume": "250 ml",
+        "indicacao": "Ambientes internos"
+      },
+      "is_featured": true,
+      "quantity_available": 12
+    },
+    {
+      "sku": "AX-009",
+      "name": "Luminária Solar 30 LEDs com Sensor",
+      "slug": "luminaria-solar-30-leds-com-sensor",
+      "category_slug": "eletronicos-iluminacao",
+      "price": "28.90",
+      "description": "Luminária econômica com painel solar integrado, 30 LEDs de alto brilho e sensor automático de presença para áreas externas e corredores.",
+      "specifications": {
+        "leds": "30 LEDs",
+        "alimentacao": "Energia solar recarregável",
+        "sensor": "Sensor automático de presença",
+        "instalacao": "Sem fios"
+      },
+      "is_featured": false,
+      "quantity_available": 3
+    },
+    {
+      "sku": "AX-010",
+      "name": "Fone de Ouvido Sem Fio",
+      "slug": "fone-de-ouvido-sem-fio",
+      "category_slug": "eletronicos-iluminacao",
+      "price": "59.90",
+      "description": "Fone de ouvido sem fio com conexão Bluetooth estável, design confortável para uso prolongado e áudio nítido no dia a dia.",
+      "specifications": {
+        "conectividade": "Bluetooth sem fio",
+        "microfone": "Integrado para chamadas",
+        "design": "Confortável e leve",
+        "cor": "Preto"
+      },
+      "is_featured": false,
+      "quantity_available": 0
+    }
+  ]
+}

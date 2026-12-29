@@ -1,0 +1,69 @@
+        <section class="admin-card" id="wa-cloud-card">
+          <div class="integration-head">
+            <div>
+              <h2 class="admin-card-title">API Oficial</h2>
+              <p class="admin-card-sub">Conecta um número pela plataforma da Meta. Precisa de conta de desenvolvedor.</p>
+            </div>
+          </div>
+          <div id="wa-cloud-feedback" class="ax-feedback"></div>
+          <div id="wa-cloud-status"></div>
+
+          <details class="ax-details ax-row" id="wa-cloud-connect">
+            <summary>Conectar ou trocar a conta</summary>
+            <p class="admin-card-sub">No painel da Meta para desenvolvedores, abra seu aplicativo do WhatsApp e copie os dados. O token precisa das permissões whatsapp_business_messaging e whatsapp_business_management. Use um token permanente, de usuário do sistema: o temporário vence rápido.</p>
+            <form id="wa-cloud-form" data-confirm="A API oficial passa a usar esta conta da Meta." class="ax-form is-inline">
+              <label for="wa-cloud-phone-id">Identificação do número (Phone number ID) <input type="text" id="wa-cloud-phone-id" class="admin-input" inputmode="numeric" pattern="[0-9]{5,30}" autocomplete="off" required /></label>
+              <label for="wa-cloud-waba-id">Identificação da conta (WABA ID) <input type="text" id="wa-cloud-waba-id" class="admin-input" inputmode="numeric" pattern="[0-9]{5,30}" autocomplete="off" required /></label>
+              <label for="wa-cloud-token">Token de acesso <input type="password" id="wa-cloud-token" class="admin-input" minlength="20" maxlength="1000" autocomplete="off" required /></label>
+              <label for="wa-cloud-secret">Chave secreta do aplicativo (App Secret) <input type="password" id="wa-cloud-secret" class="admin-input" minlength="16" maxlength="200" autocomplete="off" required /></label>
+              <label for="wa-cloud-code">Código do autenticador (2FA) <input type="text" id="wa-cloud-code" class="admin-input" minlength="6" maxlength="32" inputmode="numeric" autocomplete="one-time-code" required /></label>
+              <button type="submit" class="admin-btn admin-btn-primary">Conferir e salvar</button>
+            </form>
+          </details>
+
+          <div id="wa-cloud-options" hidden>
+            <details class="ax-details ax-row"><summary>Receber mensagens</summary>
+            <p class="admin-card-sub">Na Meta, em WhatsApp, Configuração, cadastre este endereço e este código, e assine o campo messages.</p>
+            <div class="ax-form">
+              <label for="wa-cloud-webhook">Endereço (URL de callback) <input type="text" id="wa-cloud-webhook" class="admin-input" readonly /></label>
+              <label for="wa-cloud-verify">Código de verificação <input type="text" id="wa-cloud-verify" class="admin-input" readonly /></label>
+            </div>
+            <p class="ax-note" id="wa-cloud-https" hidden>A Meta só aceita endereço público com HTTPS. Isso funciona depois que a loja estiver publicada.</p>
+            </details>
+            <details class="ax-details ax-row"><summary>Atendimento pela IA</summary>
+            <p class="admin-card-sub">Vale só para a API oficial. Para a IA parar de responder aqui, desligue a API oficial.</p>
+            <form id="wa-cloud-ai-form" data-confirm="O atendimento da IA na API oficial muda para todos os clientes." class="ax-form">
+              {{ conversation_fields("wa-cloud") }}
+              <p class="ax-note">Com o "digitando...", a Meta também marca a mensagem do cliente como lida.</p>
+              <div class="ax-actions"><button type="submit" class="admin-btn admin-btn-primary">Salvar atendimento</button></div>
+            </form>
+            </details>
+            <details class="ax-details ax-row"><summary>Avisos da loja</summary>
+            <p class="admin-card-sub">Pedido pago, pronto para retirada, avisos da equipe e do entregador. Se o canal escolhido estiver fora, o aviso sai pelo outro. Carrinho abandonado e recompra só saem pelo WhatsApp por QR Code.</p>
+            <form id="wa-cloud-notices" data-confirm="Os avisos da loja passam a sair pelo canal escolhido." class="ax-form">
+              <label for="wa-cloud-channel">Enviar avisos por
+                <select id="wa-cloud-channel" class="admin-input">
+                  <option value="wuzapi">WhatsApp por QR Code</option>
+                  <option value="meta">API oficial</option>
+                </select>
+              </label>
+              <div class="ax-note">Pela API oficial, texto livre só vale até 24 h depois da última mensagem da pessoa. Para os outros casos, crie na Meta um modelo da categoria utilidade, só com corpo e com este texto, e informe o nome dele quando for aprovado: <strong id="wa-cloud-suggested"></strong></div>
+              <label for="wa-cloud-template">Nome do modelo aprovado <input type="text" id="wa-cloud-template" class="admin-input" maxlength="512" pattern="[a-z0-9_]*" placeholder="aviso_loja" autocomplete="off" /></label>
+              <label for="wa-cloud-language">Idioma do modelo <input type="text" id="wa-cloud-language" class="admin-input" maxlength="8" pattern="[a-z]{2,3}(_[A-Z]{2})?" required /></label>
+              <div class="ax-actions"><button type="submit" class="admin-btn admin-btn-primary">Salvar avisos</button></div>
+            </form>
+            </details>
+            <details class="ax-details ax-row"><summary>Enviar um teste</summary>
+            <form id="wa-cloud-test" data-confirm="Uma mensagem de teste é enviada agora para este número." class="ax-form is-inline">
+              <label for="wa-cloud-test-phone">Seu WhatsApp, com DDD <input type="tel" id="wa-cloud-test-phone" class="admin-input" minlength="8" maxlength="32" required /></label>
+              <button type="submit" class="admin-btn admin-btn-ghost">Enviar mensagem de teste</button>
+            </form>
+            </details>
+            <details class="ax-details ax-row"><summary>Ligar ou desligar</summary>
+            <form id="wa-cloud-toggle" data-confirm="A API oficial do WhatsApp muda para todos os clientes." class="ax-form is-inline">
+              <label for="wa-cloud-toggle-code" id="wa-cloud-toggle-label">Código do autenticador (2FA) <input type="text" id="wa-cloud-toggle-code" class="admin-input" minlength="6" maxlength="32" inputmode="numeric" autocomplete="one-time-code" /></label>
+              <button type="submit" class="admin-btn admin-btn-danger" id="wa-cloud-toggle-btn">Desligar</button>
+            </form>
+            </details>
+          </div>
+        </section>

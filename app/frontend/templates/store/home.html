@@ -1,0 +1,338 @@
+{% extends "base.html" %}
+{% from "store/_stage.html" import giant_name %}
+{% set _cfg = store_cfg if store_cfg is defined and store_cfg else {} %}
+{% set _campaign = _cfg.get('campaign') %}
+{% set _tokens = dict(_cfg.get('theme_tokens', {}), **(_campaign.tokens if _campaign else {})) %}
+{% set _brand_name = _cfg.get('store_name', 'ALPHATRIX') %}
+{% set _brand_tagline = _cfg.get('tagline', 'Curadoria & Inovação') %}
+{% set _logo_url = _cfg.get('logo_url') or _tokens.get('logo_url') or '' %}
+{% set _favicon_url = _cfg.get('favicon_url') or _tokens.get('favicon_url') or _logo_url or '/static/images/favicon.svg' %}
+{% set _hero_title = _tokens.get('hero_title') or _brand_name %}
+{% set _chat = _cfg.get('site_chat') or {} %}
+{% set _chat_media = ["foto"] * (_chat.read_image == true) + ["áudio"] * (_chat.read_audio == true) %}
+{% block title %}{{ _brand_name }} — {{ _brand_tagline }}{% endblock %}
+
+{% block content %}
+{% set fallback_png = _logo_url or _favicon_url %}
+{% set slides = (hero_slides[:4] if hero_slides else []) %}
+{% if slides %}
+  {% set cur_idx = initial_slide_idx if initial_slide_idx < slides|length else 0 %}
+  {% set active_slide = slides[cur_idx] %}
+{% else %}
+  {% set cur_idx = 0 %}
+  {% set active_slide = none %}
+{% endif %}
+
+{# Vitrine: um palco em tela cheia por produto. A cor vem da foto (product_stage.js) #}
+<section
+  class="ax-show"
+  id="ax-hero"
+  data-stage
+  data-tone="light"
+  aria-roledescription="carrossel"
+  aria-label="Destaques {{ _brand_name }}"
+>
+  <h1 class="sr-only">{{ _brand_name }}: {{ _brand_tagline }}</h1>
+  <div class="sr-only" id="ax-hero-live" aria-live="polite"></div>
+
+  {% for s in slides %}
+    {% set is_cur = (loop.index0 == cur_idx) %}
+    {% set photo = s.image_url or fallback_png %}
+    <article
+      class="ax-slide{% if is_cur %} is-active{% endif %}"
+      data-name="{{ s.name }}"
+      data-sku="{{ s.sku }}"
+      data-src="{{ photo }}"
+      data-accent="{{ s.category_slug }}"
+      aria-roledescription="destaque"
+      aria-label="{{ loop.index }} de {{ slides|length }}"
+      {% if not is_cur %}inert{% endif %}
+    >
+      {{ giant_name(s.name) }}
+      <div class="ax-ground" aria-hidden="true"></div>
+      <div class="ax-product">
+        <a href="/produto/{{ s.slug }}" class="ax-product-link" draggable="false" data-cursor="Ver produto" aria-label="Ver detalhes de {{ s.name }}">
+          <span class="ax-fly"><span class="ax-float">
+            <img data-cutout src="{{ photo }}" alt="" class="ax-product-img" draggable="false" loading="eager" decoding="async"{% if is_cur %} fetchpriority="high"{% endif %} />
+          </span></span>
+        </a>
+      </div>
+
+      <div class="ax-info">
+        <h2 class="ax-info-name">{{ s.name }}</h2>
+        <p class="ax-info-price">R$ {{ "%.2f"|format(s.price)|replace(".", ",") }}</p>
+        <div class="ax-info-row">
+          {% if slides|length > 1 %}<span class="ax-count" aria-hidden="true">{{ "%02d"|format(loop.index) }} / {{ "%02d"|format(slides|length) }}</span>{% endif %}
+          {% if s.inventory.is_in_stock %}
+            <button type="button" class="ax-line-btn js-add-to-cart" data-product-id="{{ s.id }}" data-product-name="{{ s.name }}">Adicionar</button>
+          {% elif s.available_on_request %}
+            <button type="button" class="ax-line-btn js-on-request" data-product-id="{{ s.id }}">Encomendar</button>
+          {% else %}
+            <button type="button" class="ax-line-btn js-ask-downsell" data-sku="{{ s.sku }}">Ver alternativa</button>
+          {% endif %}
+          <a href="/produto/{{ s.slug }}" class="ax-text-link" aria-label="Abrir página de {{ s.name }}">Detalhes</a>
+        </div>
+      </div>
+    </article>
+  {% else %}
+    {{ giant_name(_hero_title) }}
+    <div class="ax-show-empty">
+      {% if _logo_url %}<img src="{{ _logo_url }}" alt="{{ _brand_name }}" />{% endif %}
+      <strong>Catálogo em preparação</strong>
+      <button type="button" class="ax-line-btn js-open-assistant" data-prompt="Olá! Quais produtos vocês têm hoje na {{ _brand_name }}?">Falar com o atendimento</button>
+    </div>
+  {% endfor %}
+
+  {% if slides|length > 1 %}
+    <button type="button" class="ax-next ax-prev js-hero-prev" aria-label="Produto anterior">
+      <svg class="ax-next-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12H3M10 5l-7 7 7 7" /></svg>
+    </button>
+    <button type="button" class="ax-next js-hero-next" aria-label="Próximo produto">
+      <span class="ax-next-ring" aria-hidden="true"><i></i><i class="ax-next-progress"></i></span>
+      <svg class="ax-next-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h18M14 5l7 7-7 7" /></svg>
+    </button>
+  {% endif %}
+
+  {% if active_slide %}
+    <div class="ax-tools">
+      {% if slides|length > 1 %}
+        <button type="button" class="ax-tool" id="ax-hero-pause-btn" aria-pressed="false" aria-label="Pausar a troca automática" title="Pausar a troca automática">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path data-icon="pause" d="M9 6v12M15 6v12" /><path data-icon="play" d="M8 5.5l10 6.5-10 6.5z" stroke-linejoin="round" /></svg>
+        </button>
+      {% endif %}
+      <button
+        type="button"
+        class="ax-tool js-open-studio-media"
+        id="ax-hero-studio-btn"
+        title="Ver em tela cheia"
+        aria-label="Ampliar {{ active_slide.name }} em tela cheia"
+        data-title="{{ active_slide.name }}"
+        data-sku="{{ active_slide.sku }}"
+        data-accent="{{ active_slide.category_slug }}"
+        data-img="{{ active_slide.image_url or fallback_png }}"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" /></svg>
+      </button>
+    </div>
+  {% endif %}
+</section>
+
+{% if _campaign %}
+<section class="container ax-campaign-banner" aria-label="Campanha {{ _campaign.title }}">
+  <div>
+    <h2>{{ _campaign.title }}</h2>
+    <p>{{ _campaign.text }}</p>
+  </div>
+  <a href="/#vitrine-ofertas" class="btn">Ver produtos</a>
+</section>
+{% endif %}
+
+{# Categorias #}
+{% if department_cards %}
+<section id="categorias" class="container ax-dept-section" aria-label="Departamentos em destaque {{ _brand_name }}">
+  <div class="ax-section-head">
+    <div>
+      <h2>Departamentos em Destaque</h2>
+    </div>
+    <a href="/#vitrine-ofertas" class="ax-ghost-link">Explorar vitrine completa →</a>
+  </div>
+
+  <div class="ax-dept-bento">
+    {% for card in department_cards %}
+      <a
+        href="{{ card.href }}"
+        class="ax-dept-card{% if active_category == card.slug %} is-highlight{% endif %}"
+      >
+        <div class="ax-dept-thumb">
+          <img data-fit src="{{ card.image_url }}" alt="{{ card.title }}" loading="lazy" decoding="async" />
+        </div>
+        <div class="ax-dept-info">
+          <span class="ax-dept-title">{{ card.title }}</span>
+          <span class="ax-dept-sub">{{ card.subtitle }}</span>
+        </div>
+        <svg class="ax-dept-arrow" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6" /></svg>
+      </a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{# Produtos #}
+<section id="vitrine" class="container">
+  <div id="vitrine-ofertas" class="catalog-header">
+    <div>
+      <h2 class="catalog-title">Vitrine {{ _brand_name }}</h2>
+      <p class="ax-catalog-note">
+        {% if total_all > products|length and not search_query and not active_category %}
+          Exibindo {{ products|length }} destaques da vitrine de um catálogo com {{ total_all }} produtos.
+        {% else %}
+          Produtos selecionados com reserva imediata e conferência em tempo real.
+        {% endif %}
+      </p>
+    </div>
+
+    <div class="ax-filter-bar">
+    <div class="catalog-filters">
+      <a href="/#vitrine-ofertas" class="pill {% if not active_category %}active{% endif %}">Todos ({{ total_all }})</a>
+      {% for cat in categories %}
+        {% if active_category == cat.slug %}
+          <a href="/#vitrine-ofertas" class="pill active">
+            {{ cat.name }} ({{ cat.product_count }}) &times;
+          </a>
+        {% else %}
+          <a href="/?category={{ cat.slug }}#vitrine-ofertas" class="pill">
+            {{ cat.name }} ({{ cat.product_count }})
+          </a>
+        {% endif %}
+      {% endfor %}
+
+      {% if in_stock_only %}
+        <a href="/?{% if active_category %}category={{ active_category }}&{% endif %}{% if search_query %}q={{ search_query }}{% endif %}#vitrine-ofertas" class="pill active">
+          Em estoque &times;
+        </a>
+      {% else %}
+        <a href="/?in_stock_only=true{% if active_category %}&category={{ active_category }}{% endif %}{% if search_query %}&q={{ search_query }}{% endif %}#vitrine-ofertas" class="pill">
+          Só em estoque
+        </a>
+      {% endif %}
+
+    </div>
+      <select id="catalog-sort" class="sort-select" aria-label="Ordenar produtos">
+        <option value="featured">Mais relevantes</option>
+        <option value="price_asc">Menor preço</option>
+        <option value="price_desc">Maior preço</option>
+      </select>
+    </div>
+  </div>
+
+  {% if products %}
+    <div id="product-grid" class="ax-category-rows">
+      {% for cat_name, cat_products in products|groupby('category_name') %}
+        <div class="ax-category-row" style="--cols: {{ [cat_products|length, 4]|min }}" data-category-group="{{ cat_products[0].category_slug }}">
+          <div class="ax-category-row-head">
+            <h3 class="ax-category-row-title">{{ cat_name }}</h3>
+            <span class="ax-category-row-count">{{ cat_products|length }} {{ 'item' if cat_products|length == 1 else 'itens' }}</span>
+          </div>
+          <div class="product-grid ax-category-row-grid">
+            {% for p in cat_products %}
+              <article
+                class="product-card reveal"
+                data-accent="{{ p.category_slug }}"
+                data-price="{{ p.price }}"
+                data-featured="{{ 1 if p.is_featured else 0 }}"
+                data-index="{{ loop.index0 }}"
+              >
+                <div class="product-media-box">
+                  {% if p.available_on_request %}
+                    <span class="ax-flag ax-flag-pro">Sob encomenda</span>
+                  {% elif not p.inventory.is_in_stock %}
+                    <span class="ax-flag ax-flag-off">Esgotado</span>
+                  {% elif p.inventory.sellable_quantity <= 3 %}
+                    <span class="ax-flag ax-flag-hot">Últimas {{ p.inventory.sellable_quantity }} un.</span>
+                  {% elif _campaign and _campaign.badge %}
+                    <span class="ax-flag ax-flag-campaign">{{ _campaign.badge }}</span>
+                  {% elif p.is_featured %}
+                    <span class="ax-flag ax-flag-pro">Destaque</span>
+                  {% endif %}
+
+                  <a href="/produto/{{ p.slug }}" class="product-thumb ax-mini" data-stage data-tone="light">
+                    {{ giant_name(p.name) }}
+                    <img data-fit src="{{ p.image_url or fallback_png }}" alt="{{ p.name }}" loading="lazy" decoding="async" />
+                  </a>
+
+                  <button
+                    type="button"
+                    class="quickview-trigger js-quickview"
+                    data-product-id="{{ p.id }}"
+                    aria-label="Visualização rápida de {{ p.name }}"
+                  >
+                    Espiar
+                  </button>
+                </div>
+
+                <div class="product-body">
+                  <h3 class="product-title">
+                    <a href="/produto/{{ p.slug }}">{{ p.name }}</a>
+                  </h3>
+                  <p class="product-desc">{{ p.description[:102] }}{% if p.description|length > 102 %}...{% endif %}</p>
+
+                  <span class="ax-card-stock">{% if p.inventory.sellable_quantity > 0 %}{{ p.inventory.sellable_quantity }} em estoque{% elif p.available_on_request %}{{ 'Prazo estimado: ' ~ p.on_request_days if p.on_request_days else 'A loja busca para você' }}{% else %}Sem estoque agora{% endif %}</span>
+                  <div class="price-block">
+                    <span class="price">R$ {{ "%.2f"|format(p.price)|replace(".", ",") }}</span>
+                  </div>
+
+                  <div class="product-actions">
+                    {% if p.inventory.is_in_stock %}
+                      <button
+                        type="button"
+                        class="btn btn-primary js-add-to-cart"
+                        data-product-id="{{ p.id }}"
+                        data-product-name="{{ p.name }}"
+                      >
+                        Adicionar
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-outline js-reserve-via-ai"
+                        data-sku="{{ p.sku }}"
+                        data-name="{{ p.name }}"
+                        title="Reservar pelo WhatsApp"
+                      >
+                        Reservar
+                      </button>
+                    {% elif p.available_on_request %}
+                      <button type="button" class="btn btn-primary js-on-request" data-product-id="{{ p.id }}" style="width:100%;">Encomendar</button>
+                    {% else %}
+                      <button
+                        type="button"
+                        class="btn btn-outline js-ask-downsell"
+                        data-sku="{{ p.sku }}"
+                        style="width:100%;"
+                      >
+                        Consultar similar
+                      </button>
+                    {% endif %}
+                  </div>
+                </div>
+              </article>
+            {% endfor %}
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <h3>Nenhum item encontrado</h3>
+      <p style="margin:6px 0 14px;color:var(--ink-muted);">Não encontramos resultados para o filtro atual.</p>
+      <a href="/" class="btn btn-primary">Ver todo o catálogo {{ _brand_name }}</a>
+    </div>
+  {% endif %}
+</section>
+
+{# Fim do catalogo: convite para perguntar no chat #}
+<section class="container needs-chat" aria-label="Consulta ao estoque completo">
+  <div class="ax-concierge-banner" id="catalog-end-chat-cta">
+    <div>
+      <h2>Não encontrou seu produto, fale com o <span>chat</span> para consultar o estoque completo.</h2>
+      <p>
+        Envie o nome do item{{ ", " ~ _chat_media|join(" ou ") if _chat_media|length > 1 else " ou " ~ _chat_media[0] if _chat_media }} pelo chat e nossa equipe consulta o estoque completo da {{ _brand_name }} em tempo real para reservar para você.
+      </p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;">
+        <button
+          type="button"
+          class="btn btn-primary js-open-assistant"
+          data-prompt="Não encontrei meu produto na vitrine. Pode consultar o estoque completo para mim?"
+        >
+          Falar com o Chat
+        </button>
+        <a href="/carrinho" class="btn btn-outline">Abrir Sacola</a>
+      </div>
+    </div>
+    <div class="ax-concierge-side">
+      <div class="ax-glass-tag-chip">Consulta no estoque completo</div>
+      <div class="ax-glass-tag-chip">Texto{{ ", " ~ _chat_media|join(" ou ") if _chat_media|length > 1 else " ou " ~ _chat_media[0] if _chat_media }}</div>
+      <div class="ax-glass-tag-chip">Reserva na loja</div>
+    </div>
+  </div>
+</section>
+{% endblock %}

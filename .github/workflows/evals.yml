@@ -1,0 +1,55 @@
+name: Evals da IA
+
+# So roda quando alguem manda: cada execucao chama modelos de verdade e pode ter custo.
+# A parte sem custo (tests/test_evals.py) ja roda em todo push, no ci.yml.
+on:
+  workflow_dispatch:
+    inputs:
+      modelo:
+        description: "Modelo avaliado (empresa:modelo)"
+        default: "groq:openai/gpt-oss-120b"
+        required: true
+      minimo:
+        description: "Acerto mínimo, de 0 a 1"
+        default: "0.85"
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: evals
+  cancel-in-progress: false
+
+jobs:
+  evals:
+    # So o codigo ja aceito na main chega perto das chaves
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    # As chaves ficam neste ambiente do GitHub e so saem depois da aprovacao do dono
+    environment: evals-ia
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: |
+          pip install --require-hashes --only-binary :all: -r requirements.txt
+      - name: Compare the model with the fixed questions
+        env:
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+          MODELO: ${{ inputs.modelo }}
+          MINIMO: ${{ inputs.minimo }}
+        run: python -m app.evals.run --modelo "$MODELO" --minimo "$MINIMO" --saida resultado --sim
+      - name: Show the table in the run page
+        if: always()
+        run: cat resultado/*.md >> "$GITHUB_STEP_SUMMARY" || true

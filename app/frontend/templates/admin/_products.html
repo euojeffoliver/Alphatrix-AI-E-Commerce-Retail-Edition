@@ -1,0 +1,256 @@
+    {# Produtos #}
+    <div id="tab-panel-products" class="admin-tab-panel" role="tabpanel" aria-labelledby="tab-btn-products" data-tab-panel="products" hidden>
+      <section class="admin-hero-bar dashboard-hero">
+        <div>
+          <span class="hero-demo-tag">Gestão Inteligente de Produtos · Nano Banana</span>
+          <h1>Produtos &amp; Revisão Comercial com IA</h1>
+          <p>Cadastre produtos com título, descrição e foto originais. A IA otimiza apresentação e imagem sem alterar preço, SKU ou estoque, e só publica após sua aprovação.</p>
+        </div>
+        <div class="hero-action-group">
+          {% if is_store_admin %}<button type="button" class="admin-btn admin-btn-primary" data-open-assistant="">Cadastrar com o assistente</button>{% endif %}
+          <span class="status-pill pickup" id="wm-showcase-pill">Vitrine: 0 / 10</span>
+        </div>
+      </section>
+
+      <section class="admin-card">
+        <h2 class="admin-card-title" id="wm-product-form-title">Cadastrar ou Revisar Produto</h2>
+        <p class="admin-card-sub">Envie a foto do produto do jeito que preferir e otimize título e descrição gratuitamente com Gemini antes de publicar.</p>
+
+        <form id="wm-category-form" class="wuzapi-test-row" style="margin-bottom:14px;padding-top:0;border-top:none;">
+          <input type="text" id="wm-new-category" class="admin-input" placeholder="Nova categoria (ex.: Cozinha, Tecnologia, Casa)" />
+          <button type="submit" class="admin-btn admin-btn-ghost">+ Criar Categoria</button>
+        </form>
+
+        <form id="wm-product-form" class="integration-form">
+          <input type="hidden" id="wm-edit-product-id" value="" />
+          <div class="integration-field-grid">
+            <div>
+              <label class="admin-label" for="wm-prod-image">1. Foto do Produto (PNG / JPG / WEBP — pronta ou original)</label>
+              <input type="file" id="wm-prod-image" class="admin-input" accept="image/png,image/jpeg,image/webp" />
+              <p class="admin-card-sub">Prefira PNG ou WebP com fundo transparente: a foto combina com as cores da loja. JPG com fundo branco também funciona, mas o fundo pode aparecer.</p>
+            </div>
+            <div>
+              <label class="admin-label" for="wm-desc-mic-btn">Ditar Descrição por Voz (Microfone)</label>
+              <div class="wm-mic-row">
+                <button
+                  type="button"
+                  id="wm-desc-mic-btn"
+                  class="wm-mic-btn"
+                  title="Ativar microfone do navegador ou celular para preencher a descrição"
+                  aria-label="Gravar descrição do produto pelo microfone"
+                >
+                  Falar Descrição
+                </button>
+                <span id="wm-desc-mic-status" style="font-size:0.82rem;color:var(--muted);">
+                  Clique, fale e preencha automaticamente
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div class="integration-field-grid">
+            <div>
+              <label class="admin-label" for="wm-prod-name">Título Original do Produto</label>
+              <input type="text" id="wm-prod-name" class="admin-input" placeholder="Ex.: Cafeteira Italiana Alumínio" required />
+            </div>
+            <div>
+              <label class="admin-label" for="wm-prod-sku">SKU / Código Oficial</label>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <input type="text" id="wm-prod-sku" class="admin-input" placeholder="Ex.: CAF-2026" required style="flex:1;" />
+                <button type="button" id="wm-prod-sku-random-btn" class="admin-btn admin-btn-ghost" title="Gerar próximo código na sequência dos produtos existentes" style="white-space:nowrap;">
+                  Gerar próximo
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="integration-field-grid is-three">
+            <div>
+              <label class="admin-label" for="wm-prod-category">Categoria</label>
+              <select id="wm-prod-category" class="admin-input" required></select>
+            </div>
+            <div>
+              <label class="admin-label" for="wm-prod-price">Preço Oficial (R$)</label>
+              <input type="number" step="0.01" min="0" id="wm-prod-price" class="admin-input" required />
+            </div>
+            <div>
+              <label class="admin-label" for="wm-prod-stock">Estoque Disponível</label>
+              <input type="number" min="0" id="wm-prod-stock" class="admin-input" value="1" required />
+            </div>
+          </div>
+
+          <div>
+            <label class="admin-label" for="wm-prod-on-request">
+              <input type="checkbox" id="wm-prod-on-request" /> Vender sob encomenda quando o estoque acabar
+            </label>
+            <div id="wm-prod-on-request-box" hidden>
+              <label class="admin-label" for="wm-prod-on-request-days" style="margin-top:10px;">Prazo estimado (opcional)</label>
+              <input type="text" id="wm-prod-on-request-days" class="admin-input" maxlength="60" placeholder="Ex.: 7 a 15 dias" />
+              <p class="admin-card-sub" style="margin:6px 0 0;">Com estoque em zero, o cliente vê o botão Encomendar e paga pelo site. A equipe recebe o aviso para comprar com o fornecedor. Quando o estoque volta, a venda fica normal.</p>
+            </div>
+          </div>
+
+          <div>
+            <label class="admin-label" for="wm-prod-desc">Descrição Original</label>
+            <textarea id="wm-prod-desc" class="admin-input" rows="3" placeholder="Descreva materiais, medidas, voltagem e características reais..." required></textarea>
+          </div>
+
+          <div>
+            <label class="admin-label" for="wm-prod-ai-instructions">Orientação para Texto Comercial (opcional)</label>
+            <input type="text" id="wm-prod-ai-instructions" class="admin-input" placeholder="Ex.: Destacar material em inox e facilidade de limpeza" />
+          </div>
+
+          <details class="admin-details" id="wm-prod-ai-image-details" data-ai-image hidden>
+            <summary>
+              <span>Opcional: gerar nova imagem de estúdio com IA (cobrado por imagem)</span>
+              <span style="font-size:0.8rem;color:var(--muted);">Expandir ▾</span>
+            </summary>
+            <div style="margin-top:12px;">
+              <label style="display:inline-flex;align-items:center;gap:8px;font-size:0.84rem;font-weight:700;margin-bottom:10px;cursor:pointer;">
+                <input type="checkbox" id="wm-prod-generate-image-opt" />
+                Tentar gerar também uma nova imagem de estúdio com IA (Nano Banana)
+              </label>
+              <div>
+                <label class="admin-label" for="wm-prod-ai-style">Estilo Visual Opcional</label>
+                <select id="wm-prod-ai-style" class="admin-input">
+                  <option value="clean_studio">Estúdio Clean E-commerce</option>
+                  <option value="hero_white">Fundo Branco Puro de Vitrine</option>
+                  <option value="warm_editorial">Editorial Minimalista</option>
+                </select>
+              </div>
+            </div>
+          </details>
+
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+            <button type="button" id="wm-review-ai-btn" class="admin-btn admin-btn-primary">
+              Otimizar Título e Descrição com IA
+            </button>
+            <button type="submit" id="wm-submit-direct-btn" class="admin-btn admin-btn-ghost">
+              Salvar / Publicar Direto
+            </button>
+            <button type="button" id="wm-cancel-edit-btn" class="admin-btn admin-btn-danger" hidden>
+              Cancelar Edição
+            </button>
+          </div>
+        </form>
+        <div id="wm-product-feedback" style="margin-top:10px;font-size:0.86rem;font-weight:700;"></div>
+      </section>
+
+      {# Previa do anuncio, antes de publicar #}
+      <section class="admin-card ai-review-card" id="wm-ai-review-panel" hidden>
+        <div class="card-head-row">
+          <div>
+            <span class="hero-demo-tag">Revisão Antes da Publicação</span>
+            <h2 class="admin-card-title" id="wm-rev-heading" style="margin:6px 0 2px;">Prévia Inteligente do Produto</h2>
+            <p class="admin-card-sub" style="margin:0;">Compare os dados originais com a proposta gerada pela IA. Ajuste texto ou prompt e aprove somente quando estiver pronto.</p>
+          </div>
+          <span id="wm-ai-preview-status" class="status-pill pending">Aguardando aprovação</span>
+        </div>
+
+        <div class="ai-protected-strip">
+          <span class="ai-protected-chip">SKU protegido: <strong id="wm-rev-sku">-</strong></span>
+          <span class="ai-protected-chip">Preço oficial inalterado: <strong id="wm-rev-price">R$ 0,00</strong></span>
+          <span class="ai-protected-chip">Estoque preservado: <strong id="wm-rev-stock">0 un.</strong></span>
+        </div>
+
+        <div class="ai-review-split">
+          {# Como esta hoje #}
+          <div class="ai-review-col">
+            <h3 style="margin:0 0 10px;font-size:0.95rem;">Dados &amp; Foto Originais</h3>
+            <div class="ai-review-img-frame">
+              <img id="wm-ai-img-original" alt="Fotografia Original" />
+            </div>
+            <div style="margin-bottom:10px;">
+              <span class="admin-label">Título Original</span>
+              <div id="wm-rev-orig-title" style="font-weight:700;font-size:0.9rem;"></div>
+            </div>
+            <div>
+              <span class="admin-label">Descrição Original</span>
+              <div id="wm-rev-orig-desc" style="font-size:0.84rem;color:var(--muted);white-space:pre-wrap;"></div>
+            </div>
+          </div>
+
+          {# Como ficaria #}
+          <div class="ai-review-col is-proposed">
+            <h3 style="margin:0 0 10px;font-size:0.95rem;">Proposta Otimizada &amp; Foto do Produto</h3>
+            <div class="ai-review-img-frame">
+              <img id="wm-ai-img-generated" alt="Foto do Produto" />
+            </div>
+            <div id="wm-ai-image-warning" hidden style="margin-bottom:10px;padding:10px 12px;border-radius:10px;border:1px solid #fed7aa;background:#fff7ed;color:#9a3412;font-size:0.8rem;font-weight:700;"></div>
+            <div style="margin-bottom:10px;">
+              <label class="admin-label" for="wm-rev-ai-title">
+                <input type="checkbox" id="wm-rev-apply-title" checked /> Título Comercial Otimizado (editável)
+              </label>
+              <input type="text" id="wm-rev-ai-title" class="admin-input" />
+            </div>
+            <div style="margin-bottom:10px;">
+              <label class="admin-label" for="wm-rev-ai-desc">
+                <input type="checkbox" id="wm-rev-apply-desc" checked /> Descrição Comercial Otimizada (editável)
+              </label>
+              <textarea id="wm-rev-ai-desc" class="admin-input" rows="4"></textarea>
+            </div>
+            <label id="wm-rev-apply-image-wrap" style="display:inline-flex;align-items:center;gap:6px;font-size:0.82rem;font-weight:700;margin-bottom:10px;">
+              <input type="checkbox" id="wm-rev-apply-image" checked /> Usar foto exibida acima como imagem principal da loja
+            </label>
+            <div id="wm-ai-preview-meta" style="font-size:0.8rem;color:var(--muted);"></div>
+          </div>
+        </div>
+
+        {# Opcional: gerar nova imagem via IA #}
+        <details class="admin-details" id="wm-rev-ai-image-details" data-ai-image hidden style="margin-top:14px;">
+          <summary>
+            <span>Opcional: gerar nova imagem com IA (cobrado por imagem)</span>
+            <span style="font-size:0.8rem;color:var(--muted);">Expandir ▾</span>
+          </summary>
+          <div style="margin-top:12px;">
+            <label class="admin-label" for="wm-rev-custom-prompt">Prompt Visual para Geração Opcional</label>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+              <input type="text" id="wm-rev-custom-prompt" class="admin-input" style="flex:1;min-width:240px;" placeholder="Ex.: Fundo branco puro, iluminação lateral mais suave, foco no detalhe do produto" />
+              <button type="button" id="wm-rev-regenerate-btn" class="admin-btn admin-btn-ghost">
+                Gerar Nova Imagem (Opcional)
+              </button>
+            </div>
+          </div>
+        </details>
+
+        <div id="wm-rev-feedback" style="margin-top:10px;font-size:0.86rem;font-weight:700;"></div>
+
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">
+          <button type="button" id="wm-rev-approve-btn" class="admin-btn admin-btn-primary">
+            Aprovar e Publicar Produto
+          </button>
+          <button type="button" id="wm-rev-reject-btn" class="admin-btn admin-btn-danger">
+            Rejeitar Proposta
+          </button>
+        </div>
+      </section>
+
+      <section class="admin-card">
+        <div class="panel-card-head">
+          <div>
+            <h2 class="admin-card-title">Catálogo de Produtos</h2>
+            <p class="admin-card-sub">Gerencie rascunhos, revisões com IA e destaques exibidos na vitrine.</p>
+          </div>
+          <button type="button" id="wm-refresh-btn" class="admin-btn admin-btn-ghost">Atualizar Produtos</button>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>SKU</th>
+                <th>Produto</th>
+                <th>Preço</th>
+                <th>Estoque</th>
+                <th>Status</th>
+                <th>Vitrine</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody id="wm-products-tbody">
+              <tr><td colspan="7" style="color:var(--muted);">Carregando produtos...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <pre id="wm-history-box" class="console-box" hidden style="margin-top:12px;max-height:220px;overflow:auto;"></pre>
+      </section>
+    </div>

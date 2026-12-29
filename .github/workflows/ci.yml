@@ -1,0 +1,215 @@
+name: ALPHATRIX Retail Edition CI & Security
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  # A publicacao (release.yml) passa por estes mesmos testes
+  workflow_call:
+
+# Nenhum acesso por padrao; cada trabalho pede so o que usa
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  security-static-checks:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install security scanners
+        run: |
+          pip install --require-hashes --only-binary :all: -r requirements-ci.txt
+
+      - name: Verify clean repository without local secrets or runtime DB
+        run: |
+          test ! -f .env
+          test ! -f deploy/.env.prod
+          test ! -f data/alphatrix.db
+
+      - name: Look for secrets and forbidden files, now and in the whole history
+        run: python scripts/check_before_push.py
+
+      # Segunda opiniao, com mais de cem tipos de chave. O programa so roda se for o arquivo conferido
+      - name: Gitleaks on the whole history
+        env:
+          VERSION: "8.30.1"
+          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/gitleaks.tar.gz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "${SHA256}  ${RUNNER_TEMP}/gitleaks.tar.gz" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --redact --no-banner .
+
+      - name: Check these workflows for known attack paths
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: zizmor .github
+
+      - name: Scan source code for dangerous sinks
+        run: |
+          if grep -rnE "(pickle\.loads|yaml\.load\(|shell=True|os\.system\()" app/; then exit 1; fi
+
+      - name: Run Bandit SAST (fail on High/Critical severity)
+        run: bandit -r app -ll -ii
+
+      - name: Run pip-audit dependency vulnerability scan (strict)
+        # Uma lista por vez: juntas, o pacote que esta nas duas conta como repetido e a auditoria para
+        run: |
+          pip-audit --strict --require-hashes --disable-pip -r requirements.txt
+          pip-audit --strict --require-hashes --disable-pip -r requirements-ci.txt
+
+      - name: Validate production Docker Compose syntax
+        run: |
+          cp deploy/.env.prod.example /tmp/.env.ci.check
+          cat <<'EOF' >> /tmp/.env.ci.check
+          POSTGRES_PASSWORD=ci-compose-validation-only-pg
+          POSTGRES_APP_PASSWORD=ci-compose-validation-only-app
+          REDIS_PASSWORD=ci-compose-validation-only-redis
+          WUZAPI_ADMIN_TOKEN=ci-compose-validation-only-wuzapi
+          WUZAPI_GLOBAL_ENCRYPTION_KEY=ci-compose-validation-only-32chr
+          EOF
+          docker compose -f deploy/docker-compose.prod.yml --env-file /tmp/.env.ci.check config -q
+          rm -f /tmp/.env.ci.check
+
+  test-and-migrations:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 90
+    needs: [security-static-checks]
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
+        env:
+          POSTGRES_DB: alphatrix_ci
+          POSTGRES_USER: alphatrix_ci
+          POSTGRES_PASSWORD: ci_postgres_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U alphatrix_ci -d alphatrix_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install Python dependencies
+        run: |
+          pip install --require-hashes --only-binary :all: -r requirements.txt
+
+      - name: Verify clean repository without local secrets or runtime DB
+        run: |
+          test ! -f .env
+          test ! -f deploy/.env.prod
+          test ! -f data/alphatrix.db
+
+      - name: Validate Alembic migrations against PostgreSQL 16 + pgvector
+        env:
+          DATABASE_URL: postgresql+psycopg://alphatrix_ci:ci_postgres_password@127.0.0.1:5432/alphatrix_ci
+        run: |
+          alembic upgrade head
+          alembic current
+          alembic downgrade base
+          alembic upgrade head
+
+      - name: Run full pytest suite (clean clone without SECRET_KEY + real PostgreSQL concurrency)
+        env:
+          APP_ENV: testing
+          TEST_POSTGRES_URL: postgresql+psycopg://alphatrix_ci:ci_postgres_password@127.0.0.1:5432/alphatrix_ci
+        shell: bash
+        run: env -u SECRET_KEY pytest -q -rfE --show-capture=no | tee -a "$RUNNER_TEMP/testes.txt"
+
+      - name: Run the same suite with the store on PostgreSQL, as in production
+        env:
+          APP_ENV: testing
+          TEST_ALL_ON_POSTGRES: "1"
+          TEST_POSTGRES_URL: postgresql+psycopg://alphatrix_ci:ci_postgres_password@127.0.0.1:5432/alphatrix_ci
+        shell: bash
+        run: env -u SECRET_KEY pytest -q -rfE --show-capture=no | tee -a "$RUNNER_TEMP/testes.txt"
+
+      # O registro completo pede login; o nome do teste aparece na pagina para qualquer um
+      - name: Show which tests failed
+        if: failure()
+        run: |
+          if [ -f "$RUNNER_TEMP/testes.txt" ]; then
+            grep -E '^(FAILED|ERROR) |^E  ' "$RUNNER_TEMP/testes.txt" | tail -n 9 | sed 's/^/::error::/'
+          fi
+
+  docker-image:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 20
+    needs: [test-and-migrations]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build production image
+        run: docker build -t alphatrix:ci .
+
+      - name: Boot the image and make a restorable PostgreSQL backup
+        run: |
+          docker network create ci
+          docker run -d --name pg --network ci -e POSTGRES_DB=loja -e POSTGRES_USER=loja \
+            -e POSTGRES_PASSWORD=ci_only -e POSTGRES_APP_USER=loja_app -e POSTGRES_APP_PASSWORD=ci_app \
+            -v "$PWD/deploy/postgres/app-user.sh:/docker-entrypoint-initdb.d/10-app-user.sh:ro" \
+            pgvector/pgvector:pg16@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
+          timeout 60 sh -c 'until docker exec pg pg_isready -h 127.0.0.1 -U loja -d loja; do sleep 2; done'
+          docker run -d --name app --network ci -e APP_ENV=testing -e AUTO_CREATE_SCHEMA=false \
+            -e DATABASE_URL=postgresql+psycopg://loja_app:ci_app@pg:5432/loja \
+            alphatrix:ci sh -c "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"
+          timeout 90 sh -c 'until docker exec app curl -fsS http://127.0.0.1:8000/health; do sleep 3; done' \
+            || { docker logs app; exit 1; }
+          docker exec app python -c "from app.config import get_settings; from app.services.backup_service import create_backup; print(create_backup(get_settings()))"
+          docker exec app sh -c 'cat /app/data/backups/auto_*.dump' > backup.dump
+          docker exec pg createdb -h 127.0.0.1 -U loja ensaio
+          docker exec -i pg pg_restore -U loja -d ensaio --no-owner < backup.dump
+          test "$(docker exec pg psql -U loja -d ensaio -tAc 'select version_num from alembic_version')" \
+            = "$(docker exec app alembic heads | cut -d' ' -f1)"
+
+      - name: A product photo is saved on disk and served by the store
+        run: |
+          docker exec app python -c "from app.config import get_settings; from app.core.storage import build_object_storage; build_object_storage(get_settings()).put_bytes('products/ci.png', b'foto')"
+          test "$(docker exec app curl -fsS http://127.0.0.1:8000/storage/products/ci.png)" = "foto"
+
+      - name: The store never uses the database administrator, even after a restore
+        run: |
+          app_sql() { docker exec -e PGPASSWORD=ci_app pg psql -h 127.0.0.1 -U loja_app -d loja -v ON_ERROR_STOP=1 -tAc "$1"; }
+          test "$(app_sql 'select rolsuper from pg_roles where rolname = current_user')" = "f"
+          POSTGRES_CONTAINER=pg POSTGRES_DB=loja POSTGRES_USER=loja ./scripts/restore_postgres.sh backup.dump
+          test "$(app_sql "select count(*) from pg_tables where schemaname = 'public' and tableowner <> 'loja_app'")" = "0"
+          docker exec app alembic upgrade head

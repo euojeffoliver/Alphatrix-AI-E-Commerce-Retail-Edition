@@ -1,0 +1,129 @@
+{# Configuracoes > Seguranca e sistema. So o ADM abre, e com 2FA; o funcionario ve apenas o proprio 2FA. #}
+{% macro my_two_factor() %}
+        <section class="admin-card">
+          <div class="integration-head">
+            <div>
+              <h2 class="admin-card-title">Meu 2FA</h2>
+              <p class="admin-card-sub">O código do aplicativo autenticador protege a entrada no painel e as mudanças importantes. Troque aqui se mudou de celular.</p>
+            </div>
+            <span class="status-pill approved" id="admin-2fa-status-pill">2FA ativo</span>
+          </div>
+          <div id="admin-2fa-status-meta" style="font-size:0.82rem;color:var(--muted);margin-bottom:10px;">
+            Verificando códigos de recuperação disponíveis...
+          </div>
+          <form id="admin-rotate-2fa-form" data-confirm="Um QR Code novo é criado agora. Leia no celular e confirme o código novo para terminar a troca." class="wuzapi-test-row" style="border-top:none;padding-top:0;margin-top:8px;">
+            <input type="text" id="admin-rotate-current-code" class="admin-input" placeholder="Código atual (6 dígitos ou chave .txt)" required />
+            <button type="submit" id="admin-rotate-2fa-btn" class="admin-btn admin-btn-ghost">Trocar o autenticador</button>
+          </form>
+          <div id="admin-2fa-rotate-feedback" style="margin-top:8px;font-size:0.85rem;font-weight:700;"></div>
+          <div id="admin-2fa-rotate-box" class="qr-pairing-box" hidden>
+            <img id="admin-2fa-rotate-qr" alt="Novo QR Code 2FA Admin" />
+            <div style="margin:8px 0 4px;">
+              <button type="button" id="admin-2fa-rotate-download-btn" class="admin-btn admin-btn-ghost" style="padding:8px 14px;font-size:0.82rem;">
+                Baixar Chaves e Códigos (.txt)
+              </button>
+            </div>
+            <form id="admin-rotate-confirm-form" data-confirm="O autenticador novo passa a valer, e o antigo deixa de funcionar." class="wuzapi-test-row">
+              <input type="text" id="admin-rotate-new-code" class="admin-input" placeholder="Confirme o código de 6 dígitos do novo QR" required />
+              <button type="submit" class="admin-btn admin-btn-primary">Confirmar Novo 2FA</button>
+            </form>
+          </div>
+        </section>
+{% endmacro %}
+    <div id="tab-panel-settings" class="admin-tab-panel" role="tabpanel" aria-label="{{ 'Segurança e sistema' if is_store_admin else 'Minha conta' }}" data-tab-panel="settings" hidden>
+    {% if not is_store_admin %}
+      <section class="admin-hero-bar"><div><h1>Minha conta</h1><p>A sua verificação em duas etapas.</p></div>{% if can_open_settings %}{{ settings_lock() }}{% endif %}</section>
+      {{ my_two_factor() }}
+    {% else %}
+      <section class="admin-hero-bar">
+        <div>
+          <h1>Segurança e sistema</h1>
+          <p>Quem entra no sistema e a situação do servidor.</p>
+        </div>
+        {{ settings_lock() }}
+      </section>
+
+      <section class="admin-card ax-lock" id="security-locked" hidden>
+        <h2 class="admin-card-title">Digite o código do 2FA</h2>
+        <p class="admin-card-sub">Só o administrador abre esta parte. Ela fica liberada por 10 minutos.</p>
+        <form id="security-unlock-form" class="ax-form is-inline">
+          <label for="security-unlock-code">Código de 6 dígitos <input type="text" id="security-unlock-code" class="admin-input" required minlength="6" maxlength="24" autocomplete="one-time-code" placeholder="000000" /></label>
+          <button type="submit" class="admin-btn admin-btn-primary">Abrir</button>
+        </form>
+        <div id="security-lock-feedback" class="ax-feedback"></div>
+      </section>
+
+      <div id="security-open" hidden>
+        <div class="ax-tabs" role="tablist" aria-label="Assuntos" data-ax-tabs="geral">
+          <button type="button" role="tab" id="axt-geral-sistema" data-ax-tab="sistema" aria-controls="axv-geral-sistema" aria-selected="true" tabindex="0">Saúde do sistema</button>
+          <button type="button" role="tab" id="axt-geral-logs" data-ax-tab="logs" aria-controls="axv-geral-logs" aria-selected="false" tabindex="-1">Logs</button>
+          <button type="button" role="tab" id="axt-geral-acessos" data-ax-tab="acessos" aria-controls="axv-geral-acessos" aria-selected="false" tabindex="-1">Acessos</button>
+        </div>
+
+        <div role="tabpanel" id="axv-geral-acessos" data-ax-view="geral:acessos" aria-labelledby="axt-geral-acessos" hidden>
+          <section class="admin-card">
+            <h2 class="admin-card-title">Redefinir acesso</h2>
+            <p class="admin-card-sub">Para quem perdeu a senha ou o 2FA e não consegue voltar sozinho.</p>
+            <form id="accounts-filter" class="ax-form is-inline">
+              <label for="accounts-group">Mostrar <select id="accounts-group" class="admin-input"><option value="team">Equipe</option><option value="customers">Clientes</option></select></label>
+              <label for="accounts-search">Nome ou e-mail <input type="search" id="accounts-search" class="admin-input" maxlength="80" /></label>
+              <button type="submit" class="admin-btn admin-btn-ghost">Buscar</button>
+            </form>
+            <div id="accounts-feedback" class="ax-feedback"></div>
+            <div id="accounts-list"></div>
+            <div class="integration-actions-row">
+              <button type="button" id="accounts-prev" class="admin-btn admin-btn-ghost" hidden>Anterior</button>
+              <button type="button" id="accounts-next" class="admin-btn admin-btn-ghost" hidden>Próxima</button>
+            </div>
+          </section>
+          {{ my_two_factor() }}
+        </div>
+
+        <div role="tabpanel" id="axv-geral-logs" data-ax-view="geral:logs" aria-labelledby="axt-geral-logs" hidden>
+          <p class="ax-lead">Tudo o que o sistema registrou. Senhas, telefones e e-mails aparecem escondidos.</p>
+          <div id="logs-feedback" class="ax-feedback"></div>
+          <div class="ax-tabs" role="tablist" aria-label="Formas de ver os logs" data-ax-tabs="logs">
+            <button type="button" role="tab" id="axt-logs-explicado" data-ax-tab="explicado" aria-controls="axv-logs-explicado" aria-selected="true" tabindex="0">O que aconteceu</button>
+            <button type="button" role="tab" id="axt-logs-original" data-ax-tab="original" aria-controls="axv-logs-original" aria-selected="false" tabindex="-1">Registro original</button>
+          </div>
+          <div role="tabpanel" id="axv-logs-explicado" data-ax-view="logs:explicado" aria-labelledby="axt-logs-explicado">
+            <section class="admin-card">
+              <div class="card-head-row">
+                <div><h2 class="admin-card-title">O que aconteceu</h2><p class="admin-card-sub">Cada explicação sai de uma regra fixa, sem IA, e leva às linhas originais.</p></div>
+                <div class="segmented-control compact" role="group" aria-label="Período" data-log-periods></div>
+              </div>
+              <div id="logs-explained"></div>
+            </section>
+          </div>
+          <div role="tabpanel" id="axv-logs-original" data-ax-view="logs:original" aria-labelledby="axt-logs-original" hidden>
+            <section class="admin-card">
+              <div class="card-head-row">
+                <div><h2 class="admin-card-title">Registro original</h2><p class="admin-card-sub">As linhas como o sistema gravou. Ninguém edita por aqui, e elas ficam guardadas por até 30 dias.</p></div>
+                <div class="segmented-control compact" role="group" aria-label="Período" data-log-periods></div>
+              </div>
+              <form id="logs-filter" class="ax-form is-inline">
+                <label for="logs-level">Mostrar <select id="logs-level" class="admin-input"><option value="all">Tudo</option><option value="problems">Avisos e erros</option><option value="errors">Só erros</option></select></label>
+                <label for="logs-search">Procurar <input type="search" id="logs-search" class="admin-input" maxlength="100" /></label>
+                <button type="submit" class="admin-btn admin-btn-ghost">Filtrar</button>
+              </form>
+              <div id="logs-records"></div>
+            </section>
+          </div>
+        </div>
+
+        <div role="tabpanel" id="axv-geral-sistema" data-ax-view="geral:sistema" aria-labelledby="axt-geral-sistema">
+          <section class="admin-card">
+            <h2 class="admin-card-title">Saúde do sistema</h2>
+            <p class="admin-card-sub">Backup, estornos e mensagens que não saíram. Os erros ficam na aba Logs.</p>
+            <div id="system-health-feedback" class="ax-feedback"></div>
+            <div id="system-health"></div>
+          </section>
+        </div>
+      </div>
+
+      <dialog id="reset-dialog" class="ax-dialog" aria-labelledby="reset-title">
+        <button type="button" id="reset-close" class="admin-btn admin-btn-ghost ax-dialog-close">Fechar</button>
+        <div id="reset-body"></div>
+      </dialog>
+    {% endif %}
+    </div>

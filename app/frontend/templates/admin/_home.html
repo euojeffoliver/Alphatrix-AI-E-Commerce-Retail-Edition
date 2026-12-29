@@ -1,0 +1,196 @@
+    {# Dashboard #}
+    <div id="tab-panel-dashboard" class="admin-tab-panel" role="tabpanel" aria-labelledby="tab-btn-dashboard" data-tab-panel="dashboard">
+      <section class="admin-hero-bar dashboard-hero">
+        <div>
+          <span class="hero-demo-tag">Painel Executivo · Dados Reais</span>
+          <h1>Dashboard Comercial {{ _brand_name }}</h1>
+          <p>Visualize faturamento, volume de vendas, clientes atendidos e giro de estoque com filtros interativos. O faturamento é o vendido menos o estornado, igual ao Líquido do relatório de vendas.</p>
+        </div>
+        <div class="hero-action-group">
+          <button type="button" id="dashboard-refresh-btn" class="admin-btn admin-btn-ghost">
+            Atualizar Dados
+          </button>
+          <button type="button" class="admin-btn admin-btn-primary" data-admin-tab="vectors">
+            Gestão de Estoque →
+          </button>
+        </div>
+      </section>
+
+      {# O que falta configurar e o que esta ligado #}
+      <section class="admin-card" id="health-onboarding-card" style="margin-bottom:18px;padding:16px 20px;">
+        <div class="card-head-row" style="margin-bottom:12px;align-items:center;">
+          <div>
+            <h2 class="admin-card-title" style="font-size:1rem;margin-bottom:2px;">Status do Ecossistema</h2>
+            <p class="admin-card-sub" style="margin-bottom:0;" id="onboarding-summary-text">Carregando verificação de integrações e configuração inicial...</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;" id="integration-health-badges">
+            <span class="status-pill pickup" id="health-badge-whatsapp">WhatsApp: —</span>
+            <span class="status-pill pickup" id="health-badge-mp">Mercado Pago: —</span>
+            <span class="status-pill pickup" id="health-badge-gemini">IA: —</span>
+          </div>
+        </div>
+        <div id="onboarding-steps-strip" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;"></div>
+      </section>
+
+      <section class="filter-toolbar" aria-label="Filtros do dashboard">
+        <div class="filter-group">
+          <span class="filter-label">Período</span>
+          <div class="segmented-control" id="period-filters">
+            <button type="button" class="seg-btn" data-period="today">Hoje</button>
+            <button type="button" class="seg-btn active" data-period="7d">7 dias</button>
+            <button type="button" class="seg-btn" data-period="30d">30 dias</button>
+            <button type="button" class="seg-btn" data-period="all">Ano</button>
+          </div>
+        </div>
+
+        <div class="filter-group">
+          <span class="filter-label">Canal</span>
+          <div class="segmented-control" id="channel-filters">
+            <button type="button" class="seg-btn active" data-channel="all">Todos</button>
+            <button type="button" class="seg-btn" data-channel="whatsapp">WhatsApp</button>
+            <button type="button" class="seg-btn" data-channel="store">Loja Online</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="sales-kpi-grid" aria-label="Indicadores do período">
+        <article class="sales-kpi-card kpi-accent-blue">
+          <div class="sales-kpi-top">
+            <span class="sales-kpi-label">Faturamento</span>
+          </div>
+          <div class="sales-kpi-value" id="metric-revenue">R$ 0,00</div>
+          <div class="sales-kpi-footer">
+            <span class="delta-badge neutral" id="metric-revenue-delta">Sem vendas no período</span>
+            <div class="kpi-sparkline" id="spark-revenue" aria-hidden="true"></div>
+          </div>
+        </article>
+
+        <article class="sales-kpi-card kpi-accent-gold">
+          <div class="sales-kpi-top">
+            <span class="sales-kpi-label">Vendas Realizadas</span>
+          </div>
+          <div class="sales-kpi-value" id="metric-orders">0</div>
+          <div class="sales-kpi-footer">
+            <span class="delta-badge neutral" id="metric-ticket">Ticket médio R$ 0,00</span>
+            <div class="kpi-sparkline" id="spark-orders" aria-hidden="true"></div>
+          </div>
+        </article>
+
+        <article class="sales-kpi-card kpi-accent-green">
+          <div class="sales-kpi-top">
+            <span class="sales-kpi-label">Clientes Atendidos</span>
+          </div>
+          <div class="sales-kpi-value" id="metric-customers">0</div>
+          <div class="sales-kpi-footer">
+            <span class="delta-badge neutral" id="metric-customers-delta">Ninguém no período</span>
+            <div class="kpi-sparkline" id="spark-customers" aria-hidden="true"></div>
+          </div>
+        </article>
+
+        <article class="sales-kpi-card kpi-accent-purple">
+          <div class="sales-kpi-top">
+            <span class="sales-kpi-label">Conversas que viraram venda</span>
+          </div>
+          <div class="sales-kpi-value" id="metric-conversion">—</div>
+          <div class="sales-kpi-footer">
+            <span class="delta-badge neutral" id="metric-conversion-detail">Nenhuma conversa no período</span>
+          </div>
+        </article>
+      </section>
+
+      {% if is_store_admin %}
+      <section class="admin-card" aria-labelledby="payments-summary-title">
+        <div class="card-head-row">
+          <div>
+            <h2 class="admin-card-title" id="payments-summary-title">Pagamentos online</h2>
+            <p class="admin-card-sub" id="payments-summary-note" style="margin-bottom:0;"></p>
+          </div>
+          <button type="button" id="payments-open-btn" class="admin-btn admin-btn-ghost">Ver transações</button>
+        </div>
+        <dl id="payments-summary" class="ax-figures"></dl>
+      </section>
+      {% endif %}
+
+      <section class="dashboard-analytics-grid">
+        <div class="admin-card chart-card">
+          <div class="card-head-row">
+            <div>
+              <h2 class="admin-card-title">Evolução Comercial</h2>
+              <p class="admin-card-sub" id="chart-subtitle" style="margin-bottom:0;">
+                Passe o cursor nos pontos para detalhar receita, pedidos e ticket médio.
+              </p>
+            </div>
+            <div class="segmented-control compact" id="chart-metric-toggle">
+              <button type="button" class="seg-btn active" data-chart-mode="revenue">Faturamento</button>
+              <button type="button" class="seg-btn" data-chart-mode="orders">Pedidos</button>
+            </div>
+          </div>
+
+          <div class="svg-chart-stage" id="revenue-svg-stage">
+            <div class="chart-tooltip" id="chart-tooltip" hidden></div>
+            <div id="revenue-svg-mount"></div>
+          </div>
+        </div>
+
+        <div class="admin-card chart-card">
+          <div class="card-head-row">
+            <div>
+              <h2 class="admin-card-title">Mix de Canais &amp; Categorias</h2>
+              <p class="admin-card-sub" style="margin-bottom:0;">Participação real entre WhatsApp e Loja Online.</p>
+            </div>
+          </div>
+
+          <div class="donut-layout">
+            <div class="donut-mount" id="channel-donut-mount"></div>
+            <div class="donut-legend" id="channel-legend"></div>
+          </div>
+
+          <div class="category-share-wrap">
+            <div class="sub-section-label">Participação por Categoria</div>
+            <div id="category-bars-mount" class="category-bars-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="dashboard-bottom-grid">
+        <div class="admin-card">
+          <div class="card-head-row">
+            <div>
+              <h2 class="admin-card-title">Produtos Mais Vendidos</h2>
+              <p class="admin-card-sub" style="margin-bottom:0;">Itens reais da vitrine {{ _brand_name }} com maior saída no período.</p>
+              <p class="admin-card-sub" id="reviews-summary" style="margin-bottom:0;"></p>
+            </div>
+            <span class="period-pill" id="top-products-period-pill">Últimos 7 dias</span>
+          </div>
+          <div id="top-products-mount" class="visual-ranking-list"></div>
+        </div>
+
+        <div class="admin-card">
+          <div class="card-head-row">
+            <div>
+              <h2 class="admin-card-title">Vendas &amp; Reservas Recentes</h2>
+              <p class="admin-card-sub" style="margin-bottom:0;">Filtre por status ou busque por cliente e produto.</p>
+            </div>
+          </div>
+
+          <div class="orders-toolbar">
+            <input
+              type="search"
+              id="orders-search-input"
+              class="admin-input orders-search"
+              placeholder="Buscar pedido, cliente ou produto..."
+            />
+            <div class="status-filter-pills" id="orders-status-filters">
+              <button type="button" class="pill-filter active" data-order-status="all">Todos</button>
+              <button type="button" class="pill-filter" data-order-status="approved">Aprovado</button>
+              <button type="button" class="pill-filter" data-order-status="packing">Separação</button>
+              <button type="button" class="pill-filter" data-order-status="pickup">Retirada</button>
+              <button type="button" class="pill-filter" data-order-status="shipped">Em entrega</button>
+              <button type="button" class="pill-filter" data-order-status="delivered">Entregue</button>
+            </div>
+          </div>
+
+          <div id="recent-orders-feed" class="orders-feed"></div>
+        </div>
+      </section>
+    </div>

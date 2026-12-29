@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+{% from "_account_access.html" import account_access %}
+{% from "store/_stage.html" import gate_word %}
+{% set _cfg = store_cfg if store_cfg is defined and store_cfg else {} %}
+{% set _brand_name = _cfg.get('store_name', 'ALPHATRIX') %}
+{% set _brand_tagline = _cfg.get('tagline', 'Curadoria & Inovação') %}
+{% set _tokens = _cfg.get('theme_tokens', {}) %}
+{% set _brand_mark = _tokens.get('logo_mark', _brand_name[:2].upper()) %}
+{% set _logo_url = _cfg.get('logo_url') or _tokens.get('logo_url') or '' %}
+{% set _favicon_url = _cfg.get('favicon_url') or _tokens.get('favicon_url') or _logo_url or '/static/images/favicon.svg' %}
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" id="site-favicon-link" href="{{ _favicon_url }}" />
+  <title>Acesso Administrativo — {{ _brand_name }}</title>
+  <link rel="stylesheet" href="/static/css/admin.css?v=20261226-ax84" />
+  <link rel="stylesheet" href="/static/css/admin-refresh.css?v=20261228-ax96" />
+  <link rel="stylesheet" href="/static/css/account-access.css?v=20261226-ax84" />
+  <link rel="stylesheet" href="/static/css/look.css?v=20261226-ax84" />
+  {% include "_theme_vars.html" %}
+</head>
+<body class="admin-body">
+  <div class="ax-gate ax-gate-panel">
+    {{ gate_word(_brand_name) }}
+    <main class="ax-gate-card">
+      <div class="admin-brand">
+        {% if _logo_url %}
+          <img src="{{ _logo_url }}" alt="{{ _brand_name }}" class="admin-brand-img" />
+        {% else %}
+          <span class="admin-brand-mark">{{ _brand_mark }}</span>
+        {% endif %}
+        <span class="ax-gate-brand">
+          <span class="admin-brand-name">{{ _brand_name }}</span>
+          <span class="admin-badge">Painel Admin</span>
+        </span>
+      </div>
+      {{ account_access(_cfg, next_url=next_url, panel=true, setup=needs_admin_setup, setup_code=needs_setup_code) }}
+      <p class="ax-gate-foot"><span>Acesso restrito a administradores autorizados</span><a href="/">← Loja</a></p>
+    </main>
+  </div>
+  <script src="/static/js/account_access.js?v=20261228-ax96" defer></script>
+</body>
+</html>

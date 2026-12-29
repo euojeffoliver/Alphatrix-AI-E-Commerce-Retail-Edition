@@ -1,0 +1,333 @@
+/* Palco dos produtos: vitrine em tela cheia, cartoes e pagina do produto.
+   Todas as cores saem do tema (Configuracoes > Website), qualquer que seja a cor do produto. */
+
+@property --stage-bg { syntax: "<color>"; inherits: true; initial-value: #f3f4f6; }
+@property --stage-floor { syntax: "<color>"; inherits: true; initial-value: #ffffff; }
+@property --stage-ink { syntax: "<color>"; inherits: true; initial-value: #0f1115; }
+@property --stage-glow { syntax: "<color>"; inherits: true; initial-value: transparent; }
+
+/* Os dois tons do palco */
+[data-stage] {
+  --tint: var(--ax-primary, #0f1115);
+  --stage-bg: color-mix(in srgb, var(--ax-bg, #eceff4) 78%, #ffffff);
+  --stage-floor: color-mix(in srgb, var(--ax-surface, #ffffff) 90%, var(--ax-bg, #eceff4));
+  --stage-ink: var(--ax-text, #0f1115);
+  --stage-glow: color-mix(in srgb, var(--ax-hero-bg, #8d949e) 34%, transparent);
+  --word-top: var(--tint);
+  --word-end: color-mix(in srgb, var(--tint) 16%, transparent);
+  color: var(--stage-ink);
+}
+[data-stage][data-tone="dark"] {
+  --tint: #ffffff;
+  --stage-bg: color-mix(in srgb, var(--ax-primary, #0f1115) 58%, #0b0b0d);
+  --stage-floor: color-mix(in srgb, var(--ax-primary, #0f1115) 74%, #1b1b1f);
+  --stage-ink: #ffffff;
+  --stage-glow: color-mix(in srgb, var(--ax-hero-bg, #8d949e) 52%, transparent);
+  --word-end: color-mix(in srgb, var(--tint) 82%, transparent);
+}
+
+/* Nome gigante */
+.ax-word {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "SF Pro Display", "Inter", "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
+  font-size: min(calc(130cqw / var(--n)), 44cqh);
+  font-weight: 300;
+  line-height: 1.05;
+  letter-spacing: -0.015em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+}
+.ax-letter {
+  display: inline-block;
+  background: linear-gradient(180deg, var(--word-top) 26%, var(--word-end) 82%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 0.014em transparent;
+}
+
+/* Vitrine em tela cheia */
+.ax-show {
+  position: relative;
+  container-type: size;
+  height: clamp(540px, 100svh, 980px);
+  margin-top: calc(-1 * var(--head-h, 72px));
+  overflow: hidden;
+  background:
+    radial-gradient(46cqw 62cqh at 93% 50%, var(--stage-glow), transparent),
+    linear-gradient(180deg, var(--stage-bg) 0 68%, var(--stage-floor) 82%, var(--stage-bg));
+  transition: --stage-bg 0.6s ease, --stage-floor 0.6s ease, --stage-ink 0.5s ease, --stage-glow 0.6s ease;
+}
+.ax-slide { position: absolute; inset: 0; visibility: hidden; transition: visibility 0s 0.75s; }
+.ax-slide.is-active { visibility: visible; transition-delay: 0s; }
+
+.ax-slide .ax-word { translate: calc(var(--px, 0) * -14px) calc(var(--py, 0) * -8px - 3cqh); }
+.ax-slide .ax-letter {
+  opacity: 0;
+  translate: 0 38%;
+  filter: blur(10px);
+  transition: opacity 0.4s ease, translate 0.55s cubic-bezier(0.5, 0, 0.75, 0), filter 0.4s ease;
+}
+.ax-slide.is-active .ax-letter {
+  opacity: 1;
+  translate: 0 0;
+  filter: none;
+  transition: opacity 0.7s ease, translate 1s cubic-bezier(0.16, 1, 0.3, 1), filter 0.7s ease;
+  transition-delay: calc(0.18s + var(--i) * 45ms);
+}
+
+.ax-product {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  perspective: 1100px;
+  pointer-events: none;
+}
+.ax-product-link {
+  position: relative;
+  display: block;
+  width: 46cqw;
+  height: min(49cqh, 30cqw);
+  margin-top: -3cqh;
+  pointer-events: auto;
+  touch-action: pan-y;
+  translate: calc(var(--px, 0) * 22px) calc(var(--py, 0) * 14px);
+  transform: rotateX(calc(var(--py, 0) * -5deg)) rotateY(calc(var(--px, 0) * 8deg));
+  transform-style: preserve-3d;
+}
+.ax-product-link:has(.ax-pieces) { width: 56cqw; height: min(62cqh, 44cqw); }
+.ax-product-link:focus-visible { outline-offset: 12px; border-radius: 24px; }
+.ax-fly {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transform: translateX(-46cqw) rotate(-24deg) scale(0.72);
+  transition: transform 0.7s cubic-bezier(0.6, 0, 0.85, 0.2), opacity 0.45s ease 0.2s;
+}
+.ax-slide.is-active .ax-fly {
+  opacity: 1;
+  transform: rotate(var(--tilt, -7deg));
+  transition: transform 1.25s cubic-bezier(0.2, 1.15, 0.3, 1), opacity 0.45s ease;
+  transition-delay: 0.12s;
+}
+.ax-slide.is-waiting .ax-fly { transform: translateX(52cqw) rotate(22deg) scale(0.72); transition: none; }
+.ax-slide:nth-of-type(even) { --tilt: 4deg; }
+
+.ax-float { position: absolute; inset: 0; animation: ax-float 6.5s ease-in-out infinite; }
+.ax-product-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+/* A sombra da peca ja vem desenhada nela, com 15% de folga em volta: um "filter" aqui seria refeito a cada quadro */
+.ax-piece { position: absolute; inset: -15%; width: 130%; height: 130%; object-fit: contain; }
+.ax-product-img { filter: drop-shadow(0 26px 30px rgba(10, 12, 16, 0.24)); }
+/* Kit com pecas soltas na foto: cada peca flutua no proprio ritmo */
+.ax-pieces .ax-product-img { visibility: hidden; }
+.ax-piece {
+  translate: var(--dx, 0) var(--dy, 0);
+  animation: ax-piece var(--beat, 7s) ease-in-out infinite alternate;
+  transform-origin: var(--ox, 50%) var(--oy, 50%);
+}
+/* Foto comum, com fundo: vira uma placa inteira, para o nome nao aparecer atraves dela */
+.ax-product-img.is-plate { inset: 8%; width: 84%; height: 84%; padding: 5%; border-radius: 28px; background: #ffffff; box-shadow: 0 40px 70px -30px rgba(10, 12, 16, 0.5); filter: none; }
+
+.ax-ground {
+  position: absolute;
+  z-index: 1;
+  bottom: 13cqh;
+  left: 50%;
+  width: min(44cqw, 44cqh);
+  height: 5cqh;
+  margin-left: calc(min(44cqw, 44cqh) / -2);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(10, 12, 16, 0.42), transparent);
+  opacity: 0;
+  animation: ax-ground 6.5s ease-in-out infinite;
+  transition: opacity 0.6s ease;
+}
+.ax-slide.is-active .ax-ground { opacity: 1; transition-delay: 0.4s; }
+
+/* Texto, contador e botoes */
+.ax-info {
+  position: absolute;
+  z-index: 4;
+  bottom: 38px;
+  left: max(24px, calc((100cqw - 1320px) / 2));
+  display: grid;
+  gap: 8px;
+  max-width: min(420px, 40cqw);
+}
+.ax-info > * { opacity: 0; translate: 0 16px; transition: opacity 0.3s ease, translate 0.3s ease; }
+.ax-slide.is-active .ax-info > * { opacity: 1; translate: 0 0; transition: opacity 0.6s ease, translate 0.8s cubic-bezier(0.16, 1, 0.3, 1); transition-delay: 0.42s; }
+.ax-slide.is-active .ax-info > :nth-child(2) { transition-delay: 0.5s; }
+.ax-slide.is-active .ax-info > :nth-child(3) { transition-delay: 0.58s; }
+.ax-info-name { margin: 0; color: inherit; font-size: 0.98rem; font-weight: 500; letter-spacing: 0.02em; line-height: 1.35; text-transform: uppercase; text-wrap: balance; }
+.ax-info-price { margin: 0; font-size: 1.95rem; font-weight: 400; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.ax-info-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin-top: 8px; }
+.ax-count { min-width: 58px; opacity: 0.72; font-size: 0.92rem; font-variant-numeric: tabular-nums; }
+
+.ax-line-btn {
+  position: relative;
+  isolation: isolate;
+  min-height: 46px;
+  padding: 0 24px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, currentColor 46%, transparent);
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color 0.3s ease, border-color 0.3s ease;
+}
+.ax-line-btn::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--ax-accent, #ff4d00); transform: translateY(101%); transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1); }
+.ax-line-btn:hover { border-color: var(--ax-accent, #ff4d00); color: var(--ax-accent-contrast, #ffffff); }
+.ax-line-btn:hover::before { transform: none; }
+.ax-text-link { font-size: 0.92rem; font-weight: 500; text-underline-offset: 5px; }
+.ax-text-link:hover { text-decoration: underline; }
+
+.ax-next {
+  position: absolute;
+  z-index: 5;
+  top: 50%;
+  right: max(24px, calc((100cqw - 1320px) / 2));
+  display: grid;
+  place-items: center;
+  width: 92px;
+  height: 92px;
+  margin-top: -46px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.ax-next > * { grid-area: 1 / 1; }
+/* Anel em dois meios circulos que giram: so "transform", que o navegador anima sem redesenhar a pagina */
+.ax-next-ring { position: relative; width: 100%; height: 100%; border-radius: 50%; box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent); }
+.ax-next-ring i { position: absolute; top: 0; bottom: 0; left: 50%; width: 50%; overflow: hidden; }
+.ax-next-ring .ax-next-progress { left: 0; }
+.ax-next-ring i::before { content: ""; position: absolute; inset: 0; border: 1.5px solid currentColor; border-left: 0; border-radius: 0 46px 46px 0; transform: rotate(-180deg); transform-origin: 0 50%; }
+.ax-next-ring .ax-next-progress::before { border-left: 1.5px solid currentColor; border-right: 0; border-radius: 46px 0 0 46px; transform-origin: 100% 50%; }
+.ax-show.is-playing .ax-next-ring i::before { animation: ax-ring calc(var(--beat, 7s) / 2) linear forwards; }
+.ax-show.is-playing .ax-next-ring .ax-next-progress::before { animation-delay: calc(var(--beat, 7s) / 2); }
+.ax-show.is-holding .ax-next-ring i::before { animation-play-state: paused; }
+.ax-next-arrow { width: 62px; height: 62px; padding: 20px; border: 1px solid currentColor; border-radius: 50%; transition: background 0.3s ease, color 0.3s ease, scale 0.4s cubic-bezier(0.16, 1, 0.3, 1); }
+.ax-next:hover .ax-next-arrow { background: var(--stage-ink); color: var(--stage-bg); scale: 1.06; }
+
+.ax-prev { right: auto; left: max(24px, calc((100cqw - 1320px) / 2)); width: 62px; height: 62px; margin-top: -31px; }
+
+.ax-tools { position: absolute; z-index: 5; top: calc(50% + 58px); right: calc(max(24px, (100cqw - 1320px) / 2) + 1px); display: flex; gap: 2px; }
+.ax-tool { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; transition: background 0.2s ease; }
+.ax-tool:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+.ax-tool [data-icon="play"], .ax-tool[aria-pressed="true"] [data-icon="pause"] { display: none; }
+.ax-tool[aria-pressed="true"] [data-icon="play"] { display: block; }
+
+.ax-show-empty { position: absolute; inset: 0; z-index: 4; display: grid; place-content: center; justify-items: center; gap: 18px; padding: 24px; text-align: center; }
+.ax-show-empty img { max-width: 160px; max-height: 120px; object-fit: contain; }
+
+@keyframes ax-float { 50% { transform: translateY(-2.4cqh) rotate(1.4deg); } }
+@keyframes ax-piece { from { transform: translateY(1cqh) rotate(-1.5deg); } to { transform: translateY(-1.6cqh) rotate(2deg); } }
+@keyframes ax-ground { 50% { transform: scale(0.82); } }
+@keyframes ax-ring { to { transform: none; } }
+
+/* Fora da tela, nada se mexe */
+.ax-show.is-away *, .ax-show.is-away *::before,
+.ax-slide:not(.is-active) :is(.ax-float, .ax-piece, .ax-ground) { animation-play-state: paused !important; }
+
+/* Ao rolar, o produto sobe mais devagar que a pagina e o nome se abre */
+@supports (animation-timeline: scroll()) {
+  .ax-show .ax-product { animation: ax-leave-product linear both; animation-timeline: scroll(root); animation-range: 0 90vh; }
+  .ax-show .ax-word { animation: ax-leave-word linear both; animation-timeline: scroll(root); animation-range: 0 90vh; }
+}
+@keyframes ax-leave-product { to { transform: translateY(16vh) scale(0.86); } }
+@keyframes ax-leave-word { to { transform: scale(1.1); opacity: 0.1; } }
+
+/* Cartoes: o mesmo palco em miniatura */
+.ax-mini { container-type: size; background: linear-gradient(180deg, var(--stage-bg) 60%, var(--stage-floor)); }
+/* O nome se apoia sempre na mesma linha, qualquer que seja o tamanho da letra */
+.ax-mini .ax-word { bottom: auto; height: 28cqh; align-items: flex-end; font-size: min(calc(136cqw / var(--n)), 34cqh); translate: 0 0; transition: translate 0.6s cubic-bezier(0.16, 1, 0.3, 1); }
+.ax-mini .ax-letter { background: linear-gradient(180deg, color-mix(in srgb, var(--tint) 58%, transparent) 20%, color-mix(in srgb, var(--tint) 10%, transparent) 86%); -webkit-background-clip: text; background-clip: text; }
+.ax-mini img { z-index: 2; transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1); }
+.ax-mini::after { content: ""; position: absolute; z-index: 1; bottom: 7%; left: 24%; width: 52%; height: 7%; border-radius: 50%; background: radial-gradient(closest-side, rgba(10, 12, 16, 0.26), transparent); transition: scale 0.6s ease, opacity 0.6s ease; }
+.ax-mini:has(img:not(.is-cutout)) .ax-word, .ax-mini:has(img:not(.is-cutout))::after { visibility: hidden; }
+
+/* Pagina do produto */
+.ax-detail-stage {
+  position: sticky;
+  top: calc(var(--head-h) + 16px);
+  container-type: size;
+  display: flex;
+  flex-direction: column;
+  height: min(720px, calc(100svh - var(--head-h) - 32px));
+  min-height: 460px;
+  padding: 18px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 28px;
+  background:
+    radial-gradient(80cqw 70cqh at 100% 46%, var(--stage-glow), transparent),
+    linear-gradient(180deg, var(--stage-bg) 0 66%, var(--stage-floor) 82%, var(--stage-bg));
+  color: var(--stage-ink);
+  transition: --stage-bg 0.7s ease, --stage-floor 0.7s ease, --stage-ink 0.5s ease, --stage-glow 0.9s ease;
+}
+.ax-detail-stage .ax-word { align-items: flex-start; padding-top: 14cqh; font-size: min(calc(134cqw / var(--n)), 30cqh); }
+.ax-detail-stage .ax-stage-center-row { position: static; display: block; flex: 1; min-height: 0; margin: 0; }
+.ax-detail-media-wrap { position: absolute; inset: 29cqh 12cqw 13cqh; min-height: 0; margin: 0; }
+.ax-detail-image {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+  transform: scale(var(--img-scale, 1)) rotate(-4deg) perspective(900px) rotateY(var(--img-tilt, 0deg));
+  transition: transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.ax-detail-image.is-cutout { mix-blend-mode: normal; filter: drop-shadow(0 30px 34px rgba(10, 12, 16, 0.28)); }
+.ax-detail-image:not(.is-cutout) { transform: scale(var(--img-scale, 1)); border-radius: 20px; }
+.ax-detail-stage[data-tone="dark"] .ax-detail-image:not(.is-cutout) { padding: 4%; background: #ffffff; mix-blend-mode: normal; }
+
+@media (max-width: 960px) {
+  .ax-detail-stage { position: relative; top: 0; height: min(118vw, 74svh); min-height: 400px; }
+}
+
+@media (max-width: 780px) {
+  .ax-show { height: clamp(560px, 100svh, 860px); }
+  .ax-show .ax-word { align-items: flex-start; padding-top: calc(var(--head-h) + 5cqh); font-size: min(calc(142cqw / var(--n)), 20cqh); }
+  .ax-product-link, .ax-product-link:has(.ax-pieces) { width: 82cqw; height: 42cqh; margin-top: -11cqh; }
+  .ax-ground { bottom: 33cqh; width: 60cqw; margin-left: -30cqw; }
+  .ax-info { right: 20px; bottom: 88px; left: 20px; max-width: none; }
+  .ax-info-price { font-size: 1.75rem; }
+  .ax-info-row { gap: 10px 14px; }
+  .ax-count { min-width: 0; }
+  .ax-next { top: auto; right: 14px; bottom: 158px; width: 72px; height: 72px; }
+  .ax-next-arrow { width: 50px; height: 50px; padding: 16px; }
+  .ax-prev { right: 88px; bottom: 169px; left: auto; width: 50px; height: 50px; margin-top: 0; }
+  .ax-info-name, .ax-info-price { padding-right: 132px; }
+  .ax-tools { top: auto; right: auto; bottom: 18px; left: 8px; }
+  .ax-detail-stage { border-radius: 22px; padding: 14px; }
+  .ax-detail-stage .ax-word { padding-top: 15cqh; font-size: min(calc(134cqw / var(--n)), 24cqh); }
+  .ax-detail-media-wrap { inset: 28cqh 8cqw 27cqh; }
+}
+
+/* tablet em pe: ha largura de sobra, entao o produto desce para o nome aparecer */
+@media (min-width: 560px) and (max-width: 780px) {
+  .ax-product-link, .ax-product-link:has(.ax-pieces) { height: 38cqh; margin-top: 1cqh; }
+  .ax-ground { bottom: 25cqh; width: 40cqw; margin-left: -20cqw; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ax-float, .ax-piece, .ax-ground, .ax-show .ax-product, .ax-show .ax-word { animation: none; }
+  .ax-slide .ax-letter, .ax-slide .ax-fly, .ax-slide.is-active .ax-fly, .ax-slide.is-waiting .ax-fly, .ax-info > * { translate: none; filter: none; transition: opacity 0.2s ease; transition-delay: 0s !important; }
+  .ax-slide .ax-fly, .ax-slide.is-active .ax-fly, .ax-slide.is-waiting .ax-fly { transform: rotate(var(--tilt, -7deg)); }
+}

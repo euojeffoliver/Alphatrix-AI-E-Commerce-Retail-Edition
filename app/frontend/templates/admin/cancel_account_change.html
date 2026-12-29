@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+{% from "store/_stage.html" import gate_word %}
+{% set _cfg = store_cfg if store_cfg is defined and store_cfg else {} %}
+{% set _brand_name = _cfg.get('store_name', 'ALPHATRIX') %}
+{% set _brand_tagline = _cfg.get('tagline', 'Curadoria & Inovação') %}
+{% set _tokens = _cfg.get('theme_tokens', {}) %}
+{% set _brand_mark = _tokens.get('logo_mark', _brand_name[:2].upper()) %}
+{% set _logo_url = _cfg.get('logo_url') or _tokens.get('logo_url') or '' %}
+{% set _favicon_url = _cfg.get('favicon_url') or _tokens.get('favicon_url') or _logo_url or '/static/images/favicon.svg' %}
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" id="site-favicon-link" href="{{ _favicon_url }}" />
+  <title>Cancelar troca de conta — {{ _brand_name }}</title>
+  <link rel="stylesheet" href="/static/css/admin.css?v=20261226-ax84" />
+  <link rel="stylesheet" href="/static/css/admin-refresh.css?v=20261228-ax96" />
+  <link rel="stylesheet" href="/static/css/look.css?v=20261226-ax84" />
+  {% include "_theme_vars.html" %}
+</head>
+<body class="admin-body">
+  {% set _views = {
+    'confirm': ('Cancelar a troca de conta?', 'A loja continuará recebendo na conta atual, e a conta nova será descartada.'),
+    'cancelled': ('Troca cancelada', 'A loja continua recebendo na mesma conta. Se você não pediu essa troca, mude agora a senha e o 2FA do Admin.'),
+    'superseded': ('Este pedido não vale mais', 'Um pedido mais novo substituiu este. Use o link do alerta mais recente.'),
+    'applied': ('A troca já aconteceu', 'O prazo para cancelar terminou. Se você não reconhece a conta nova, entre no Admin, desconecte-a e troque a senha.'),
+    'invalid': ('Link inválido ou vencido', 'Abra o link do alerta mais recente ou entre no Admin para conferir a conta de pagamentos.')
+  } %}
+  {% set title, message = _views[state] %}
+  <div class="ax-gate ax-gate-panel">
+    {{ gate_word(_brand_name) }}
+    <div class="ax-gate-card" data-change-state="{{ state }}">
+      <h1 class="ax-page-title" style="font-size:1.9rem;">{{ title }}</h1>
+      <p style="margin:0 0 16px;color:var(--muted);line-height:1.5;">{{ message }}</p>
+      {% if state in ('confirm', 'cancelled') and previous_label %}
+        <p style="margin:0 0 18px;">Conta atual: <strong>{{ previous_label }}</strong></p>
+      {% endif %}
+      {% if state == 'confirm' %}
+        <form method="post" action="/pagamentos/cancelar-troca">
+          <input type="hidden" name="token" value="{{ token }}" />
+          <button type="submit" class="admin-btn admin-btn-danger" style="width:100%;padding:13px;">Cancelar a troca</button>
+        </form>
+      {% else %}
+        <a href="/admin" class="admin-btn admin-btn-primary" style="display:block;text-align:center;padding:13px;">Abrir o Admin</a>
+      {% endif %}
+    </div>
+  </div>
+</body>
+</html>

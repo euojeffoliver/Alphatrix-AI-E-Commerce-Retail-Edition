@@ -1,0 +1,20 @@
+FORMAS DE PAGAMENTO
+1. À vista
+Aceitamos Pix, dinheiro e cartão de débito. No Pix, o código vence em 30 minutos. Se o prazo passar, o pedido é cancelado e os itens voltam para a venda.
+2. Cartão de crédito
+Aceitamos Visa, Mastercard, Elo, American Express e Hipercard. O parcelamento vai até 6 vezes, com parcela mínima de R$ 40,00.
+No balcão é possível dividir o valor em dois cartões. No site, cada pedido aceita um cartão só.
+3. O que não aceitamos
+Não trabalhamos com cheque, boleto, crediário próprio nem fiado. Vale-refeição e vale-alimentação também não passam nas nossas máquinas.
+4. Vale-presente
+O vale-presente é vendido nos valores de R$ 50,00, R$ 100,00 e R$ 200,00 e tem validade de 1 ano. Ele não pode ser trocado por dinheiro.
+===
+5. Nota fiscal
+A nota sai no CPF ou no CNPJ informado antes do pagamento. Depois de emitida, os dados não podem ser alterados. Para corrigir, a nota precisa ser cancelada em até 24 horas.
+A segunda via pode ser pedida pelo e-mail fiscal@loja.example, com o número do pedido.
+6. Compras de empresas
+Empresas com cadastro aprovado podem faturar para 28 dias a partir da terceira compra. O limite inicial é de R$ 1.500,00. O cadastro pede contrato social, comprovante de endereço e duas referências comerciais.
+7. Compra recusada
+Se o cartão for recusado, a loja não recebe o motivo, só o banco sabe. Tente outro cartão ou use o Pix. O pedido espera uma nova tentativa por 1 hora.
+8. Cupons
+Só um cupom por pedido. Ele vale sobre o preço dos produtos e não desconta o frete.

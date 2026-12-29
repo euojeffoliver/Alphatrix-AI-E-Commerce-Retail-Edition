@@ -1,0 +1,106 @@
+{% set _cfg = store_cfg or {} %}
+{% set _tokens = _cfg.get('theme_tokens', {}) %}
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  {# Sem o numero do pedido: o titulo aparece na previa do WhatsApp #}
+  <title>Pedido da loja</title>
+  <link rel="stylesheet" href="/static/css/styles.css?v=20261228-ax97" />
+  <link rel="stylesheet" href="/static/css/store-refresh.css?v=20261226-ax84" />
+  <link rel="stylesheet" href="/static/css/look.css?v=20261226-ax84" />
+  {% include "_theme_vars.html" %}
+</head>
+<body class="ax-body">
+  <main class="courier-page staff-order">
+    <p class="courier-store">{{ _cfg.get('store_name', 'Loja') }}</p>
+    {% if view == 'invalid' %}
+      <h1>Link sem validade</h1>
+      <div class="alert alert-error">Este link não vale mais. Abra o pedido pelo painel ou fale com quem cuida da loja.</div>
+    {% else %}
+      <h1>Pedido {{ number }}</h1>
+      {% if notice %}<div class="alert alert-{{ notice[0] }}" role="status">{{ notice[1] }}</div>{% endif %}
+    {% endif %}
+
+    {% macro courier_choice(courier) %}
+      <fieldset class="courier-choice">
+        <legend>{{ 'Trocar por' if courier.id else 'Quem leva a entrega?' }}</legend>
+        {% if courier.everyone_declined %}<p class="courier-hint">Todos avisaram que não podem ir. Combine com um deles antes de escolher.</p>{% endif %}
+        {% for person in courier.options if person.id != courier.id %}
+          <label><input type="radio" name="courier_id" value="{{ person.id }}" required {{ 'checked' if courier.options|length == 1 and not courier.everyone_declined }} /> {{ person.name }}</label>
+        {% endfor %}
+      </fieldset>
+    {% endmacro %}
+
+    {% if view == 'closed' %}
+      <section class="panel">
+        <h2>{{ 'Valor estornado' if refunded else status_label }}</h2>
+        <p>{{ 'Não entregue este pedido.' if refunded or status_label == 'Cancelado' else 'Este pedido já foi concluído. Obrigado.' }}</p>
+      </section>
+    {% elif view == 'code' %}
+      {% include "store/_staff_code.html" %}
+    {% elif view == 'confirm' %}
+      <section class="panel">
+        <h2>Deseja continuar?</h2>
+        <p>O pedido passa de "{{ status_label }}" para "{{ step_label }}". {% if customer_told %}O cliente recebe um aviso. {% endif %}Não é possível voltar atrás.</p>
+        {% set choosing = courier and courier.choose_with_step and courier.options %}
+        {% if choosing %}<p>Só quem você escolher recebe o aviso da entrega.</p>{% endif %}
+        <form method="post" action="{{ url }}/situacao">
+          <input type="hidden" name="step" value="{{ step }}" />
+          {% if choosing %}{{ courier_choice(courier) }}{% endif %}
+          <button class="btn btn-primary">Sim, continuar</button>
+        </form>
+        <a class="btn btn-outline" href="{{ url }}">Não, deixar como está</a>
+      </section>
+    {% elif view == 'order' %}
+      {% macro row(label, value) %}{% if value %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endif %}{% endmacro %}
+      <p class="staff-status">{{ status_label }}</p>
+      {% if pickup %}<div class="alert alert-{{ {'ok': 'success', 'charge': 'info'}.get(pickup.verdict, 'error') }}">{{ pickup.message }}</div>{% endif %}
+      <section class="panel">
+        <h2>{{ 'Cliente e retirada' if order.is_pickup else 'Cliente e entrega' }}</h2>
+        <dl>
+          {{ row('Cliente', order.customer_name) }}
+          {{ row('Telefone', order.customer_phone) }}
+          {% if order.recipient_name != order.customer_name %}{{ row('Quem recebe', order.recipient_name) }}{% endif %}
+          {{ row('Retirada' if order.is_pickup else 'Endereço', order.shipping_address) }}
+          {% if order.payment_status == 'pay_on_pickup' %}{{ row('Retirar até', order.pickup_deadline) }}{% endif %}
+          {{ row('Observação', order.notes) }}
+        </dl>
+      </section>
+      <section class="panel">
+        <h2>Itens e pagamento</h2>
+        <ul>{% for item in order['items'] %}<li>{{ item.quantity }}x {{ item.name }} ({{ item.sku }}){% if item.on_request %}, sob encomenda{% if item.request_days %}, prazo estimado: {{ item.request_days }}{% endif %}{% endif %}{% if item.request_note %}. Detalhe: {{ item.request_note }}{% endif %}</li>{% endfor %}</ul>
+        <dl>
+          {{ row('Total', money(order.total_amount)) }}
+          {{ row('Pagamento', order.payment_method_label ~ ' (' ~ order.payment_status_label ~ ')') }}
+        </dl>
+      </section>
+      {% if courier and (courier.can_change or courier.name) %}
+        <section class="panel">
+          <h2>Entregador</h2>
+          <p>{{ courier.name or 'Ninguém está com esta entrega.' }}</p>
+          {% if courier.declined %}<p class="courier-hint">Não pode ir: {{ courier.declined|join(', ') }}</p>{% endif %}
+          {% if courier.can_change and courier.options|rejectattr('id', 'equalto', courier.id)|list %}
+            <form method="post" action="{{ url }}/entregador">
+              {% if courier.id %}<input type="hidden" name="replaces" value="{{ courier.id }}" />{% endif %}
+              {{ courier_choice(courier) }}
+              <button class="btn btn-outline">{{ 'Trocar entregador' if courier.id else 'Escolher entregador' }}</button>
+            </form>
+          {% endif %}
+        </section>
+      {% endif %}
+      <section class="panel">
+        <h2>Andamento do pedido</h2>
+        {% for value, label in steps %}
+          <a class="btn {{ 'btn-primary' if loop.first else 'btn-outline' }}" href="{{ url }}?confirmar={{ value }}">Marcar: {{ label }}</a>
+        {% else %}
+          <p>Este pedido ainda não pode avançar.</p>
+        {% endfor %}
+        <p class="courier-hint">Para cancelar ou estornar o dinheiro, use o painel da loja.</p>
+      </section>
+    {% endif %}
+  </main>
+</body>
+</html>

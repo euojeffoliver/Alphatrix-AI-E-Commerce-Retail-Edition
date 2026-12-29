@@ -1,0 +1,242 @@
+{% from "admin/_lock.html" import lock_status, lock_window, settings_lock %}
+{% from "admin/_conversation.html" import conversation_fields %}
+<!DOCTYPE html>
+{% set _cfg = store_cfg if store_cfg is defined and store_cfg else {} %}
+{% set _brand_name = _cfg.get('store_name', 'ALPHATRIX') %}
+{% set _brand_tagline = _cfg.get('tagline', 'Curadoria & Inovação') %}
+{% set _tokens = _cfg.get('theme_tokens', {}) %}
+{% set _brand_mark = _tokens.get('logo_mark', _brand_name[:2].upper()) %}
+{% set _logo_url = _cfg.get('logo_url') or _tokens.get('logo_url') or '' %}
+{% set _favicon_url = _cfg.get('favicon_url') or _tokens.get('favicon_url') or _logo_url or '/static/images/favicon.svg' %}
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" id="site-favicon-link" href="{{ _favicon_url }}" />
+  <title>Painel Administrativo — {{ _brand_name }}</title>
+  <link rel="stylesheet" href="/static/css/admin.css?v=20261228-ax97" />
+  <link rel="stylesheet" href="/static/css/admin-refresh.css?v=20261228-ax96" />
+  <link rel="stylesheet" href="/static/css/look.css?v=20261226-ax84" />
+  <link rel="stylesheet" href="/static/css/team-chat.css?v=20261227-ax91" />
+  {% include "_theme_vars.html" %}
+</head>
+<body class="admin-body" data-ai-images="{{ 'on' if ai_images_on else 'off' }}">
+  <header class="admin-header">
+    <div class="admin-header-inner">
+      <a href="/admin" class="admin-brand">
+        {% if _logo_url %}
+          <img src="{{ _logo_url }}" alt="{{ _brand_name }}" class="admin-brand-img" id="admin-header-logo-img" />
+        {% else %}
+          <span class="admin-brand-mark" id="admin-header-logo-mark">{{ _brand_mark }}</span>
+        {% endif %}
+        <span class="admin-brand-name" id="admin-header-brand-name">{{ _brand_name }}</span>
+        <span class="admin-badge" id="admin-header-tagline">{{ _brand_tagline }}</span>
+      </a>
+
+      <div class="admin-header-actions">
+        <span class="admin-user-chip">{{ admin_user.full_name }}</span>
+        <a href="/" class="admin-btn admin-btn-ghost">Ver Loja</a>
+        <button type="button" id="admin-logout-btn" class="admin-btn admin-btn-danger">Sair</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="admin-container admin-shell">
+    {# Menu #}
+    <aside class="admin-sidebar">
+      <nav class="admin-tabs-bar" role="tablist" aria-label="Seções do painel administrativo">
+        <button
+          type="button"
+          class="admin-tab-btn active"
+          role="tab"
+          id="tab-btn-dashboard"
+          aria-selected="true"
+          aria-controls="tab-panel-dashboard"
+          data-admin-tab="dashboard"
+        >
+          <svg class="ax-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V11M10 20V4M16 20v-6M22 20H2"/></svg>
+          Dashboard
+        </button>
+        <button
+          type="button"
+          class="admin-tab-btn"
+          role="tab"
+          id="tab-btn-stock"
+          aria-selected="false"
+          aria-controls="tab-panel-products"
+          data-admin-tab="stock"
+        >
+          <svg class="ax-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg>
+          Gestão de Estoque
+          <span class="admin-tab-count" id="tab-website-count">0</span>
+        </button>
+    {# Abas do estoque #}
+    <div id="stock-subtabs-bar" class="admin-subtabs-bar" role="group" aria-label="Seções de Gestão de Estoque" hidden>
+      <button type="button" id="tab-btn-products" class="admin-subtab-btn active" role="tab" aria-selected="true" aria-controls="tab-panel-products" data-admin-subtab="products" data-parent-tab="stock">
+        Produtos
+      </button>
+      <button type="button" id="tab-btn-vectors" class="admin-subtab-btn" role="tab" aria-selected="false" aria-controls="tab-panel-vectors" data-admin-subtab="vectors" data-parent-tab="stock">
+        Base PDF
+        <span class="admin-tab-count" id="tab-vectors-count">{{ rag_status.total_documents }}</span>
+      </button>
+      <button type="button" id="tab-btn-restock" class="admin-subtab-btn" role="tab" aria-selected="false" aria-controls="tab-panel-restock" data-admin-subtab="restock" data-parent-tab="stock">
+        Reposição e avaliações
+      </button>
+      {% if is_store_admin %}
+      <button type="button" id="tab-btn-campaigns" class="admin-subtab-btn" role="tab" aria-selected="false" aria-controls="tab-panel-campaigns" data-admin-subtab="campaigns" data-parent-tab="stock">
+        Campanhas
+      </button>
+      {% endif %}
+    </div>
+        <button
+          type="button"
+          class="admin-tab-btn"
+          role="tab"
+          id="tab-btn-orders"
+          aria-selected="false"
+          aria-controls="tab-panel-orders"
+          data-admin-tab="orders"
+        >
+          <svg class="ax-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9.5 8h5M9.5 12h5"/></svg>
+          Pedidos
+        </button>
+        <button
+          type="button"
+          class="admin-tab-btn"
+          role="tab"
+          id="tab-btn-operations"
+          aria-selected="false"
+          aria-controls="tab-panel-operations"
+          data-admin-tab="operations"
+        >
+          <svg class="ax-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H11l-4.5 4v-4H4z"/></svg>
+          Central de Solicitações
+          <span class="admin-tab-count" id="tab-operations-count">0</span>
+        </button>
+        <button
+          type="button"
+          class="admin-tab-btn"
+          role="tab"
+          id="tab-btn-calendar"
+          aria-selected="false"
+          aria-controls="tab-panel-calendar"
+          data-admin-tab="calendar"
+        >
+          <svg class="ax-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16v14H4zM4 10.5h16M8.5 3v5M15.5 3v5"/></svg>
+          Calendário
+        </button>
+        <button
+          type="button"
+          class="admin-tab-btn"
+          role="tab"
+          id="tab-btn-settings"
+          aria-selected="false"
+          aria-controls="tab-panel-settings"
+          data-admin-tab="settings"
+        >
+          <svg class="ax-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M18 7h2M4 17h2M11 17h9"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/></svg>
+          Configurações
+        </button>
+    {# Abas de Configuracoes #}
+    <div id="settings-subtabs-bar" class="admin-subtabs-bar" role="group" aria-label="Seções de Configurações" hidden>
+      {% if can_open_settings %}
+      <button type="button" id="tab-btn-website" class="admin-subtab-btn" role="tab" aria-selected="false" aria-controls="tab-panel-website" data-admin-subtab="website" data-parent-tab="settings">
+        Personalização
+      </button>
+      {% if is_store_admin %}
+      <button type="button" id="tab-btn-integrations" class="admin-subtab-btn" role="tab" aria-selected="false" aria-controls="tab-panel-integrations" data-admin-subtab="integrations" data-parent-tab="settings">
+        Integrações
+        <span class="admin-tab-count" id="tab-integrations-count">0</span>
+      </button>
+      {% endif %}
+      <button type="button" id="tab-btn-sales-rules" class="admin-subtab-btn" role="tab" aria-selected="false" aria-controls="tab-panel-sales-rules" data-admin-subtab="sales-rules" data-parent-tab="settings">
+        Regras de venda
+      </button>
+      {% if is_store_admin %}
+      <button type="button" id="tab-btn-ai" class="admin-subtab-btn" role="tab" aria-selected="false" aria-controls="tab-panel-ai" data-admin-subtab="ai" data-parent-tab="settings">
+        IA
+      </button>
+      {% endif %}
+      {% endif %}
+      <button type="button" class="admin-subtab-btn active" role="tab" aria-selected="true" aria-controls="tab-panel-settings" data-admin-subtab="settings" data-parent-tab="settings">
+        {{ 'Segurança e sistema' if is_store_admin else 'Minha conta' }}
+      </button>
+    </div>
+      </nav>
+
+      <div class="live-status-pill" id="live-status-pill">
+        <span class="live-pulse"></span>
+        <span id="live-status-text">Sincronizado com o e-commerce</span>
+      </div>
+    </aside>
+
+    <div class="admin-content">
+
+{% include "admin/_home.html" %}
+
+{% include "admin/_products.html" %}
+
+{% include "admin/_stock.html" %}
+
+{% if can_open_settings %}
+{% include "admin/_settings_door.html" %}
+
+{% include "admin/_website.html" %}
+{% endif %}
+
+{% include "admin/_operations.html" %}
+
+{% include "admin/_integrations.html" %}
+
+{% include "admin/_security.html" %}
+{% for part in ("orders", "calendar", "restock", "campaigns", "sales_rules") + (("ai",) if is_store_admin else ()) %}{% include "admin/_" ~ part ~ ".html" %}{% endfor %}
+
+    </div>
+  </main>
+{% if is_store_admin %}{% include "admin/_assistant.html" %}
+  <dialog id="ai-dialog" class="ax-dialog" aria-labelledby="ai-dialog-title">
+    <h2 class="admin-card-title" id="ai-dialog-title"></h2>
+    <div id="ai-dialog-body"></div>
+    <div id="ai-dialog-feedback" class="ax-feedback"></div>
+  </dialog>
+{% endif %}
+  {# Aviso unico do painel: o mesmo para toda mudanca (admin/ui.js) #}
+  <dialog id="confirm-dialog" class="ax-dialog ax-confirm" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+    <form method="dialog">
+      <h2 class="admin-card-title" id="confirm-title">Deseja continuar?</h2>
+      <p id="confirm-text"></p>
+      <div class="ax-actions">
+        <button type="submit" value="no" class="admin-btn admin-btn-ghost" autofocus>Não, deixar como está</button>
+        <button type="submit" value="yes" class="admin-btn admin-btn-primary">Sim, continuar</button>
+      </div>
+    </form>
+  </dialog>
+  <script src="/static/js/admin.js?v=20261227-ax92" defer></script>
+  <script src="/static/js/admin/ui.js?v=20261227-ax86" defer></script>
+  <script src="/static/js/admin/dictation.js?v=20261225-ax38" defer></script>
+  <script src="/static/js/admin/dashboard.js?v=20261227-ax92" defer></script>
+  <script src="/static/js/admin/rag.js?v=20261227-ax92" defer></script>
+  <script src="/static/js/admin/operations.js?v=20261228-ax96" defer></script>
+  <script src="/static/js/admin/handoffs.js?v=20261227-ax91" defer></script>
+  <script src="/static/js/admin/integrations.js?v=20261227-ax92" defer></script>
+  <script src="/static/js/admin/catalog.js?v=20261228-ax97" defer></script>
+  <script src="/static/js/admin/website.js?v=20261225-ax38" defer></script>
+  <script src="/static/js/admin/site_chat.js?v=20261227-ax88" defer></script>
+  <script src="/static/js/admin/orders.js?v=20261228-ax97" defer></script>
+  <script src="/static/js/admin/store_ops.js?v=20261226-ax57" defer></script>
+  <script src="/static/js/admin/ai_models.js?v=20261228-ax96" defer></script>
+  <script src="/static/js/admin/ai.js?v=20261228-ax96" defer></script>
+  <script src="/static/js/admin/ai_live.js?v=20261228-ax96" defer></script>
+  <script src="/static/js/admin/ai_quality.js?v=20261228-ax95" defer></script>
+  <script src="/static/js/admin/ai_skills.js?v=20261225-ax38" defer></script>
+  <script src="/static/js/admin/ai_style.js?v=20261227-ax85" defer></script>
+  <script src="/static/js/admin/ai_evals.js?v=20261228-ax96" defer></script>
+  <script src="/static/js/admin/ai_pdf_evals.js?v=20261228-ax96" defer></script>
+  <script src="/static/js/admin/ai_improve.js?v=20261228-ax96" defer></script>
+  <script src="/static/js/admin/ai_texts.js?v=20261225-ax40" defer></script>
+  <script src="/static/js/admin/assistant.js?v=20261226-ax84" defer></script>
+  <script src="/static/js/admin/security.js?v=20261228-ax96" defer></script>
+  <script src="/static/js/admin/logs.js?v=20261225-ax42" defer></script>
+  <script src="/static/js/admin/whatsapp_cloud.js?v=20261227-ax86" defer></script>
+</body>
+</html>

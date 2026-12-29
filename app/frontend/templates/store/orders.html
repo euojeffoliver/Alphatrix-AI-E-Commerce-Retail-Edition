@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% set _cfg = store_cfg if store_cfg is defined and store_cfg else {} %}
+{% set _brand_name = _cfg.get('store_name', 'ALPHATRIX') %}
+{% block title %}Meus Pedidos — {{ _brand_name }}{% endblock %}
+
+{% block content %}
+{% set _payment_labels = {'pending': 'ainda não pago', 'paid': 'pago', 'failed': 'não pago', 'refunded': 'estornado', 'pay_on_pickup': 'pagar na retirada', 'simulated_paid': 'pago (simulação)'} %}
+{% set _method_labels = {'mercadopago_sandbox': 'Mercado Pago (teste)', 'mercadopago_checkout': 'Mercado Pago', 'mercadopago_pix': 'Pix pelo Mercado Pago', 'pickup_pix': 'Pix na retirada', 'pickup_card': 'Cartão na retirada', 'pickup_cash': 'Dinheiro na retirada'} %}
+<div class="container ax-page">
+  <h1 class="ax-page-title">Meus Pedidos</h1>
+  <p class="ax-page-lead">Acompanhe os pedidos da sua conta {{ _brand_name }}.</p>
+
+  {% if mp_order %}
+    <div class="alert {{ 'alert-success' if mp_result == 'success' else ('alert-error' if mp_result == 'failure' else 'alert-info') }}" style="margin-bottom:18px;">
+      {% if mp_result == 'success' %}
+        Pagamento do pedido <strong>{{ mp_order }}</strong> processado. Confira o status atualizado abaixo.
+      {% elif mp_result == 'failure' %}
+        O pagamento do pedido <strong>{{ mp_order }}</strong> não foi aprovado. Se o pedido ainda estiver pendente, você pode tentar novamente abaixo.
+      {% else %}
+        Pedido <strong>{{ mp_order }}</strong> aguardando a confirmação do pagamento.
+      {% endif %}
+    </div>
+  {% endif %}
+
+  <label class="ax-optin">
+    <input type="checkbox" id="marketing-consent"{% if accepts_reminders %} checked{% endif %} />
+    <span>Quero receber lembretes da loja pelo WhatsApp, como produto esquecido no carrinho. Você pode desmarcar quando quiser.</span>
+  </label>
+
+  <details class="panel ax-account-phone" id="account-phone">
+    <summary>WhatsApp da conta: {{ account_phone or 'nenhum' }}{% if account_phone and not account_phone_verified %}, não confirmado{% endif %}<span>{{ 'Trocar' if account_phone_verified else 'Confirmar' }}</span></summary>
+    <p>É por ele que você entra na conta e recupera o acesso se esquecer a senha.</p>
+    <form id="account-phone-form" data-verified="{{ '1' if account_phone_verified else '' }}">
+      <div class="form-group">
+        <label for="account-phone-new">{{ 'WhatsApp novo, com DDD' if account_phone_verified else 'WhatsApp com DDD' }}</label>
+        <input type="tel" id="account-phone-new" minlength="10" maxlength="20" autocomplete="tel-national" placeholder="{{ '(11) 98888-7777' if account_phone_verified or not account_phone else 'Em branco usa o número do cadastro' }}"{% if account_phone_verified or not account_phone %} required{% endif %} />
+      </div>
+      {% if account_phone_verified %}
+      <div class="form-group">
+        <label for="account-phone-password">Sua senha</label>
+        <input type="password" id="account-phone-password" required maxlength="128" autocomplete="current-password" />
+      </div>
+      {% if account_uses_app %}
+      <div class="form-group">
+        <label for="account-phone-2fa">Código do 2FA</label>
+        <input type="text" id="account-phone-2fa" required minlength="6" maxlength="24" autocomplete="one-time-code" placeholder="000000" />
+      </div>
+      {% endif %}
+      {% endif %}
+      <button type="submit" class="btn btn-primary">Enviar código</button>
+    </form>
+    <form id="account-phone-code-form" hidden>
+      <div class="form-group">
+        <label for="account-phone-code">Código que chegou no WhatsApp</label>
+        <input type="text" id="account-phone-code" required minlength="6" maxlength="7" inputmode="numeric" autocomplete="one-time-code" placeholder="000 000" />
+      </div>
+      <button type="submit" class="btn btn-primary">Confirmar</button>
+    </form>
+    <p id="account-phone-feedback" role="status"></p>
+  </details>
+
+  {% if reviewable %}
+    <section class="panel ax-review-form-wrap" aria-labelledby="review-form-title">
+      <h2 id="review-form-title">Como foi sua compra?</h2>
+      <form id="review-form" class="ax-review-form">
+        <div class="form-group">
+          <label for="review-product">Produto</label>
+          <select id="review-product">
+            {% for p in reviewable %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="review-rating">Nota</label>
+          <select id="review-rating">
+            <option value="5">5, ótimo</option><option value="4">4, bom</option><option value="3">3, regular</option><option value="2">2, ruim</option><option value="1">1, péssimo</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="review-comment">Comentário (opcional)</label>
+          <textarea id="review-comment" rows="2" maxlength="600"></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary">Enviar avaliação</button>
+      </form>
+    </section>
+  {% endif %}
+
+  {% if orders %}
+    <div style="display:flex;flex-direction:column;gap:16px;">
+      {% for order in orders %}
+        <article class="panel ax-order" id="{{ order.order_number }}">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;border-bottom:1px solid var(--border);padding-bottom:12px;margin-bottom:12px;">
+            <div>
+              <strong>Pedido {{ order.order_number }}</strong>
+              <span class="stock-badge {{ 'stock-low' if order.status == 'pending' else ('stock-out' if order.status == 'cancelled' else 'stock-ok') }}" style="margin-left:8px;">{{ order.status_label }}</span>
+            </div>
+            <div style="font-weight:800;">
+              Total: R$ {{ "%.2f"|format(order.total_amount)|replace(".", ",") }}
+            </div>
+          </div>
+          {% if order.steps and order.payment_status not in ('pending', 'failed') %}
+            <ol class="order-steps" aria-label="Andamento do pedido">
+              {% for step in order.steps %}
+                <li class="{{ 'done' if step.done }}{{ ' current' if step.current }}"{% if step.current %} aria-current="step"{% endif %}>{{ step.label }}</li>
+              {% endfor %}
+            </ol>
+          {% endif %}
+          <div style="font-size:0.88rem;color:var(--ink-muted);margin-bottom:10px;">
+            {{ 'Retirada' if order.is_pickup else 'Entrega' }}: {{ order.shipping_address }} · Pagamento: {{ 'Pagamento simulado' if order.id in simulated_ids else _method_labels.get(order.payment_method, order.payment_method) }} ({{ _payment_labels.get(order.payment_status, order.payment_status) }})
+          </div>
+          {% if order.pickup_deadline and order.payment_status == 'pay_on_pickup' and order.status in ('confirmed', 'preparing') %}
+            <p style="margin:0 0 10px;font-weight:700;">Retire e pague na loja até {{ order.pickup_deadline.strftime("%d/%m/%Y") }}.</p>
+          {% endif %}
+          <ul style="margin:0;padding-left:18px;font-size:0.9rem;">
+            {% for item in order.items %}
+              <li>{{ item.quantity }}x {{ item.product_name }}{% if not (item.product_sku or '').startswith('LISTA-') %} ({{ item.product_sku }}){% endif %} — R$ {{ "%.2f"|format(item.line_total)|replace(".", ",") }}{% if item.on_request %}, sob encomenda{% if item.request_days %}, prazo estimado: {{ item.request_days }}{% endif %}{% endif %}{% if item.request_note %}. Detalhe: {{ item.request_note }}{% endif %}</li>
+            {% endfor %}
+          </ul>
+          {% if order.payment_status in ('paid', 'pay_on_pickup', 'simulated_paid') and order.status != 'cancelled' %}
+            <a href="/pedidos/{{ order.order_number }}/comprovante" class="btn btn-outline" style="margin-top:12px;">Ver comprovante</a>
+          {% endif %}
+          {% if order.status == 'pending' and order.checkout_url %}
+            <a href="{{ order.checkout_url }}" class="btn btn-primary" style="margin-top:12px;">Pagar agora</a>
+            <a href="{{ '/pagamento/resultado/' if order.id in simulated_ids else '/checkout/mercadopago/resultado/' }}{{ order.order_number }}" class="btn btn-outline" style="margin-top:12px;">Já paguei, verificar</a>
+          {% endif %}
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="panel" style="text-align:center;">
+      <p>Você ainda não realizou pedidos.</p>
+      <a href="/" class="btn btn-primary">Explorar Catálogo</a>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

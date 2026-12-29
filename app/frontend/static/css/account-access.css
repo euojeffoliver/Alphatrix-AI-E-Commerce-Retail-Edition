@@ -1,0 +1,26 @@
+/* Entrar em etapas: mesma peca na loja e no painel */
+.aa { color: var(--ink, #0f1115); }
+.aa [hidden] { display: none !important; }
+.aa-step { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.aa-step h1 { margin: 0 0 6px; font-size: 1.5rem; line-height: 1.2; font-weight: 800; letter-spacing: -0.02em; color: inherit; outline: none; }
+.aa-step p { margin: 0 0 4px; font-size: 0.92rem; line-height: 1.5; overflow-wrap: anywhere; }
+.aa-step label { margin-top: 6px; font-size: 0.86rem; font-weight: 700; color: inherit; }
+.aa-step input { width: 100%; min-height: 48px; box-sizing: border-box; padding: 10px 14px; border: 1px solid #79828f; border-radius: 12px; background: #fff; color: #0f1115; font: inherit; font-size: 1rem; }
+.aa-step input:focus-visible, .aa-btn:focus-visible, .aa-link:focus-visible { outline: 3px solid var(--ax-accent, #ff4d00); outline-offset: 2px; }
+.aa-hint { font-size: 0.82rem !important; color: var(--ax-text-muted, #556070); }
+.aa-btn { min-height: 48px; margin-top: 10px; padding: 10px 18px; border: 1px solid var(--ax-primary, #0f1115); border-radius: 12px; background: var(--ax-primary, #0f1115); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.aa-btn.is-plain { margin-top: 2px; border-color: #b9c0ca; background: transparent; color: inherit; }
+.aa-btn:disabled { opacity: 0.55; cursor: progress; }
+.aa-link { justify-self: start; min-height: 36px; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; font-size: 0.88rem; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.aa-link:disabled { text-decoration: none; opacity: 0.7; cursor: default; }
+.aa-notice { margin: 0 0 16px; padding: 12px 14px; border-radius: 12px; background: #e8f5ec; color: #14532d; font-size: 0.9rem; font-weight: 600; }
+.aa-enroll { display: grid; gap: 10px; justify-items: center; }
+.aa-enroll ol { margin: 0; padding-left: 20px; font-size: 0.9rem; line-height: 1.5; }
+.aa-enroll img { padding: 6px; border: 1px solid #dbe2ee; border-radius: 10px; background: #fff; }
+.aa-contact { display: grid; gap: 6px; padding: 14px; border: 1px solid #dbe2ee; border-radius: 12px; font-size: 0.95rem; overflow-wrap: anywhere; }
+.aa-contact a { color: inherit; font-weight: 700; }
+.aa-dialog { width: min(360px, calc(100vw - 32px)); box-sizing: border-box; padding: 24px; border: 0; border-radius: 16px; background: #fff; color: #0f1115; text-align: center; box-shadow: 0 24px 60px rgba(15, 17, 21, 0.3); }
+.aa-dialog::backdrop { background: rgba(15, 17, 21, 0.5); }
+.aa-dialog p { margin: 0 0 8px; font-size: 1.02rem; font-weight: 700; }
+.aa-dialog form { margin: 0; }
+.aa-dialog .aa-btn { width: 100%; }

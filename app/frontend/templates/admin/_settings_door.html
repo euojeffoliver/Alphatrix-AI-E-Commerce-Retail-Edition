@@ -1,0 +1,18 @@
+    {# Porta de Configuracoes: um codigo 2FA libera todas as abas por 30 minutos #}
+    <div id="tab-panel-settings-door" class="admin-tab-panel" role="tabpanel" aria-label="Entrada de Configurações" data-tab-panel="settings-door" hidden>
+      <section class="admin-hero-bar">
+        <div>
+          <h1>Configurações</h1>
+          <p>Personalização, integrações, regras de venda e IA.</p>
+        </div>
+      </section>
+      <section class="admin-card ax-lock">
+        <h2 class="admin-card-title">Digite o código do 2FA</h2>
+        <p class="admin-card-sub">Está no seu aplicativo autenticador. As Configurações ficam liberadas por 30 minutos.</p>
+        <form id="settings-door-form" class="ax-form is-inline">
+          <label for="settings-door-code">Código de 6 dígitos <input type="text" id="settings-door-code" class="admin-input" required minlength="6" maxlength="32" autocomplete="one-time-code" placeholder="000000" /></label>
+          <button type="submit" class="admin-btn admin-btn-primary">Abrir</button>
+        </form>
+        <div id="settings-door-feedback" class="ax-feedback"></div>
+      </section>
+    </div>

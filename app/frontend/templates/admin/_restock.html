@@ -1,0 +1,24 @@
+    <div id="tab-panel-restock" class="admin-tab-panel" role="tabpanel" aria-labelledby="tab-btn-restock" data-tab-panel="restock" hidden>
+      <h1 class="ax-page-title">Reposição e avaliações</h1>
+      <div class="admin-stack">
+        <section class="admin-card">
+          <h2 class="admin-card-title">O que comprar</h2>
+          <p class="admin-card-sub">Conta feita pelas vendas dos últimos 30 dias, para cobrir mais 30 dias e manter o estoque mínimo. Na última coluna, informe em quantos dias o cliente costuma precisar de outro.</p>
+          <div id="restock-feedback" class="ax-feedback"></div>
+          <div id="restock-list"></div>
+        </section>
+        <section class="admin-card">
+          <h2 class="admin-card-title">Avaliações de produtos</h2>
+          <p class="admin-card-sub">Só quem comprou e recebeu pode avaliar. Nada aparece na loja antes de você publicar.</p>
+          <label class="ax-inline" for="reviews-filter">Mostrar
+            <select id="reviews-filter" class="admin-input">
+              <option value="pending">Esperando você</option>
+              <option value="approved">Publicadas</option>
+              <option value="rejected">Não publicadas</option>
+            </select>
+          </label>
+          <div id="reviews-feedback" class="ax-feedback"></div>
+          <div id="reviews-list"></div>
+        </section>
+      </div>
+    </div>

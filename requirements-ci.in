@@ -1,0 +1,5 @@
+# Ferramentas de seguranca do CI. Nao entram na loja.
+#   uv pip compile requirements-ci.in --universal --python-version 3.12 --generate-hashes -o requirements-ci.txt
+bandit==1.9.4
+pip-audit==2.10.1
+zizmor==1.33.1

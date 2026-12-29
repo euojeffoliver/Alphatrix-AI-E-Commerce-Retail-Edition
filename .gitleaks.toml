@@ -1,0 +1,20 @@
+# Usa todas as regras do Gitleaks. Abaixo, so alarmes falsos ja conferidos, pelo valor exato.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Campo vazio no arquivo de exemplo: o Gitleaks le o nome da linha seguinte como se fosse a chave"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''(^|/)\.env(\.prod)?\.example$''']
+regexes = ['''^[A-Z][A-Z0-9_]*=[0-9.]*$''']
+
+[[allowlists]]
+description = "Frases inventadas nos testes"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''(^|/)tests/''']
+regexes = [
+  '''^(pg-concurrency-test|phase6-observability)-secret-key-at-least-32-chars$''',
+  '''^outra-instalacao-com-outro-segredo-123456$''',
+]

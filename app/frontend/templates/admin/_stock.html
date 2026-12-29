@@ -1,0 +1,174 @@
+    {# Estoque #}
+    <div id="tab-panel-vectors" class="admin-tab-panel" role="tabpanel" aria-labelledby="tab-btn-vectors" data-tab-panel="vectors" hidden>
+      <section class="admin-hero-bar">
+        <div>
+          <h1>Base de Estoque (PDF) &amp; Sincronização</h1>
+          <p>Envie aqui a lista com o estoque inteiro da loja. É por ela que a IA sabe responder sobre produtos que não estão na vitrine. O saldo é o do dia da lista, então a IA informa sempre <strong>1 unidade a menos</strong> (10 no arquivo, 9 para o cliente).</p>
+        </div>
+        <button type="button" id="admin-refresh-all" class="admin-btn admin-btn-primary">
+          Sincronizar Informações
+        </button>
+      </section>
+
+      <section class="kpi-grid">
+        <div class="kpi-card">
+          <div>
+            <small>Documentos Importados</small>
+            <div class="kpi-value" id="kpi-docs">{{ rag_status.indexed_documents }} / {{ rag_status.total_documents }}</div>
+          </div>
+        </div>
+
+        <div class="kpi-card">
+          <div>
+            <small>Registros na Base</small>
+            <div class="kpi-value" id="kpi-vectors">{{ rag_status.indexed_vectors }}</div>
+          </div>
+        </div>
+
+        <div class="kpi-card">
+          <div>
+            <small>Última Atualização</small>
+            <div class="kpi-value" id="kpi-last-updated" style="font-size:1.02rem;">
+              {% if rag_status.last_updated_at %}{{ rag_status.last_updated_at.strftime('%d/%m/%Y %H:%M') }}{% else %}Aguardando importação{% endif %}
+            </div>
+          </div>
+        </div>
+
+        <div class="kpi-card">
+          <div>
+            <small>Status da Base de Dados</small>
+            <div class="kpi-value" id="kpi-index-state" style="font-size:1.15rem;">
+              {% if rag_status.vector_store_exists %}Atualizada{% else %}Pronta para importar{% endif %}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div
+        id="rag-api-key-alert"
+        {% if rag_status.gemini_api_key_configured %}hidden{% endif %}
+        style="margin-bottom:18px;padding:14px 18px;border-radius:12px;border:1px solid #fecaca;background:#fef2f2;color:#991b1b;font-weight:700;font-size:0.92rem;"
+      >
+        Conecte a chave do Google em Configurações > IA para importar documentos e atualizar consultas inteligentes.
+      </div>
+
+      {# Consulta rapida e ajuste de estoque do catalogo #}
+      <section class="admin-card">
+        <h2 class="admin-card-title">Consultar Produtos e Estoque</h2>
+        <p class="admin-card-sub">Pesquise rapidamente por nome ou código para conferir preços e atualizar quantidades disponíveis.</p>
+        <form id="stock-search-form" class="stock-search-bar">
+          <input type="search" id="stock-search-query" class="admin-input" style="flex:1;min-width:220px;" placeholder="Digite o nome ou SKU do produto..." />
+          <button type="submit" class="admin-btn admin-btn-primary">Consultar Estoque</button>
+        </form>
+        <div style="overflow-x:auto;">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>SKU</th>
+                <th>Produto</th>
+                <th>Preço Oficial</th>
+                <th>Quantidade</th>
+                <th>Atualizar Saldo</th>
+              </tr>
+            </thead>
+            <tbody id="stock-search-tbody">
+              <tr><td colspan="5" style="color:var(--muted);">Carregando produtos em estoque...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div id="stock-adjust-feedback" style="margin-top:8px;font-size:0.84rem;font-weight:700;"></div>
+      </section>
+
+      {# Envio de documentos #}
+      <section class="admin-card">
+        <h2 class="admin-card-title">Importar Estoque e Documentos (PDF)</h2>
+        <p class="admin-card-sub">
+          Para a IA ler o saldo certo, a lista precisa ter as colunas nome, quantidade e preço. Regras de troca, garantia e manuais entram em Políticas &amp; Regras. O horário e o endereço da loja ficam em Configurações, Personalização.
+        </p>
+
+        <form id="pdf-upload-form">
+          <input type="file" id="pdf-file" accept=".pdf,application/pdf" hidden required />
+
+          <div id="pdf-dropzone" class="upload-dropzone" role="button" tabindex="0" aria-label="Área para enviar documento PDF">
+            <strong>Arraste seu arquivo PDF aqui ou clique para selecionar</strong>
+            <span>Aceita catálogos, tabelas de estoque, manuais e políticas da loja (PDF até 10 MB)</span>
+            <div id="pdf-selected-badge" style="display:none;" class="upload-selected-file"></div>
+          </div>
+
+          <div class="upload-controls-row">
+            <div class="upload-options">
+              <select id="pdf-category" class="admin-select" style="width:auto;min-width:220px;">
+                <option value="catalogo">Estoque &amp; Catálogo</option>
+                <option value="politicas">Políticas &amp; Regras</option>
+              </select>
+
+              <select id="pdf-replaces" class="admin-select" style="width:auto;min-width:220px;max-width:100%;" aria-label="O que fazer com a lista de estoque anterior" hidden></select>
+            </div>
+
+            <button type="submit" class="admin-btn admin-btn-primary" id="pdf-upload-btn" style="padding:12px 24px;">
+              Importar PDF
+            </button>
+          </div>
+
+          <div id="pdf-upload-feedback" style="margin-top:14px;font-size:0.88rem;font-weight:700;"></div>
+        </form>
+      </section>
+
+      {# Lista de arquivos importados #}
+      <section class="admin-card">
+        <h2 class="admin-card-title">Arquivos &amp; Tabelas Importadas</h2>
+        <p class="admin-card-sub">Acompanhe os documentos sincronizados, faça nova leitura ou remova arquivos antigos.</p>
+
+        <div style="overflow-x:auto;">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Arquivo</th>
+                <th>Categoria</th>
+                <th>Conteúdo</th>
+                <th>Status</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody id="documents-tbody">
+              <tr><td colspan="5" style="color:var(--muted);">Carregando arquivos...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {# Consulta na base #}
+      <section class="admin-card">
+        <h2 class="admin-card-title">Consultar Informações da Base</h2>
+        <p class="admin-card-sub">Digite uma dúvida para conferir rapidamente o que está registrado nos documentos importados.</p>
+
+        <form id="rag-test-form" style="display:flex;flex-direction:column;gap:12px;">
+          <textarea
+            id="rag-question"
+            rows="2"
+            class="admin-textarea"
+            placeholder="Ex.: Qual o prazo de troca ou disponibilidade informada no catálogo?"
+            required
+          ></textarea>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;">
+            <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;">
+              <select id="rag-category-filter" class="admin-select" style="width:auto;min-width:190px;">
+                <option value="">Todas as categorias</option>
+                <option value="catalogo">Estoque &amp; Catálogo</option>
+                <option value="politicas">Políticas &amp; Regras</option>
+              </select>
+              <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.82rem;color:var(--muted);">
+                <input type="checkbox" id="rag-structured" />
+                Detalhar resposta em formato técnico
+              </label>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button type="button" class="admin-btn admin-btn-ghost" id="rag-search-only-btn">Buscar Trechos</button>
+              <button type="submit" class="admin-btn admin-btn-primary" id="rag-query-btn">Consultar Base</button>
+            </div>
+          </div>
+        </form>
+        <div id="rag-console-output"></div>
+      </section>
+
+    </div>

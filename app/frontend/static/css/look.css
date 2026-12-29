@@ -1,0 +1,140 @@
+/* Aparencia comum da loja, do painel e das telas de entrada: titulos finos, fundo de estudio, linhas e botoes.
+   E o ultimo CSS carregado em todas elas. As cores vem do tema salvo em Configuracoes > Website. */
+
+:root {
+  --font-display: "SF Pro Display", "Inter", "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --hair: color-mix(in srgb, var(--ax-text, #0f1115) 13%, transparent);
+  --hair-strong: color-mix(in srgb, var(--ax-text, #0f1115) 26%, transparent);
+}
+
+/* Fundo de estudio: luz de um lado e a cor do tema do outro, como no palco dos produtos */
+.ax-body,
+body.admin-body {
+  background:
+    radial-gradient(900px 620px at 100% 0, color-mix(in srgb, var(--ax-hero-bg, var(--ax-accent, #ff4d00)) 15%, transparent), transparent),
+    linear-gradient(180deg, color-mix(in srgb, var(--ax-bg, #eceff4) 72%, #ffffff), var(--ax-bg, #eceff4) 620px)
+    var(--ax-bg, #eceff4);
+  background-repeat: no-repeat;
+}
+
+/* Titulos: a mesma letra fina do nome gigante */
+.ax-page-title,
+.ax-page-title.ax-page-title {
+  margin: 0 0 8px;
+  color: var(--ax-text, #0f1115);
+  font-family: var(--font-display);
+  font-size: clamp(2.1rem, 4.6vw, 3.6rem);
+  font-weight: 400;
+  letter-spacing: -0.035em;
+  line-height: 1.04;
+  text-wrap: balance;
+}
+.ax-page-lead { max-width: 62ch; margin: 0 0 28px; color: var(--ax-text-muted, #556070); }
+.ax-block-title { margin: 0 0 12px; color: var(--ax-text, #0f1115); font-size: 1.06rem; font-weight: 600; letter-spacing: -0.01em; }
+
+body.admin-body .ax-page-title { margin-bottom: 20px; }
+
+/* Botoes: a cor sobe por dentro ao passar o mouse, como o "Adicionar" da vitrine */
+/* ":where" nao tem peso: um botao que ja e fixo na tela, como o do assistente, continua onde esta */
+:where(.btn, .admin-btn, .aa-btn) { position: relative; isolation: isolate; overflow: hidden; }
+.btn,
+.admin-btn,
+.aa-btn { border-radius: 10px; font-weight: 600; transition: color 0.3s ease, border-color 0.3s ease; }
+.btn::after { display: none; }
+.btn::before,
+.admin-btn:not(.admin-btn-danger)::before,
+.aa-btn::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  background: var(--ax-accent, #ff4d00);
+  transform: translateY(102%);
+  transition: transform 0.45s var(--ease-out);
+}
+@media (hover: hover) {
+  .btn:not(:disabled):hover,
+  .admin-btn:not(.admin-btn-danger):not(:disabled):hover,
+  .aa-btn:not(:disabled):hover { border-color: var(--ax-accent, #ff4d00); color: var(--ax-accent-contrast, #ffffff); }
+  .btn:not(:disabled):hover::before,
+  .admin-btn:not(.admin-btn-danger):not(:disabled):hover::before,
+  .aa-btn:not(:disabled):hover::before { transform: none; }
+}
+
+/* Tela de entrada, da loja e do painel: o cartao flutua sobre o nome gigante da marca */
+.ax-gate {
+  position: relative;
+  container-type: inline-size;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 32px 20px;
+}
+.ax-gate-word {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(180deg, var(--ax-text, #0f1115) 42%, color-mix(in srgb, var(--ax-text, #0f1115) 12%, transparent) 58%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-family: var(--font-display);
+  font-size: min(calc(140cqw / var(--n)), 44svh);
+  font-weight: 300;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+  animation: ax-gate-word 1.4s var(--ease-out) both;
+}
+.ax-gate-card {
+  position: relative;
+  width: min(430px, 100%);
+  padding: 34px 32px;
+  border: 1px solid color-mix(in srgb, #ffffff 70%, transparent);
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--ax-surface, #ffffff) 90%, transparent);
+  backdrop-filter: blur(26px) saturate(1.3);
+  -webkit-backdrop-filter: blur(26px) saturate(1.3);
+  box-shadow: 0 50px 90px -46px color-mix(in srgb, var(--ax-text, #0f1115) 62%, transparent);
+  animation: ax-gate-card 1s 0.12s var(--ease-out) both;
+}
+.ax-gate-store { min-height: max(620px, calc(100svh - var(--head-h, 72px) - 126px)); }
+.ax-gate-panel { min-height: 100svh; }
+.ax-gate-panel .admin-brand { display: flex; gap: 12px; margin-bottom: 26px; padding-bottom: 20px; border-bottom: 1px solid var(--hair); }
+.ax-gate-panel .admin-brand-img { max-width: 120px; max-height: 44px; object-fit: contain; }
+.ax-gate-brand { display: grid; }
+.ax-gate-foot { display: flex; justify-content: space-between; gap: 16px; margin: 22px 0 0; padding-top: 16px; border-top: 1px solid var(--hair); color: var(--ax-text-muted, #556070); font-size: 0.8rem; }
+.ax-gate-foot a { flex: none; color: var(--ax-text, #0f1115); font-weight: 600; }
+.ax-gate .aa-step h1 { font-family: var(--font-display); font-size: 2.1rem; font-weight: 400; letter-spacing: -0.035em; }
+.ax-gate .aa-step input { border-color: color-mix(in srgb, var(--ax-text, #0f1115) 48%, transparent); border-radius: 10px; }
+
+@keyframes ax-gate-word { from { opacity: 0; letter-spacing: 0.08em; filter: blur(12px); } }
+@keyframes ax-gate-card { from { opacity: 0; transform: translateY(46px) rotate(-1.6deg); } }
+
+@media (max-width: 780px) {
+  .ax-gate { align-items: start; padding: 104px 16px 40px; }
+  .ax-gate-word { align-items: start; padding-top: 40px; background: linear-gradient(180deg, var(--ax-text, #0f1115) 40px, color-mix(in srgb, var(--ax-text, #0f1115) 12%, transparent) 130px); -webkit-background-clip: text; background-clip: text; font-size: calc(150cqw / var(--n)); }
+  .ax-gate-card { padding: 28px 22px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ax-gate-word, .ax-gate-card { animation: none; }
+  .btn::before, .admin-btn::before, .aa-btn::before { transition: none; }
+}
+
+.wa-bubble.wa-typing { color: var(--ax-text-muted, #556070); font-style: italic; }
+
+/* Chat do site desligado: some tudo que so serve para abrir ele */
+.is-chat-off :is(.needs-chat, .js-open-assistant, .js-reserve-via-ai, .js-ask-downsell) { display: none !important; }
+
+/* Entregador, equipe e comprovante */
+.courier-page h1,
+.receipt h1 { font-family: var(--font-display); font-size: clamp(1.7rem, 7vw, 2.3rem); font-weight: 400; line-height: 1.1; letter-spacing: -0.035em; overflow-wrap: anywhere; }
+.courier-page .panel h2 { font-size: 1rem; font-weight: 600; letter-spacing: -0.01em; }
+.courier-page .panel > h2:first-child { margin-top: 0; }
+.receipt-number { font-size: 1.05rem; font-weight: 600; }

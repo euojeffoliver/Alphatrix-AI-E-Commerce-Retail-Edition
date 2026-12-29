@@ -1,0 +1,126 @@
+    <div id="tab-panel-sales-rules" class="admin-tab-panel" role="tabpanel" aria-labelledby="tab-btn-sales-rules" data-tab-panel="sales-rules" hidden>
+      <section class="admin-hero-bar">
+        <div>
+          <h1>Regras de venda</h1>
+          <p>Descontos, entrega, prazo de reserva e mensagens ao cliente.</p>
+        </div>
+        {{ settings_lock() }}
+      </section>
+      <div class="ax-tabs" role="tablist" aria-label="Regras" data-ax-tabs="regras">
+        <button type="button" role="tab" id="axt-regras-cupons" data-ax-tab="cupons" aria-controls="axv-regras-cupons" aria-selected="true" tabindex="0">Cupons</button>
+        <button type="button" role="tab" id="axt-regras-frete" data-ax-tab="frete" aria-controls="axv-regras-frete" aria-selected="false" tabindex="-1">Frete</button>
+        <button type="button" role="tab" id="axt-regras-reservas" data-ax-tab="reservas" aria-controls="axv-regras-reservas" aria-selected="false" tabindex="-1">Reservas</button>
+        <button type="button" role="tab" id="axt-regras-lembretes" data-ax-tab="lembretes" aria-controls="axv-regras-lembretes" aria-selected="false" tabindex="-1">Mensagens</button>
+      </div>
+      <div role="tabpanel" id="axv-regras-cupons" data-ax-view="regras:cupons" aria-labelledby="axt-regras-cupons">
+        <section class="admin-card">
+          <h2 class="admin-card-title">Cupons de desconto</h2>
+          <p class="admin-card-sub">O desconto vale sobre os produtos, não sobre o frete. Contas com o mesmo WhatsApp contam como um cliente só. Quando o cupom tem limite de usos por cliente, é preciso confirmar o WhatsApp para usar, então deixe o WhatsApp da loja conectado.</p>
+          <div id="coupon-feedback" class="ax-feedback"></div>
+          <div id="coupons-list"></div>
+          <details class="ax-details ax-row" id="coupon-form-box">
+            <summary>Criar cupom</summary>
+          <form id="coupon-form" data-confirm="O cupom começa a valer agora para os clientes." class="ax-form is-inline">
+            <label for="coupon-code">Código <input type="text" id="coupon-code" class="admin-input" minlength="3" maxlength="32" pattern="[A-Za-z0-9_\-]+" required /></label>
+            <label for="coupon-kind">Tipo
+              <select id="coupon-kind" class="admin-input"><option value="percent">Porcentagem</option><option value="fixed">Valor em reais</option></select>
+            </label>
+            <label for="coupon-value">Desconto <input type="text" inputmode="decimal" id="coupon-value" class="admin-input" required /></label>
+            <label for="coupon-min">Compra mínima <input type="text" inputmode="decimal" id="coupon-min" class="admin-input" placeholder="Sem mínimo" /></label>
+            <label for="coupon-per-customer">Usos por cliente <input type="number" min="1" max="1000" id="coupon-per-customer" class="admin-input" value="1" placeholder="Sem limite" /></label>
+            <label for="coupon-uses">Limite total de usos <input type="number" min="1" id="coupon-uses" class="admin-input" placeholder="Sem limite" /></label>
+            <label for="coupon-expires">Vale até <input type="date" id="coupon-expires" class="admin-input" /></label>
+            <button type="submit" class="admin-btn admin-btn-primary">Criar cupom</button>
+          </form>
+          </details>
+        </section>
+      </div>
+      <div role="tabpanel" id="axv-regras-frete" data-ax-view="regras:frete" aria-labelledby="axt-regras-frete" hidden>
+        <section class="admin-card">
+          <h2 class="admin-card-title">Frete por CEP</h2>
+          <p class="admin-card-sub">Depois da primeira faixa, a loja só entrega nos CEPs cadastrados. Se duas faixas servirem, vale a menor.</p>
+          <div id="zone-feedback" class="ax-feedback"></div>
+          <div id="zones-list"></div>
+          <details class="ax-details ax-row" id="zone-form-box">
+            <summary>Criar faixa de CEP</summary>
+          <form id="zone-form" data-confirm="Os clientes desta faixa de CEP passam a pagar este frete." class="ax-form is-inline">
+            <label for="zone-name">Região <input type="text" id="zone-name" class="admin-input" minlength="2" maxlength="80" required /></label>
+            <label for="zone-start">CEP inicial <input type="text" inputmode="numeric" id="zone-start" class="admin-input" placeholder="01000-000" maxlength="9" required /></label>
+            <label for="zone-end">CEP final <input type="text" inputmode="numeric" id="zone-end" class="admin-input" placeholder="01999-999" maxlength="9" required /></label>
+            <label for="zone-fee">Frete (R$) <input type="text" inputmode="decimal" id="zone-fee" class="admin-input" required /></label>
+            <label for="zone-free">Grátis a partir de (R$) <input type="text" inputmode="decimal" id="zone-free" class="admin-input" placeholder="Nunca" /></label>
+            <button type="submit" class="admin-btn admin-btn-primary">Criar faixa</button>
+          </form>
+          </details>
+        </section>
+      </div>
+      <div role="tabpanel" id="axv-regras-reservas" data-ax-view="regras:reservas" aria-labelledby="axt-regras-reservas" hidden>
+        <section class="admin-card">
+          <div class="integration-head">
+            <div>
+              <h2 class="admin-card-title">Reserva para receber em casa</h2>
+              <p class="admin-card-sub">Quantos minutos o produto fica separado esperando o pagamento pelo site. Depois disso, volta ao estoque.</p>
+            </div>
+          </div>
+          <form id="reservation-timeout-form" data-confirm="As próximas reservas seguem este prazo." class="ax-form is-inline">
+            <label for="reservation-ttl-minutes-input">Minutos <input
+              type="number"
+              id="reservation-ttl-minutes-input"
+              class="admin-input"
+              min="1"
+              max="1440"
+              step="1"
+              value="{{ store_cfg.get('reservation_ttl_minutes', 30) }}"
+              required
+            /></label>
+            <button type="submit" id="reservation-ttl-save-btn" class="admin-btn admin-btn-primary">Salvar prazo</button>
+          </form>
+          <div id="reservation-ttl-feedback" style="margin-top:8px;font-size:0.85rem;font-weight:700;"></div>
+        </section>
+        <section class="admin-card">
+          <h2 class="admin-card-title">Retirar e pagar na loja</h2>
+          <p class="admin-card-sub">Quantos dias o cliente tem para buscar e pagar na loja. Vale para o pedido do site e para a reserva feita na conversa. No pedido, o prazo recomeça quando você avisa que está pronto. Depois disso, o produto volta ao estoque e o cliente é avisado.</p>
+          <p class="admin-card-sub">O limite por cliente evita que uma pessoa prenda o estoque sem pagar. Quem chega ao limite só faz outro depois de retirar um, ou se a loja cancelar.</p>
+          <form id="pickup-deadline-form" data-confirm="Os próximos pedidos e reservas para retirada seguem este prazo e este limite." class="ax-form is-inline">
+            <label for="pickup-deadline-days">Dias <input type="number" id="pickup-deadline-days" class="admin-input" min="1" max="60" required /></label>
+            <label for="pickup-max-open">Pedidos e reservas por cliente <input type="number" id="pickup-max-open" class="admin-input" min="1" max="50" required /></label>
+            <button type="submit" class="admin-btn admin-btn-primary">Salvar</button>
+          </form>
+          <div id="pickup-deadline-feedback" class="ax-feedback"></div>
+        </section>
+      </div>
+      <div role="tabpanel" id="axv-regras-lembretes" data-ax-view="regras:lembretes" aria-labelledby="axt-regras-lembretes" hidden>
+        <section class="admin-card">
+          <h2 class="admin-card-title">Pausa da IA no atendimento humano</h2>
+          <p class="admin-card-sub">Quando o cliente pede uma pessoa no WhatsApp, a IA para de responder só para ele. O tempo recomeça a cada resposta da equipe pelo celular da loja, na conexão por QR Code. A IA volta antes se você marcar o atendimento como resolvido. Escolha de 2 a 12 horas.</p>
+          <form id="human-pause-form" data-confirm="Muda por quanto tempo a IA espera a equipe, também nos atendimentos já abertos." class="ax-form is-inline">
+            <label for="human-pause-hours">Horas <input type="number" id="human-pause-hours" class="admin-input" min="2" max="12" required /></label>
+            <button type="submit" class="admin-btn admin-btn-primary">Salvar tempo</button>
+          </form>
+          <div id="human-pause-feedback" class="ax-feedback"></div>
+        </section>
+        <section class="admin-card">
+          <h2 class="admin-card-title">Mensagens do pedido</h2>
+          <p class="admin-card-sub">A confirmação da compra sai sempre, com o link para o cliente acompanhar o pedido. Na retirada, o aviso de pedido pronto também. As outras são opcionais.</p>
+          <form id="order-notices-form" data-confirm="Muda quais mensagens do pedido os clientes recebem." class="ax-form">
+            <label class="ax-check"><input type="checkbox" id="order-notice-shipped" /> Avisar quando o pedido sair para entrega</label>
+            <label class="ax-check"><input type="checkbox" id="order-notice-delivered" /> Avisar quando o pedido for entregue ou retirado</label>
+            <button type="submit" class="admin-btn admin-btn-primary">Salvar mensagens</button>
+          </form>
+          <div id="order-notices-feedback" class="ax-feedback"></div>
+        </section>
+        <section class="admin-card">
+          <h2 class="admin-card-title">Lembretes automáticos</h2>
+          <p class="admin-card-sub">Saem pelo WhatsApp da loja. Carrinho e recompra só vão para quem marcou que aceita, e param quando o cliente responde SAIR.</p>
+          <form id="reminders-form" data-confirm="Muda quais lembretes automáticos saem pelo WhatsApp." class="ax-form">
+            <label class="ax-check"><input type="checkbox" id="reminder-payment_reminder" /> Lembrar uma vez quem gerou o Pix e não pagou</label>
+            <label class="ax-check"><input type="checkbox" id="reminder-abandoned_cart" /> Lembrar carrinho abandonado</label>
+            <label class="ax-inline" for="reminder-hours">Depois de <input type="number" id="reminder-hours" class="admin-input" min="1" max="120" required /> horas</label>
+            <label class="ax-check"><input type="checkbox" id="reminder-repurchase" /> Lembrar de repor um produto que deve estar acabando</label>
+            <label class="ax-check"><input type="checkbox" id="reminder-low_stock_alert" /> Avisar o setor de compras quando o estoque ficar baixo</label>
+            <button type="submit" class="admin-btn admin-btn-primary">Salvar lembretes</button>
+          </form>
+          <div id="reminders-feedback" class="ax-feedback"></div>
+        </section>
+      </div>
+    </div>

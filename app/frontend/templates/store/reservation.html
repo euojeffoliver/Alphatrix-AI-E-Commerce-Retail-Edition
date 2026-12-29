@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+{% set _cfg = store_cfg if store_cfg is defined and store_cfg else {} %}
+{% set _brand_name = _cfg.get('store_name', 'ALPHATRIX') %}
+{% block title %}Sua reserva — {{ _brand_name }}{% endblock %}
+
+{% block content %}
+<div class="container ax-page">
+  <h1 class="ax-page-title">Sua reserva</h1>
+  <p class="ax-page-lead">
+    Consulte pelo código, sem precisar de login. Para receber em casa e pagar pelo site, entre ou crie sua conta.
+  </p>
+
+  <form method="get" action="/reservas" class="panel" style="max-width:640px;margin-bottom:24px;">
+    <div class="form-group" style="display:flex;gap:10px;flex-wrap:wrap;margin:0;">
+      <input
+        type="text"
+        name="code"
+        aria-label="Código da reserva"
+        value="{{ search_code or '' }}"
+        placeholder="Código da reserva (ex.: RES-20261216-XXXXXX)"
+        style="flex:1;min-width:220px;"
+      />
+      <button type="submit" class="btn btn-primary">Consultar</button>
+    </div>
+  </form>
+
+  {% if searched and not reservation %}
+    <div class="panel" style="max-width:640px;">
+      <div class="alert alert-error" style="margin-bottom:0;">
+        Reserva não encontrada. Confira o código, que começa com RES-, e tente de novo.
+      </div>
+    </div>
+  {% elif reservation %}
+    <div id="resv-feedback" style="max-width:720px;"></div>
+    <div class="two-col" style="max-width:920px;">
+      <section class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+          <h2 style="margin:0;color:var(--ax-blue);font-size:1.25rem;">{{ reservation.reservation_code }}</h2>
+          {% if reservation.status == 'active' %}
+            <span class="stock-badge stock-ok">Reserva ativa</span>
+          {% elif reservation.status == 'expired' %}
+            <span class="stock-badge" style="background:#fee2e2;color:#991b1b;">Venceu e voltou ao estoque</span>
+          {% elif reservation.status == 'completed' %}
+            <span class="stock-badge stock-ok">Concluída</span>
+          {% elif reservation.status == 'converted' %}
+            <span class="stock-badge" style="background:#fef3c7;color:#92400e;">Pagamento em andamento</span>
+          {% else %}
+            <span class="stock-badge">{{ reservation.status }}</span>
+          {% endif %}
+        </div>
+
+        <p style="margin:0 0 8px;"><strong>Produto:</strong> {{ reservation.quantity }}x {{ reservation.product_name }}{% if not (reservation.product_sku or '').startswith('LISTA-') %} ({{ reservation.product_sku }}){% endif %}</p>
+        <p style="margin:0 0 8px;"><strong>Total:</strong> R$ {{ reservation.total_amount|replace('.', ',') }}</p>
+        {% if reservation.customer_name %}
+          <p style="margin:0 0 8px;"><strong>Cliente:</strong> {{ reservation.customer_name }} {% if reservation.customer_phone %}({{ reservation.customer_phone }}){% endif %}</p>
+        {% endif %}
+
+        {% if reservation.status == 'active' and reservation.fulfillment == 'pickup' %}
+          <div class="alert alert-info" style="margin-top:14px;">
+            <strong>Retire e pague na loja até {{ reservation.pickup_until }}.</strong>
+            {% if reservation.pickup_address %}<div style="margin-top:6px;">{{ reservation.pickup_address }}</div>{% endif %}
+            <div style="font-size:0.84rem;margin-top:6px;">
+              Leve o código {{ reservation.reservation_code }}. Depois desse dia, o produto volta ao estoque.
+            </div>
+          </div>
+          <p style="margin:12px 0 0;">Prefere receber em casa? Peça a troca na mesma conversa em que você reservou.</p>
+        {% elif reservation.status == 'active' %}
+          <div class="alert alert-info" style="margin-top:14px;">
+            <div>
+              <strong>Tempo restante para pagamento:</strong>
+              <span
+                id="resv-countdown-label"
+                data-resv-expires-at="{{ reservation.expires_at or '' }}"
+                data-resv-remaining="{{ reservation.remaining_seconds or 0 }}"
+              >{{ reservation.remaining_minutes }} min</span>
+              (até {{ reservation.expires_at_brasilia }}).
+            </div>
+            <div style="font-size:0.84rem;margin-top:6px;">
+              Sem o pagamento nesse prazo, o produto volta ao estoque.
+            </div>
+          </div>
+
+          {% if not current_user %}
+            <div style="margin-top:16px;">
+              <p style="margin:0 0 12px;font-weight:700;color:var(--ink);">
+                Para informar o endereço e pagar, entre na sua conta ou crie um cadastro:
+              </p>
+              <a
+                href="/login?next=/reservas/{{ reservation.reservation_code }}"
+                class="btn btn-primary"
+                id="resv-login-cta"
+              >
+                Entrar ou criar conta
+              </a>
+            </div>
+          {% else %}
+            <form
+              id="resv-pay-form"
+              data-reservation-code="{{ reservation.reservation_code }}"
+              data-mp-payment-method="{{ 'mercadopago_sandbox' if (mp_checkout and mp_checkout.sandbox_enabled) else 'mercadopago_checkout' }}"
+              style="margin-top:16px;"
+            >
+              {% if not mp_checkout or not mp_checkout.ready %}
+                <div class="alert alert-error">
+                  O pagamento online ainda não está disponível nesta loja.
+                </div>
+              {% endif %}
+              <div class="form-group">
+                <label for="resv_customer_name">Confirmar nome completo</label>
+                <input
+                  type="text"
+                  id="resv_customer_name"
+                  value="{{ reservation.customer_name or current_user.full_name }}"
+                  minlength="2"
+                  required
+                />
+              </div>
+              <div class="form-group">
+                <label for="resv_customer_phone">Telefone / WhatsApp com DDD</label>
+                <input
+                  type="tel"
+                  id="resv_customer_phone"
+                  value="{{ reservation.customer_phone or '' }}"
+                  placeholder="Ex.: 11999998888"
+                />
+              </div>
+              <div class="form-group">
+                {% if shipping_by_cep %}
+                <label for="resv_shipping_cep">CEP</label>
+                <input type="text" id="resv_shipping_cep" inputmode="numeric" autocomplete="postal-code" maxlength="9" placeholder="00000-000" required style="margin-bottom:12px;" />
+                {% endif %}
+                <label for="resv_shipping_address">Endereço completo de entrega</label>
+                <textarea id="resv_shipping_address" rows="2" minlength="8" maxlength="500" required placeholder="Rua, número, bairro, cidade - UF, CEP">{{ default_address or '' }}</textarea>
+              </div>
+              <div id="resv-quote" class="form-group" aria-live="polite"></div>
+              <button
+                type="submit"
+                class="btn btn-primary"
+                id="resv-pay-mp-btn"
+                style="width:100%;"
+                {% if not mp_checkout or not mp_checkout.ready %}disabled{% endif %}
+              >
+                {% if mp_checkout and mp_checkout.simulated %}Pagar agora (simulação){% else %}Pagar com Mercado Pago{% if mp_checkout and mp_checkout.sandbox_enabled %} (teste){% endif %}{% endif %}
+              </button>
+            </form>
+          {% endif %}
+        {% elif reservation.status == 'expired' %}
+          <div class="alert alert-error" style="margin-top:14px;">
+            {% if reservation.fulfillment == 'pickup' %}O prazo para retirar terminou, e o produto voltou ao estoque.{% else %}O prazo terminou sem o pagamento, e o produto voltou ao estoque.{% endif %}
+          </div>
+          {% if (reservation.product_slug or '').startswith('lista-') %}<a href="/" class="btn btn-primary">Voltar para a loja</a>{% else %}<a href="/produto/{{ reservation.product_slug or reservation.product_id }}" class="btn btn-primary">Ver Produto Novamente</a>{% endif %}
+        {% elif reservation.status == 'completed' %}
+          <div class="alert alert-success" style="margin-top:14px;">
+            {% if reservation.fulfillment == 'pickup' %}Pago e retirado na loja.{% else %}Pagamento confirmado.{% endif %}{% if reservation.order_number %} Pedido <strong>{{ reservation.order_number }}</strong>.{% endif %}
+          </div>
+          {% if current_user %}<a href="/pedidos" class="btn btn-primary">Ver meus pedidos</a>{% endif %}
+        {% elif reservation.status == 'converted' %}
+          <div class="alert alert-info" style="margin-top:14px;">
+            Pedido <strong>{{ reservation.order_number or '' }}</strong> criado e aguardando finalização do pagamento online.
+          </div>
+          {% if current_user and reservation.order_number %}
+            <a href="{{ reservation.checkout_url or ('/pagamento-simulado/' ~ reservation.order_number) }}" class="btn btn-primary">Continuar Pagamento</a>
+          {% else %}
+            <a href="/login?next=/reservas/{{ reservation.reservation_code }}" class="btn btn-primary">Entrar para Continuar Pagamento</a>
+          {% endif %}
+        {% endif %}
+      </section>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

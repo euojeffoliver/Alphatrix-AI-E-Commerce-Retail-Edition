@@ -1,0 +1,31 @@
+{# Cores do tema salvo em Configuracoes > Website. Loja, painel, login e links de pedido leem daqui. Pede _tokens; _campaign so existe na loja. #}
+  <style>
+    :root {
+      --ax-blue: {{ _tokens.get('primary_color', '#0f1115') }};
+      --ax-blue-mid: {{ _tokens.get('secondary_color', '#252932') }};
+      --ax-yellow: {{ _tokens.get('accent_color', '#ff4d00') }};
+      --ax-yellow-deep: {{ _tokens.get('accent_hover_color', _tokens.get('accent_color', '#d94100')) }};
+      --ax-orange: {{ _tokens.get('accent_color', '#ff4d00') }};
+      --ax-primary: {{ _tokens.get('primary_color', '#0f1115') }};
+      --ax-secondary: {{ _tokens.get('secondary_color', '#252932') }};
+      --ax-accent: {{ _tokens.get('accent_color', '#ff4d00') }};
+      --ax-accent-end: {{ _tokens.get('accent_end_color', _tokens.get('accent_color', '#ff7a1a')) }};
+      --ax-accent-hover: {{ _tokens.get('accent_hover_color', _tokens.get('accent_color', '#d94100')) }};
+      --ax-accent-contrast: {{ _tokens.get('accent_contrast_color', '#ffffff') }};
+      --ax-accent-gradient: linear-gradient(135deg, var(--ax-accent) 0%, var(--ax-accent-end) 100%);
+      --ax-accent-gradient-hover: linear-gradient(135deg, var(--ax-accent-hover) 0%, var(--ax-accent) 100%);
+      --ax-accent-glow: color-mix(in srgb, var(--ax-accent) 34%, transparent);
+      --ax-accent-soft: color-mix(in srgb, var(--ax-accent) 14%, transparent);
+      --bg: {{ _tokens.get('bg_color', '#eceff4') }};
+      --ax-bg: {{ _tokens.get('bg_color', '#eceff4') }};
+      --surface: {{ _tokens.get('surface_color', '#ffffff') }};
+      --ax-surface: {{ _tokens.get('surface_color', '#ffffff') }};
+      --ink: {{ _tokens.get('text_color', '#0f1115') }};
+      --ax-text: {{ _tokens.get('text_color', '#0f1115') }};
+      --ink-muted: {{ _tokens.get('text_muted_color', '#556070') }};
+      --ax-text-muted: {{ _tokens.get('text_muted_color', '#556070') }};
+      --ax-hero-bg: {{ _tokens.get('hero_bg_color', '#8d949e') }};
+      --ax-hero-text: {{ _tokens.get('hero_text_color', '#ffffff') }};
+      --ax-campaign-bg: {{ _campaign.background if _campaign is defined and _campaign and _campaign.background else 'var(--ax-primary)' }};
+    }
+  </style>

@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Pagamento simulado, pedido {{ order.order_number }}{% endblock %}
+
+{% block content %}
+<div class="container" style="margin-top:28px;margin-bottom:56px;">
+  <section class="panel ax-sim-pay" aria-labelledby="sim-title">
+    <header class="ax-sim-head">
+      <div>
+        <span class="ax-sim-tag">Simulação · sem cobrança</span>
+        <h1 id="sim-title">Pagamento simulado</h1>
+        <p>Pedido <strong>{{ order.order_number }}</strong></p>
+      </div>
+      <div class="ax-sim-total">
+        <span>Total do pedido</span>
+        <strong>R$ {{ "%.2f"|format(order.total_amount)|replace(".", ",") }}</strong>
+      </div>
+    </header>
+
+    <div id="sim-feedback" role="status"></div>
+
+    <div class="ax-sim-body">
+      <figure>
+        <img src="{{ qr_uri }}" alt="QR Code de demonstração" width="170" height="170" />
+        <figcaption>QR Code de demonstração. Não funciona no aplicativo do banco.</figcaption>
+      </figure>
+      <div>
+        <h2>Como o pagamento deve terminar?</h2>
+        <p>Escolha um resultado. A loja segue como em uma compra de verdade: estoque, pedido e avisos no WhatsApp.</p>
+        <div class="ax-sim-actions" id="sim-actions" data-order-number="{{ order.order_number }}">
+          <button type="button" class="btn btn-primary" data-decision="approved" data-method="pix">Aprovar como Pix</button>
+          <button type="button" class="btn btn-primary" data-decision="approved" data-method="credit_card">Aprovar como cartão</button>
+          <button type="button" class="btn btn-outline" data-decision="rejected" data-method="credit_card">Recusar o pagamento</button>
+        </div>
+      </div>
+    </div>
+
+    <footer class="ax-sim-foot">
+      <a href="/pedidos">Ver meus pedidos</a>
+      <a href="/">Voltar à loja</a>
+    </footer>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/simulated_payment.js?v=20261225-ax38" defer></script>
+{% endblock %}

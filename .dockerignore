@@ -1,0 +1,17 @@
+# Nada entra na imagem, a nao ser o que esta liberado aqui.
+# Assim, um arquivo novo com senha ou dado de cliente fica de fora mesmo que ninguem lembre dele.
+*
+!app
+!alembic
+!alembic.ini
+!pytest.ini
+!requirements.txt
+
+**/__pycache__
+**/*.py[cod]
+**/.DS_Store
+**/.env*
+**/*.db
+**/*.log
+**/*.pem
+**/*.key

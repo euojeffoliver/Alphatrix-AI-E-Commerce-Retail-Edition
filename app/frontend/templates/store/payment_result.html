@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% set _brand_name = store_cfg.get('store_name', 'ALPHATRIX') %}
+{% set _who = 'A simulação' if simulated else 'O Mercado Pago' %}
+{% set _views = {
+  'approved': ('✓', '#dcfce7', '#166534', 'Pagamento aprovado', 'Recebemos seu pagamento e o pedido está confirmado. Obrigado pela compra!'),
+  'pending': ('…', '#fef3c7', '#92400e', 'Estamos confirmando seu pagamento', _who ~ ' ainda não confirmou o pagamento. Pix e cartão costumam levar instantes; boleto pode levar até 2 dias úteis. Se você já pagou, não pague de novo.'),
+  'rejected': ('✕', '#fee2e2', '#991b1b', 'Pagamento não aprovado', _who ~ ' não aprovou esta tentativa. Seu pedido continua reservado por enquanto: tente de novo ou use outra forma de pagamento.'),
+  'not_completed': ('!', '#fef3c7', '#92400e', 'Pagamento não concluído', 'Não encontramos um pagamento para este pedido. Ele continua reservado por enquanto, e você pode pagar agora.'),
+  'expired': ('!', '#fee2e2', '#991b1b', 'Pedido cancelado', 'Este pedido foi cancelado ou o prazo de pagamento terminou. Se você já pagou, fale com a loja e informe o número do pedido.'),
+  'review': ('!', '#fef3c7', '#92400e', 'Pagamento recebido, pedido em revisão', 'Recebemos seu pagamento, mas o pedido já estava cancelado. A loja vai verificar e falar com você. Não pague de novo.'),
+  'refunded': ('↩', '#e0e7ff', '#3730a3', 'Pagamento estornado', 'O valor deste pedido foi estornado. O prazo para aparecer na sua conta depende da forma de pagamento.')
+} %}
+{% set icon, icon_bg, icon_color, title, message = _views[state] %}
+{% block title %}{{ title }} — {{ _brand_name }}{% endblock %}
+
+{% block content %}
+<section class="ax-section" style="padding:72px 16px 96px;">
+  <div data-payment-state="{{ state }}" role="status" style="max-width:560px;margin:0 auto;background:var(--surface);border:1px solid rgba(15,17,21,0.1);border-radius:20px;padding:40px 32px;text-align:center;box-shadow:0 18px 48px rgba(15,17,21,0.08);">
+    <div aria-hidden="true" style="width:64px;height:64px;border-radius:50%;margin:0 auto 20px;display:flex;align-items:center;justify-content:center;background:{{ icon_bg }};color:{{ icon_color }};font-size:1.8rem;font-weight:700;">{{ icon }}</div>
+    <h1 style="font-size:1.5rem;line-height:1.25;margin:0 0 12px;color:var(--ink);">{{ title }}</h1>
+    <p style="font-size:0.98rem;line-height:1.6;color:var(--ink-muted);margin:0 0 20px;">{{ message }}</p>
+    <p style="margin:0 0 28px;color:var(--ink);">
+      Pedido <strong>{{ order_number }}</strong>
+      {% if order_total is not none %}· R$ {{ "%.2f"|format(order_total)|replace(".", ",") }}{% endif %}
+    </p>
+    {% if simulated %}
+      <p style="font-size:0.86rem;color:var(--ink-muted);margin:0 0 20px;">Compra simulada: nenhum valor foi cobrado.</p>
+    {% endif %}
+    {% if auto_refresh %}
+      <p style="font-size:0.86rem;color:var(--ink-muted);margin:0 0 20px;">Esta página se atualiza sozinha.</p>
+    {% endif %}
+    <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;">
+      {% if state in ('rejected', 'not_completed') and retry_url %}
+        <a href="{{ retry_url }}" class="btn btn-primary">{{ 'Tentar novamente' if state == 'rejected' else 'Pagar agora' }}</a>
+      {% elif state == 'pending' %}
+        <a href="{{ result_path }}/{{ order_number }}" class="btn btn-primary">Verificar agora</a>
+      {% endif %}
+      {% if state in ('rejected', 'not_completed') %}
+        <a href="/carrinho" class="btn btn-outline">Voltar ao carrinho</a>
+      {% endif %}
+      <a href="/pedidos" class="btn {{ 'btn-outline' if state in ('rejected', 'not_completed', 'pending') else 'btn-primary' }}">Ver meus pedidos</a>
+      <a href="/" class="btn btn-outline">Voltar para a loja</a>
+    </div>
+  </div>
+</section>
+{% endblock %}

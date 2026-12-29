@@ -1,0 +1,5 @@
+# Mudanca nestes arquivos pede a aprovacao do dono, se a regra da branch main exigir
+* @euojeffoliver
+/.github/ @euojeffoliver
+/.githooks/ @euojeffoliver
+/deploy/ @euojeffoliver

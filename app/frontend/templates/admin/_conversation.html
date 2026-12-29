@@ -1,0 +1,16 @@
+{# Ajustes do atendimento da IA, iguais nas duas conexoes do WhatsApp #}
+{% macro conversation_fields(prefix) %}
+<div class="ax-option-grid">
+  <label class="ax-check"><input type="checkbox" id="{{ prefix }}-read-image" /> <span>Entender fotos<small class="ax-sub">Vê a foto e procura o produto</small></span></label>
+  <label class="ax-check"><input type="checkbox" id="{{ prefix }}-read-audio" /> <span>Entender áudios<small class="ax-sub">Transcreve e responde, até 5 minutos</small></span></label>
+  <label class="ax-check"><input type="checkbox" id="{{ prefix }}-typing" /> <span>Mostrar "digitando..."<small class="ax-sub">Aparece enquanto a resposta é preparada</small></span></label>
+</div>
+<p class="admin-card-sub">Fotos e áudios usam a chave da IA. Se não der para entender, ela pede para o cliente escrever.</p>
+<div class="ax-form is-inline">
+  <label for="{{ prefix }}-read-wait">Tempo de leitura
+    <select id="{{ prefix }}-read-wait" class="admin-input" aria-describedby="{{ prefix }}-waits-help">{% for seconds in [0, 10, 15, 20, 25, 30, 35, 40, 45, 50, 60] %}<option value="{{ seconds }}">{{ "%d segundos" % seconds if seconds else "Imediato" }}</option>{% endfor %}</select></label>
+  <label for="{{ prefix }}-reply-wait">Tempo de resposta
+    <select id="{{ prefix }}-reply-wait" class="admin-input" aria-describedby="{{ prefix }}-waits-help">{% for seconds in [0, 3, 5, 10, 15, 20, 30] %}<option value="{{ seconds }}">{{ "%d segundos" % seconds if seconds else "Imediato" }}</option>{% endfor %}</select></label>
+</div>
+<p id="{{ prefix }}-waits-help" class="admin-card-sub">Leitura: espera o cliente parar de escrever e responde tudo junto. Resposta: tempo mínimo entre começar a responder e enviar.</p>
+{% endmacro %}

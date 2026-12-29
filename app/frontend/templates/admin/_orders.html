@@ -1,0 +1,86 @@
+    <div id="tab-panel-orders" class="admin-tab-panel" role="tabpanel" aria-labelledby="tab-btn-orders" data-tab-panel="orders" hidden>
+      <h1 class="ax-page-title">Pedidos</h1>
+      <div class="admin-subtabs-bar" role="group" aria-label="Seções de Pedidos">
+        <button type="button" class="admin-subtab-btn active" data-orders-section="list" aria-pressed="true">Pedidos</button>
+        <button type="button" class="admin-subtab-btn" data-orders-section="picking" aria-pressed="false">Separação</button>
+        <button type="button" class="admin-subtab-btn" data-orders-section="pickup" aria-pressed="false">Retirada</button>
+        <button type="button" class="admin-subtab-btn" data-orders-section="report" aria-pressed="false">Relatório</button>
+        {% if is_store_admin %}<button type="button" class="admin-subtab-btn" data-orders-section="payments" aria-pressed="false">Transações</button>{% endif %}
+      </div>
+      <div id="orders-feedback" class="ax-feedback"></div>
+
+      <section class="admin-card" data-orders-panel="list">
+        <form id="orders-filter-form" class="ax-form is-inline">
+          <label for="orders-status-filter">Situação
+            <select id="orders-status-filter" class="admin-input">
+              <option value="open">Em andamento</option>
+              <option value="">Todos</option>
+              <option value="pending">Aguardando pagamento</option>
+              <option value="confirmed">Confirmados</option>
+              <option value="waiting_supplier">Aguardando fornecedor</option>
+              <option value="arrived">Chegaram na loja</option>
+              <option value="preparing">Em preparação</option>
+              <option value="ready_for_pickup">Prontos</option>
+              <option value="shipped">Saíram para entrega</option>
+              <option value="delivered">Concluídos</option>
+              <option value="cancelled">Cancelados</option>
+              <optgroup label="Estorno">
+                <option value="refund_due">Falta estornar</option>
+                <option value="refund_processing">Estorno em andamento</option>
+                <option value="partly_refunded">Estornado em parte</option>
+                <option value="refunded">Estornado</option>
+              </optgroup>
+            </select>
+          </label>
+          <label for="orders-search">Buscar
+            <input type="search" id="orders-search" class="admin-input" maxlength="80" placeholder="Número, nome ou telefone completo" />
+          </label>
+          <button type="submit" class="admin-btn admin-btn-primary">Buscar</button>
+        </form>
+        <div id="orders-list"></div>
+      </section>
+
+      <section class="admin-card" data-orders-panel="picking" hidden>
+        <div class="integration-head">
+          <h2 class="admin-card-title">Lista de separação</h2>
+          <button type="button" id="picking-print-btn" class="admin-btn admin-btn-ghost">Imprimir</button>
+        </div>
+        <div id="picking-list"></div>
+      </section>
+
+      <section class="admin-card" data-orders-panel="pickup" hidden>
+        <h2 class="admin-card-title">Retirada na loja</h2>
+        <p class="admin-card-sub">O cliente chegou? Toque em Atender na linha dele ou digite o código que ele trouxe.</p>
+        <form id="pickup-form" class="ax-form is-inline">
+          <label for="pickup-number">Código do pedido ou da reserva
+            <input type="text" id="pickup-number" class="admin-input" maxlength="40" autocomplete="off" required />
+          </label>
+          <button type="submit" class="admin-btn admin-btn-primary">Conferir</button>
+        </form>
+        <div id="pickup-result"></div>
+        <div id="pickup-list"></div>
+      </section>
+
+      <section class="admin-card" data-orders-panel="report" hidden>
+        <h2 class="admin-card-title">Vendas do período</h2>
+        <form id="report-form" class="ax-form is-inline">
+          <label for="report-start">De <input type="date" id="report-start" class="admin-input" /></label>
+          <label for="report-end">Até <input type="date" id="report-end" class="admin-input" /></label>
+          <button type="submit" class="admin-btn admin-btn-primary">Ver</button>
+        </form>
+        <div id="report-result"></div>
+      </section>
+
+      {% if is_store_admin %}
+      <section class="admin-card" data-orders-panel="payments" hidden>
+        <h2 class="admin-card-title">Transações</h2>
+        <p class="admin-card-sub">Os 100 pagamentos online mais recentes. Só a origem "Real" é dinheiro de verdade. Para estornar, abra o pedido.</p>
+        <div id="payments-list"></div>
+      </section>
+      {% endif %}
+
+      <dialog id="order-dialog" class="ax-dialog" aria-labelledby="order-dialog-title">
+        <button type="button" id="order-dialog-close" class="admin-btn admin-btn-ghost ax-dialog-close">Fechar</button>
+        <div id="order-dialog-body"></div>
+      </dialog>
+    </div>

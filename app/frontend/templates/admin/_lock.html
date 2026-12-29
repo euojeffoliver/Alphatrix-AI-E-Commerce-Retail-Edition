@@ -1,0 +1,32 @@
+{# Topo das abas de Configuracoes: o mesmo botao, sempre na ponta direita. admin.js cuida do clique. #}
+{% macro settings_lock() %}
+        <div class="hero-action-group ax-hero-lock">
+          {{ caller() if caller else "" }}
+          <button type="button" class="admin-btn admin-btn-ghost" data-settings-lock>Bloquear</button>
+        </div>
+{% endmacro %}
+{# Protecao por 2FA dos cartoes de pagamento: selo no topo e janela sobre o conteudo desfocado.
+   O mesmo codigo libera todos os cartoes; admin/integrations.js cuida do comportamento. #}
+{% macro lock_status(prefix) %}
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="status-pill pending" id="{{ prefix }}-2fa-lock-pill" data-lock="pill">Protegido por 2FA</span>
+              <button type="button" id="{{ prefix }}-lock-2fa-btn" data-lock="relock" class="admin-btn admin-btn-ghost" style="padding:6px 12px;font-size:0.78rem;" hidden>Bloquear</button>
+            </div>
+{% endmacro %}
+{% macro lock_window(prefix) %}
+            <div class="ax-dev-overlay ax-mp-2fa-overlay" id="{{ prefix }}-2fa-overlay" data-lock="overlay">
+              <div class="ax-mp-2fa-dialog">
+                <span class="ax-dev-badge">Protegido por 2FA</span>
+                <p class="ax-dev-note">{{ caller() }}</p>
+                <button type="button" id="{{ prefix }}-2fa-open-btn" data-lock="open" class="admin-btn admin-btn-primary">Verificar 2FA para Configurar</button>
+                <form id="{{ prefix }}-2fa-unlock-form" data-lock="form" class="ax-mp-2fa-unlock-form" hidden>
+                  <input type="text" id="{{ prefix }}-2fa-code-input" data-lock="code" class="admin-input" aria-label="Código do autenticador (2FA)" placeholder="Código 2FA (6 dígitos ou chave .txt)" autocomplete="one-time-code" required />
+                  <div class="ax-mp-2fa-actions">
+                    <button type="submit" id="{{ prefix }}-2fa-submit-btn" data-lock="submit" class="admin-btn admin-btn-primary">Confirmar 2FA e Liberar</button>
+                    <button type="button" id="{{ prefix }}-2fa-cancel-btn" data-lock="cancel" class="admin-btn admin-btn-ghost">Cancelar</button>
+                  </div>
+                  <div id="{{ prefix }}-2fa-feedback" data-lock="feedback" class="ax-mp-2fa-feedback" role="alert"></div>
+                </form>
+              </div>
+            </div>
+{% endmacro %}

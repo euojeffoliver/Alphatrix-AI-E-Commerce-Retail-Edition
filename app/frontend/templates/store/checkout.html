@@ -1,0 +1,245 @@
+{% extends "base.html" %}
+{% set _cfg = store_cfg if store_cfg is defined and store_cfg else {} %}
+{% set _brand_name = _cfg.get('store_name', 'ALPHATRIX') %}
+{% set _store_addr = _cfg.get('address', 'Matriz ALPHATRIX — Consulte o endereço no rodapé') %}
+{% block title %}Finalizar Compra — {{ _brand_name }}{% endblock %}
+
+{% block content %}
+<div class="container ax-page">
+  <h1 class="ax-page-title">Finalizar Compra</h1>
+  <p class="ax-page-lead">
+    {% if mp_checkout and mp_checkout.ready %}
+      Escolha como prefere concluir seu pedido.
+    {% else %}
+      Informe seus dados para encaminhar o pedido direto ao setor de Vendas e Reservas da {{ _brand_name }}.
+    {% endif %}
+  </p>
+
+  {% if not current_user %}
+    <div class="panel" style="max-width:560px;margin-bottom:48px;">
+      <div class="alert alert-info">
+        Para concluir sua compra, entre na sua conta ou faça um cadastro rápido. Seus itens no carrinho ficam salvos!
+      </div>
+      <a href="/login?next=/checkout" class="btn btn-primary">Entrar ou Criar Conta para Finalizar</a>
+    </div>
+  {% else %}
+    <div id="checkout-feedback"></div>
+    <div class="two-col" id="checkout-root">
+      <div style="display:flex;flex-direction:column;gap:18px;">
+        {% if mp_checkout and mp_checkout.ready %}
+          {% set _pay_suffix = ' (simulação)' if mp_checkout.simulated else (' com Mercado Pago (Sandbox)' if mp_checkout.sandbox_enabled else ' com Mercado Pago') %}
+          <fieldset class="checkout-options" id="checkout-options">
+            <legend class="sr-only">Como você quer concluir o pedido?</legend>
+            <label class="checkout-option">
+              <input type="radio" name="checkout_option" value="online" checked />
+              <span>
+                <strong>{{ 'Pagar agora (simulação)' if mp_checkout.simulated else 'Comprar pelo Mercado Pago' }}</strong>
+                <small>Pix ou cartão. Receba em casa ou retire na loja.</small>
+              </span>
+            </label>
+            <label class="checkout-option">
+              <input type="radio" name="checkout_option" value="pickup" />
+              <span>
+                <strong>Reservar para retirada na loja</strong>
+                <small>Pague só quando vier buscar.</small>
+              </span>
+            </label>
+          </fieldset>
+          <form
+            id="mp-checkout-form"
+            class="panel"
+            data-mp-payment-method="{{ 'mercadopago_sandbox' if mp_checkout.sandbox_enabled else 'mercadopago_checkout' }}"
+            data-mp-public-key="{{ mp_checkout.public_key or '' }}"
+          >
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+              <h3 class="ax-block-title">{{ 'Pagamento simulado' if mp_checkout.simulated else 'Pagamento Online — Mercado Pago' }}</h3>
+              {% if mp_checkout.simulated %}
+                <span style="padding:4px 10px;border-radius:999px;background:#e0e7ff;color:#3730a3;font-size:0.72rem;font-weight:800;">
+                  SIMULAÇÃO · SEM COBRANÇA
+                </span>
+              {% elif mp_checkout.sandbox_enabled %}
+                <span style="padding:4px 10px;border-radius:999px;background:#fef3c7;color:#92400e;font-size:0.72rem;font-weight:800;">
+                  MODO SANDBOX — TESTE
+                </span>
+              {% else %}
+                <span style="padding:4px 10px;border-radius:999px;background:#dcfce7;color:#166534;font-size:0.72rem;font-weight:800;">
+                  PAGAMENTO SEGURO · PRODUÇÃO
+                </span>
+              {% endif %}
+            </div>
+            <p style="margin:0 0 14px;font-size:0.86rem;color:var(--ink-muted);">
+              {% if mp_checkout.simulated %}Esta compra é só um teste da loja. Na próxima tela você escolhe se o pagamento é aprovado ou recusado, e ninguém é cobrado.{% else %}Pague online via Checkout Mercado Pago (PIX ou Cartão{% if mp_checkout.sandbox_enabled %} em ambiente de testes Sandbox{% endif %}). Recebedor: {{ mp_checkout.collector_label }}.{% endif %}
+            </p>
+            {% if mp_checkout.sandbox_enabled and not mp_checkout.simulated %}
+              <div class="alert alert-info" style="font-size:0.84rem;margin-bottom:14px;">
+                <strong>Loja em teste.</strong> Antes de pagar, em janela anônima:
+                <ol style="margin:6px 0 0;padding-left:18px;">
+                  <li>Entre em <a href="https://www.mercadopago.com.br" target="_blank" rel="noopener">mercadopago.com.br</a> com o usuário e a senha da conta de teste <strong>Comprador</strong>. Eles ficam no painel do Mercado Pago, em Suas integrações → sua aplicação → Contas de teste.</li>
+                  <li>Confira se o nome da conta não é o seu.</li>
+                  <li>Na mesma janela, volte aqui e pague com um cartão de teste.</li>
+                </ol>
+                Criar uma conta nova nesta loja não substitui esse login. Sem ele, o Mercado Pago mostra o erro “uma das partes é de teste”.
+              </div>
+            {% endif %}
+
+            <div class="form-group">
+              <label for="mp_fulfillment_mode">Modalidade do pedido</label>
+              <select id="mp_fulfillment_mode" name="mp_fulfillment_mode">
+                <option value="delivery">Receber no endereço (Entrega)</option>
+                <option value="store_pickup">Pagar online agora e retirar na loja</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="mp_customer_name">Nome completo</label>
+              <input
+                type="text"
+                id="mp_customer_name"
+                value="{{ default_name or '' }}"
+                minlength="2"
+                maxlength="160"
+                required
+                placeholder="Ex.: Maria Oliveira"
+              />
+            </div>
+
+            <div class="form-group">
+              <label for="mp_customer_phone">Telefone / WhatsApp com DDD</label>
+              <input
+                type="tel"
+                id="mp_customer_phone"
+                value="{{ default_phone or '' }}"
+                minlength="8"
+                maxlength="32"
+                required
+                placeholder="Ex.: 11999998888"
+              />
+            </div>
+
+            <div class="form-group" id="mp-shipping-address-group">
+              {% if shipping_by_cep %}
+              <label for="mp_shipping_cep">CEP</label>
+              <input type="text" id="mp_shipping_cep" inputmode="numeric" autocomplete="postal-code" maxlength="9" placeholder="00000-000" style="margin-bottom:12px;" />
+              {% endif %}
+              <label for="mp_shipping_address">Endereço completo de entrega</label>
+              <textarea id="mp_shipping_address" rows="2" placeholder="Rua, número, bairro, cidade - UF, CEP">{{ default_address or '' }}</textarea>
+              <label for="mp_delivery_receiver" style="margin-top:12px;">Quem pode receber? (opcional)</label>
+              <select id="mp_delivery_receiver">
+                <option value="">Sem recado</option>
+                {% for code, texts in delivery_receivers.items() %}<option value="{{ code }}">{{ texts[0] }}</option>
+                {% endfor %}
+              </select>
+              <div id="mp-neighbor-group" hidden>
+                <label for="mp_neighbor_number" style="margin-top:12px;">Número da casa ou do apartamento do vizinho</label>
+                <input type="text" id="mp_neighbor_number" inputmode="numeric" maxlength="6" placeholder="Ex.: 42" />
+              </div>
+              <label for="mp_delivery_tip" style="margin-top:12px;">O que o entregador precisa saber? (opcional)</label>
+              <select id="mp_delivery_tip">
+                <option value="">Sem recado</option>
+                {% for code, text in delivery_tips.items() %}<option value="{{ code }}">{{ text }}</option>
+                {% endfor %}
+              </select>
+            </div>
+
+            <button type="submit" class="btn btn-primary" style="width:100%;" id="mp-checkout-submit-btn" data-suffix="{{ _pay_suffix }}">
+              Pagar{{ _pay_suffix }}
+            </button>
+          </form>
+        {% else %}
+          <div class="panel ax-dev-blur-card" aria-disabled="true">
+            <div class="ax-dev-blur-content" inert>
+              <h3 class="ax-block-title">Entrega e Pagamento Online</h3>
+              <div class="form-group">
+                <label for="disabled_shipping_address">Endereço de entrega</label>
+                <textarea id="disabled_shipping_address" rows="2" disabled placeholder="Entrega em domicílio">{{ default_address or '' }}</textarea>
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label for="disabled_payment_method">Pagamento pelo site</label>
+                <select id="disabled_payment_method" disabled>
+                  <option>PIX Online</option>
+                  <option>Cartão Online</option>
+                </select>
+              </div>
+            </div>
+            <div class="ax-dev-overlay">
+              <span class="ax-dev-badge">Em desenvolvimento</span>
+              <p class="ax-dev-note">Entrega e pagamento online estarão disponíveis em breve. Use a retirada na loja abaixo.</p>
+            </div>
+          </div>
+        {% endif %}
+
+        <form id="checkout-form" class="panel"{% if mp_checkout and mp_checkout.ready %} hidden{% endif %}>
+          <h3 class="ax-block-title">Retirada na Loja — Enviar para Vendas</h3>
+          <p style="margin:0 0 14px;font-size:0.88rem;color:var(--ink-muted);">
+            Seu pedido será separado pelo setor de Vendas e pago diretamente na retirada ({{ _store_addr }}).
+            Retire até {{ pickup_deadline.strftime("%d/%m/%Y") }}. Depois disso, o pedido é cancelado.
+          </p>
+
+          <div class="form-group">
+            <label for="customer_name">Nome completo</label>
+            <input
+              type="text"
+              id="customer_name"
+              name="customer_name"
+              value="{{ default_name or '' }}"
+              minlength="2"
+              maxlength="160"
+              required
+              placeholder="Ex.: Maria Oliveira"
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="customer_phone">Telefone / WhatsApp com DDD</label>
+            <input
+              type="tel"
+              id="customer_phone"
+              name="customer_phone"
+              value="{{ default_phone or '' }}"
+              minlength="8"
+              maxlength="32"
+              required
+              placeholder="Ex.: 11999998888"
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="payment_method">Forma de pagamento na retirada</label>
+            <select id="payment_method" name="payment_method" required>
+              <option value="pickup_pix">PIX na retirada</option>
+              <option value="pickup_card">Cartão na retirada (Crédito ou Débito)</option>
+              <option value="pickup_cash">Dinheiro na retirada</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="notes">Observações para reserva (opcional)</label>
+            <input type="text" id="notes" name="notes" placeholder="Ex.: Passo para retirar hoje à tarde" />
+          </div>
+
+          <button type="submit" class="btn btn-primary" style="width:100%;" id="checkout-submit-btn">
+            Enviar Reserva para Vendas
+          </button>
+        </form>
+      </div>
+
+      <aside class="panel">
+        <h3 class="ax-block-title">Resumo do Pedido</h3>
+        <div id="checkout-items-summary" style="font-size:0.9rem;margin-bottom:14px;">Carregando...</div>
+        <form id="coupon-apply-form" class="ax-coupon">
+          <label for="coupon-input">Cupom de desconto</label>
+          <div>
+            <input type="text" id="coupon-input" maxlength="32" autocomplete="off" />
+            <button type="submit" class="btn btn-outline">Aplicar</button>
+          </div>
+        </form>
+        <p id="quote-feedback" class="ax-quote-feedback" role="status"></p>
+        <div class="summary-line"><span>Subtotal</span><strong id="checkout-subtotal">R$ 0,00</strong></div>
+        <div class="summary-line" id="checkout-discount-line" hidden><span>Desconto</span><strong id="checkout-discount"></strong></div>
+        <div class="summary-line"><span id="checkout-shipping-label">Retirada na loja</span><strong id="checkout-shipping">Grátis</strong></div>
+        <div class="summary-line summary-total"><span id="checkout-total-label">Total na retirada</span><span id="checkout-total">R$ 0,00</span></div>
+      </aside>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

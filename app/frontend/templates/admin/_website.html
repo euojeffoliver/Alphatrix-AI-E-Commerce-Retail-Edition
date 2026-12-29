@@ -1,0 +1,237 @@
+    {# Personalizacao #}
+    <div id="tab-panel-website" class="admin-tab-panel" role="tabpanel" aria-labelledby="tab-btn-website" data-tab-panel="website" hidden>
+      <section class="admin-hero-bar">
+        <div>
+          <h1>Personalização</h1>
+          <p>Dados da empresa, logotipo, cores e o jeito de atender.</p>
+        </div>
+        {{ settings_lock() }}
+      </section>
+      <div class="ax-tabs" role="tablist" aria-label="Partes da personalização" data-ax-tabs="website">
+        <button type="button" role="tab" id="axt-website-empresa" data-ax-tab="empresa" aria-controls="axv-website-empresa" aria-selected="true" tabindex="0">Empresa</button>
+        <button type="button" role="tab" id="axt-website-marca" data-ax-tab="marca" aria-controls="axv-website-marca" aria-selected="false" tabindex="-1">Logotipo e ícone</button>
+        <button type="button" role="tab" id="axt-website-tema" data-ax-tab="tema" aria-controls="axv-website-tema" aria-selected="false" tabindex="-1">Cores e tema</button>
+        {% if is_store_admin %}<button type="button" role="tab" id="axt-website-chat" data-ax-tab="chat" aria-controls="axv-website-chat" aria-selected="false" tabindex="-1">Chat do site</button>
+        <button type="button" role="tab" id="axt-website-atendimento" data-ax-tab="atendimento" aria-controls="axv-website-atendimento" aria-selected="false" tabindex="-1">Atendimento</button>{% endif %}
+      </div>
+      <div role="tabpanel" id="axv-website-empresa" data-ax-view="website:empresa" aria-labelledby="axt-website-empresa">
+        {# Dados da empresa #}
+        <section class="admin-card">
+          <h2 class="admin-card-title">Dados da empresa</h2>
+          <p class="admin-card-sub">O que você salvar aqui vale para o site, o painel e as respostas da IA.</p>
+          <form id="website-identity-form" class="integration-form" data-confirm="O site, o painel e as respostas da IA passam a usar estes dados.">
+            <h3 class="ws-group-title">Marca</h3>
+            <div class="integration-field-grid">
+              <div>
+                <label class="admin-label" for="ws-store-name">Nome da empresa</label>
+                <input type="text" id="ws-store-name" class="admin-input" required minlength="2" placeholder="Ex.: Minha Loja" />
+              </div>
+              <div>
+                <label class="admin-label" for="ws-tagline">Slogan</label>
+                <input type="text" id="ws-tagline" class="admin-input" required minlength="2" placeholder="Ex.: Qualidade para o seu dia a dia" />
+              </div>
+            </div>
+            <div class="integration-field-grid">
+              <div>
+                <label class="admin-label" for="ws-legal-name">Razão social ou nome completo</label>
+                <input type="text" id="ws-legal-name" class="admin-input" />
+              </div>
+              <div>
+                <label class="admin-label" for="ws-hero-title">Título da página inicial</label>
+                <input type="text" id="ws-hero-title" class="admin-input" placeholder="Em branco, usa o nome da empresa" />
+              </div>
+            </div>
+            <h3 class="ws-group-title">Endereço e contato</h3>
+            <div class="integration-field-grid">
+              <div>
+                <label class="admin-label" for="ws-address">Endereço da loja</label>
+                <input type="text" id="ws-address" class="admin-input" placeholder="Rua, número, bairro, cidade - UF" />
+              </div>
+              <div>
+                <label class="admin-label" for="ws-postal-code">CEP</label>
+                <input type="text" id="ws-postal-code" class="admin-input" inputmode="numeric" maxlength="9" placeholder="00000-000" />
+              </div>
+            </div>
+            <div>
+              <label class="admin-label" for="ws-support-channels">Texto de atendimento (rodapé e IA)</label>
+              <input type="text" id="ws-support-channels" class="admin-input" />
+            </div>
+            <h3 class="ws-group-title">Endereço na internet</h3>
+            <p class="admin-card-sub">É por ele que o cliente abre o link do pedido, enviado pelo WhatsApp.</p>
+            <div>
+              <label class="admin-label" for="ws-public-address">Domínio da loja</label>
+              <input type="text" id="ws-public-address" class="admin-input" inputmode="url" maxlength="255" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sualoja.com.br" aria-describedby="ws-public-address-hint" />
+              <small id="ws-public-address-hint" class="ax-field-hint"></small>
+            </div>
+            <h3 class="ws-group-title">Suporte de acesso</h3>
+            <p class="admin-card-sub">Aparece na tela "Não conseguiu entrar?". Use um número que alguém atenda por ligação.</p>
+            <div class="integration-field-grid">
+              <div>
+                <label class="admin-label" for="ws-support-phone">Telefone de suporte</label>
+                <input type="tel" id="ws-support-phone" class="admin-input" maxlength="20" placeholder="(00) 00000-0000" />
+              </div>
+              <div>
+                <label class="admin-label" for="ws-support-email">E-mail de suporte</label>
+                <input type="email" id="ws-support-email" class="admin-input" maxlength="120" placeholder="suporte@sualoja.com" />
+              </div>
+            </div>
+            <h3 class="ws-group-title">Funcionamento e entrega</h3>
+            <p class="admin-card-sub">Deixe os dois horários em branco nos dias em que a loja não abre. Equipe, entregadores e parceiros só recebem mensagens com a loja aberta. O cliente recebe na hora.</p>
+            <div class="integration-field-grid ws-hours-grid">
+              <fieldset class="ws-hours-day" data-hours-day="mon_fri">
+                <legend class="admin-label">Segunda a sexta</legend>
+                <input type="time" class="admin-input" data-hours="open" aria-label="Segunda a sexta: abre às" />
+                <span>às</span>
+                <input type="time" class="admin-input" data-hours="close" aria-label="Segunda a sexta: fecha às" />
+              </fieldset>
+              <fieldset class="ws-hours-day" data-hours-day="saturday">
+                <legend class="admin-label">Sábado</legend>
+                <input type="time" class="admin-input" data-hours="open" aria-label="Sábado: abre às" />
+                <span>às</span>
+                <input type="time" class="admin-input" data-hours="close" aria-label="Sábado: fecha às" />
+              </fieldset>
+              <fieldset class="ws-hours-day" data-hours-day="sunday">
+                <legend class="admin-label">Domingo</legend>
+                <input type="time" class="admin-input" data-hours="open" aria-label="Domingo: abre às" />
+                <span>às</span>
+                <input type="time" class="admin-input" data-hours="close" aria-label="Domingo: fecha às" />
+              </fieldset>
+            </div>
+            <div>
+              <label class="admin-label" for="ws-closed-date">Feriados e dias fechados</label>
+              <div class="ws-closed-add">
+                <input type="date" id="ws-closed-date" class="admin-input" aria-describedby="ws-closed-hint" />
+                <button type="button" id="ws-closed-add" class="admin-btn admin-btn-ghost">Adicionar dia</button>
+              </div>
+              <ul id="ws-closed-list" class="ws-closed-list" aria-label="Dias em que a loja não abre"></ul>
+              <small id="ws-closed-hint" class="ax-field-hint">Nestes dias os avisos da equipe esperam e o prazo de entrega não conta.</small>
+            </div>
+            <div>
+              <label class="admin-label" for="ws-delivery-days">Prazo de entrega (dias úteis)</label>
+              <input type="number" id="ws-delivery-days" class="admin-input" min="1" max="90" step="1" placeholder="Em branco, a loja combina a data" />
+            </div>
+            <div>
+              <button type="submit" class="admin-btn admin-btn-primary">Salvar dados da empresa</button>
+            </div>
+          </form>
+          <div id="website-identity-feedback" class="ax-feedback"></div>
+        </section>
+
+      </div>
+      <div role="tabpanel" id="axv-website-marca" data-ax-view="website:marca" aria-labelledby="axt-website-marca" hidden>
+        <section class="admin-card">
+          <div class="panel-card-head">
+            <div>
+              <h2 class="admin-card-title">Logotipo</h2>
+              <p class="admin-card-sub">Aparece no topo do site, no login e na página inicial.</p>
+            </div>
+            <button type="button" id="ws-logo-clear-btn" class="admin-btn admin-btn-ghost" data-confirm="O logotipo sai do site e do painel. No lugar dele aparecem as letras da loja.">Usar as letras da loja</button>
+          </div>
+          <div class="ws-current">
+            <div id="ws-active-logo-preview" class="logo-proposal-thumb"></div>
+            <div><strong>Logotipo em uso</strong><p id="ws-active-logo-caption" class="admin-card-sub"></p></div>
+          </div>
+          <form id="ws-logo-upload-form" class="ax-form is-inline" data-confirm="A imagem entra em Versões enviadas, para você ver antes. O logotipo do site ainda não muda.">
+            <label for="ws-logo-file">Enviar logotipo (PNG ou WebP com fundo transparente fica melhor) <input type="file" id="ws-logo-file" name="file" class="admin-input" accept="image/png,image/jpeg,image/webp" required /></label>
+            <button type="submit" id="ws-logo-upload-btn" class="admin-btn admin-btn-primary">Enviar</button>
+          </form>
+          <details class="ax-details ax-row" id="ws-logo-ai-optional-details" data-ai-image hidden>
+            <summary>Criar logotipo com IA (cobrado por imagem)</summary>
+            <form id="ws-logo-ai-form" class="ax-form" data-confirm="A IA cria uma imagem nova, e a empresa da IA cobra por ela. O logotipo do site ainda não muda.">
+              <label for="ws-logo-ai-style">Estilo
+                <select id="ws-logo-ai-style" class="admin-input">
+                  <option value="minimal_modern">Minimalista moderno</option>
+                  <option value="emblem_luxury">Monograma e emblema</option>
+                  <option value="tech_retail">Tecnologia e varejo</option>
+                </select>
+              </label>
+              <label for="ws-logo-ai-prompt">Como você quer o logotipo <textarea id="ws-logo-ai-prompt" class="admin-input" rows="2" minlength="3" maxlength="500" placeholder="Ex.: símbolo geométrico elegante para loja de casa e tecnologia" required></textarea></label>
+              <div class="ax-actions"><button type="submit" id="ws-logo-ai-btn" class="admin-btn admin-btn-primary">Criar com IA</button></div>
+            </form>
+          </details>
+          <div id="ws-logo-feedback" class="ax-feedback"></div>
+          <h3 class="ws-group-title">Versões enviadas</h3>
+          <div id="ws-logo-proposals-grid" class="logo-proposals-grid"></div>
+        </section>
+
+        <section class="admin-card" id="ws-favicon-card">
+          <div class="panel-card-head">
+            <div>
+              <h2 class="admin-card-title">Ícone da aba do navegador</h2>
+              <p class="admin-card-sub">O desenho pequeno ao lado do título da página, na loja e no painel.</p>
+            </div>
+            <button type="button" id="ws-favicon-clear-btn" class="admin-btn admin-btn-ghost" data-confirm="O ícone da aba volta a ser o padrão, no site e no painel.">Usar o ícone padrão</button>
+          </div>
+          <div class="ws-current">
+            <span class="ws-browser-tab"><img id="ws-favicon-preview-img" src="{{ _favicon_url }}" alt="Ícone da aba" /> <span id="ws-favicon-preview-title">{{ _brand_name }}</span></span>
+            <p id="ws-active-favicon-caption" class="admin-card-sub"></p>
+          </div>
+          <form id="ws-favicon-form" class="ax-form is-inline" data-confirm="Este ícone passa a aparecer na aba do navegador, no site e no painel.">
+            <label for="ws-favicon-file">Trocar ícone (quadrado, em PNG, ICO, SVG, JPG ou WebP) <input type="file" id="ws-favicon-file" name="file" class="admin-input" accept=".ico,.png,.jpg,.jpeg,.webp,.svg,image/x-icon,image/png,image/svg+xml,image/webp,image/jpeg" required /></label>
+            <button type="submit" id="ws-favicon-upload-btn" class="admin-btn admin-btn-primary">Aplicar</button>
+          </form>
+          <div id="ws-favicon-feedback" class="ax-feedback"></div>
+        </section>
+      </div>
+      <div role="tabpanel" id="axv-website-tema" data-ax-view="website:tema" aria-labelledby="axt-website-tema" hidden>
+        <section class="admin-card">
+          <h2 class="admin-card-title">Tema da loja</h2>
+          <p class="admin-card-sub">Muda as cores do site e do painel. Nome, slogan e logotipo continuam os mesmos. Pré-visualizar só mostra; a loja muda quando você aplicar.</p>
+          <div id="ws-theme-feedback" class="ax-feedback"></div>
+          <div id="ws-themes-grid" class="theme-presets-grid" role="list"></div>
+        </section>
+        <dialog id="theme-preview" class="ax-preview" aria-labelledby="theme-preview-title">
+          <div class="ax-preview-bar">
+            <div>
+              <h2 id="theme-preview-title" class="admin-card-title"></h2>
+              <p class="admin-card-sub">Só você está vendo. A loja continua como está. <span id="theme-preview-campaign" hidden>Na loja, as cores da campanha no ar continuam por cima das do tema.</span></p>
+            </div>
+            <button type="button" id="theme-preview-close" class="admin-btn admin-btn-primary">Fechar prévia</button>
+          </div>
+          <div id="theme-preview-page" class="ax-preview-page"></div>
+        </dialog>
+      </div>
+      {% if is_store_admin %}
+      <div role="tabpanel" id="axv-website-chat" data-ax-view="website:chat" aria-labelledby="axt-website-chat" hidden>
+        <section class="admin-card">
+          <h2 class="admin-card-title">Chat do site</h2>
+          <p class="admin-card-sub">Vale só para o atendimento dentro da loja. O WhatsApp tem os ajustes dele em Integrações.</p>
+          <div id="site-chat-feedback" class="ax-feedback"></div>
+          <form id="site-chat-form" class="ax-form" data-confirm="A loja passa a mostrar o chat deste jeito para os clientes.">
+            <div class="ax-option-grid">
+              <label class="ax-check"><input type="checkbox" name="enabled" /> <span>Mostrar o chat na loja<small class="ax-sub">Desligado, some o chat e os botões que abrem ele, como Reservar</small></span></label>
+              <label class="ax-check"><input type="checkbox" name="read_image" /> <span>Receber fotos<small class="ax-sub">Vê a foto e procura o produto</small></span></label>
+              <label class="ax-check"><input type="checkbox" name="read_audio" /> <span>Receber áudios<small class="ax-sub">Grava até 90 segundos e transcreve</small></span></label>
+              <label class="ax-check"><input type="checkbox" name="offer" /> <span>Oferecer um produto mais em conta<small class="ax-sub">Se o cliente para de responder, uma vez por produto</small></span></label>
+            </div>
+            <p class="admin-card-sub">Fotos e áudios usam a chave da IA.</p>
+            <div class="ax-form is-inline">
+              <label for="site-chat-read-wait">Tempo de leitura
+                <select id="site-chat-read-wait" name="read_wait" class="admin-input" aria-describedby="site-chat-wait-help">{% for seconds in [0, 3, 5, 10, 15, 20, 30] %}<option value="{{ seconds }}">{{ "%d segundos" % seconds if seconds else "Imediato" }}</option>{% endfor %}</select></label>
+              <label for="site-chat-reply-wait">Tempo de resposta
+                <select id="site-chat-reply-wait" name="reply_wait" class="admin-input" aria-describedby="site-chat-wait-help">{% for seconds in [0, 3, 5, 10, 15, 20, 30] %}<option value="{{ seconds }}">{{ "%d segundos" % seconds if seconds else "Imediato" }}</option>{% endfor %}</select></label>
+              <label for="site-chat-offer-minutes">Oferecer depois de
+                <select id="site-chat-offer-minutes" name="offer_minutes" class="admin-input">{% for minutes in [2, 5, 10, 15, 20, 30] %}<option value="{{ minutes }}">{{ minutes }} minutos sem resposta</option>{% endfor %}</select></label>
+            </div>
+            <p id="site-chat-wait-help" class="admin-card-sub">Leitura: espera o cliente parar de escrever e responde tudo junto. Resposta: tempo mínimo mostrando "digitando..." antes de a resposta aparecer.</p>
+            <div class="ax-actions"><button type="submit" class="admin-btn admin-btn-primary">Salvar</button></div>
+          </form>
+        </section>
+      </div>
+      <div role="tabpanel" id="axv-website-atendimento" data-ax-view="website:atendimento" aria-labelledby="axt-website-atendimento" hidden>
+        <section class="admin-card">
+          <h2 class="admin-card-title">Como a IA está atendendo</h2>
+          <p class="admin-card-sub">Um botão procura onde ela erra e testa uma correção. Você decide se aplica.</p>
+          <div id="ai-improve-feedback" class="ax-feedback"></div>
+          <div id="ai-improve"></div>
+        </section>
+        <div id="ai-improve-result"></div>
+        <section class="admin-card">
+          <h2 class="admin-card-title">Conversas recentes</h2>
+          <p class="admin-card-sub">Viu uma resposta que você daria de outro jeito? Escreva a sua e a IA aprende. Telefone, e-mail, documento e nome do cadastro ficam escondidos.</p>
+          <div id="ai-talks-feedback" class="ax-feedback"></div>
+          <div id="ai-talks"></div>
+        </section>
+      </div>
+      {% endif %}
+    </div>

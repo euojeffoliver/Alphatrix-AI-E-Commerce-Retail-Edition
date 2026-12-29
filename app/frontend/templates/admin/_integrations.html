@@ -1,0 +1,415 @@
+    {# Integracoes: WhatsApp, pagamentos e avisos #}
+    <div id="tab-panel-integrations" class="admin-tab-panel" role="tabpanel" aria-labelledby="tab-btn-integrations" data-tab-panel="integrations" hidden>
+      <section class="admin-hero-bar">
+        <div>
+          <h1>Integrações</h1>
+          <p>Os serviços de fora ligados à loja.</p>
+        </div>
+        {% call settings_lock() %}<button type="button" id="integrations-refresh-btn" class="admin-btn admin-btn-ghost">Atualizar</button>{% endcall %}
+      </section>
+      <div class="ax-tabs" role="tablist" aria-label="Serviços" data-ax-tabs="integracoes">
+        <button type="button" role="tab" id="axt-integracoes-whatsapp" data-ax-tab="whatsapp" aria-controls="axv-integracoes-whatsapp" aria-selected="true" tabindex="0">WhatsApp</button>
+        <button type="button" role="tab" id="axt-integracoes-mercadopago" data-ax-tab="mercadopago" aria-controls="axv-integracoes-mercadopago" aria-selected="false" tabindex="-1">Pagamentos</button>
+      </div>
+      <div role="tabpanel" id="axv-integracoes-whatsapp" data-ax-view="integracoes:whatsapp" aria-labelledby="axt-integracoes-whatsapp">
+      <p class="ax-lead">As duas formas funcionam juntas, com os mesmos agentes. Use um número diferente em cada uma.</p>
+      <div class="ax-tiles" role="tablist" aria-label="Formas de conectar o WhatsApp" data-ax-tabs="whatsapp">
+        <button type="button" role="tab" id="axt-whatsapp-wuzapi" data-ax-tab="wuzapi" aria-controls="axv-whatsapp-wuzapi" aria-selected="true" tabindex="0"><strong>WUZAPI</strong><small>Por QR Code</small> <span class="status-pill pickup" id="wuzapi-status-pill">Não configurado</span></button>
+        {% if is_store_admin %}<button type="button" role="tab" id="axt-whatsapp-oficial" data-ax-tab="oficial" aria-controls="axv-whatsapp-oficial" aria-selected="false" tabindex="-1"><strong>API Oficial</strong><small>Direto com a Meta</small> <span class="status-pill pickup" id="wa-cloud-pill">Verificando</span></button>{% endif %}
+        <button type="button" role="tab" id="axt-whatsapp-avisos" data-ax-tab="avisos" aria-controls="axv-whatsapp-avisos" aria-selected="false" tabindex="-1"><strong>Avisos</strong><small>Equipe e entregadores</small></button>
+      </div>
+      <div role="tabpanel" id="axv-whatsapp-wuzapi" data-ax-view="whatsapp:wuzapi" aria-labelledby="axt-whatsapp-wuzapi">
+        <section class="admin-card">
+          <div class="integration-head">
+            <div>
+              <h2 class="admin-card-title">WUZAPI</h2>
+              <p class="admin-card-sub">Conecta o WhatsApp da loja lendo um QR Code, como no WhatsApp Web.</p>
+            </div>
+          </div>
+
+          <div class="integration-actions-row">
+            <button type="button" id="wuzapi-connect-btn" data-confirm="O sistema prepara a conexão e mostra um QR Code para o celular da loja." class="admin-btn admin-btn-primary">Gerar QR Code</button>
+            <button type="button" id="wuzapi-status-btn" class="admin-btn admin-btn-ghost">Atualizar</button>
+            <button type="button" id="wuzapi-disconnect-btn" data-confirm="O WhatsApp da loja é desligado. Avisos e códigos param de sair por ele." class="admin-btn admin-btn-danger" hidden>Desconectar</button>
+          </div>
+
+          <div id="wuzapi-feedback" style="margin-top:10px;font-size:0.86rem;font-weight:700;"></div>
+
+          <div id="wuzapi-qr-box" class="qr-pairing-box" hidden>
+            <img id="wuzapi-qr-img" alt="QR Code WhatsApp Wuzapi" />
+            <p class="admin-card-sub" style="margin:6px 0 0;">Abra o WhatsApp no celular da loja &gt; Dispositivos conectados &gt; Conectar dispositivo e leia o QR Code.</p>
+          </div>
+
+          {% if is_store_admin %}<div class="ax-order-group">
+            <h3>Atendimento pela IA</h3>
+            <form id="wuzapi-ai-form" data-confirm="O atendimento da IA neste WhatsApp muda para todos os clientes." class="ax-form">
+              <label class="ax-check"><input type="checkbox" id="wuzapi-ai-replies" /> A IA responde quem escreve neste WhatsApp</label>
+              <p class="admin-card-sub">Desligada, só saem avisos, códigos e vendas. As conversas não são guardadas. Ligada, ela não responde a equipe nem os entregadores cadastrados: para testar, escreva de outro número.</p>
+              <div id="wuzapi-ai-options" class="ax-form">
+                {{ conversation_fields("wuzapi") }}
+              </div>
+              <div class="ax-actions"><button type="submit" class="admin-btn admin-btn-primary">Salvar atendimento</button></div>
+            </form>
+            <div id="wuzapi-ai-feedback" class="ax-feedback"></div>
+          </div>{% endif %}
+
+          <details class="ax-details ax-row" id="wuzapi-test-details">
+            <summary>Enviar um teste</summary>
+          <form id="wuzapi-test-form" data-confirm="Uma mensagem de teste é enviada agora para este número." class="ax-form is-inline">
+            <label for="wuzapi-test-phone">Seu WhatsApp, com DDD <input type="text" id="wuzapi-test-phone" class="admin-input" placeholder="5511999998888" required /></label>
+            <button type="submit" class="admin-btn admin-btn-ghost">Enviar mensagem de teste</button>
+          </form>
+          </details>
+          <details class="ax-details ax-row" id="wuzapi-advanced-details">
+            <summary>Servidor e chaves</summary>
+            <form id="wuzapi-config-form" data-confirm="O WhatsApp da loja passa a usar este servidor e estas chaves." class="integration-form">
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label class="admin-label" for="wuzapi-base-url">URL do servidor Wuzapi</label>
+                  <input type="url" id="wuzapi-base-url" class="admin-input" placeholder="http://127.0.0.1:8080" />
+                </div>
+                <div class="form-group">
+                  <label class="admin-label" for="wuzapi-admin-token">Admin Token (para criar instância automático)</label>
+                  <input type="password" id="wuzapi-admin-token" class="admin-input" placeholder="Opcional se já estiver no .env" autocomplete="off" />
+                </div>
+              </div>
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label class="admin-label" for="wuzapi-user-token">User Token (API, opcional)</label>
+                  <input type="password" id="wuzapi-user-token" class="admin-input" placeholder="Gerado automaticamente se deixar em branco" autocomplete="off" />
+                </div>
+                <div class="form-group">
+                  <label class="admin-label" for="wuzapi-webhook-secret">Webhook Secret (opcional)</label>
+                  <input type="password" id="wuzapi-webhook-secret" class="admin-input" placeholder="Segredo automático ou do .env" autocomplete="off" />
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="admin-label" for="wuzapi-webhook-url">Endpoint de Webhook (configurado automaticamente ao conectar)</label>
+                <input type="text" id="wuzapi-webhook-url" class="admin-input" readonly />
+              </div>
+              <div class="integration-actions-row">
+                <button type="submit" class="admin-btn admin-btn-ghost">Salvar servidor</button>
+              </div>
+            </form>
+          </details>
+        </section>
+
+      </div>
+{% if is_store_admin %}
+      <div role="tabpanel" id="axv-whatsapp-oficial" data-ax-view="whatsapp:oficial" aria-labelledby="axt-whatsapp-oficial" hidden>
+{% include "admin/_whatsapp_cloud.html" %}
+      </div>
+{% endif %}
+      <div role="tabpanel" id="axv-whatsapp-avisos" data-ax-view="whatsapp:avisos" aria-labelledby="axt-whatsapp-avisos" hidden>
+      <p class="ax-lead">Mensagens da loja para a equipe e os entregadores. Valem para as duas formas de conexão.</p>
+      <div class="ax-tabs" role="tablist" aria-label="Quem recebe avisos" data-ax-tabs="avisos">
+        <button type="button" role="tab" id="axt-avisos-equipe" data-ax-tab="equipe" aria-controls="axv-avisos-equipe" aria-selected="true" tabindex="0">Equipe</button>
+        <button type="button" role="tab" id="axt-avisos-entregadores" data-ax-tab="entregadores" aria-controls="axv-avisos-entregadores" aria-selected="false" tabindex="-1">Entregadores</button>
+        <button type="button" role="tab" id="axt-avisos-historico" data-ax-tab="historico" aria-controls="axv-avisos-historico" aria-selected="false" tabindex="-1">Histórico</button>
+      </div>
+      <div role="tabpanel" id="axv-avisos-equipe" data-ax-view="avisos:equipe" aria-labelledby="axt-avisos-equipe">
+      <section class="admin-card">
+        <div class="panel-card-head">
+          <div>
+            <h2 class="admin-card-title">Equipe que recebe avisos</h2>
+            <p class="admin-card-sub">Quem é avisado no WhatsApp em cada setor. A IA não responde estes números.</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" id="recipients-test-btn" data-confirm="Uma mensagem de teste é enviada agora para toda a equipe cadastrada." class="admin-btn admin-btn-ghost">Enviar teste</button>
+            <button type="button" id="recipients-autofill-btn" data-confirm="O número conectado passa a receber os avisos dos setores sem responsável." class="admin-btn admin-btn-ghost" hidden>Usar meu WhatsApp conectado para os setores faltantes</button>
+          </div>
+        </div>
+
+        <div id="recipients-warning-banner" hidden style="margin-bottom:14px;padding:12px 14px;border-radius:10px;border:1px solid #fde68a;background:#fffbeb;color:#92400e;font-size:0.86rem;font-weight:700;">
+          <span id="recipients-warning-text"></span>
+        </div>
+
+        <form id="recipient-add-form" data-confirm="Esta pessoa passa a receber no WhatsApp os avisos do setor escolhido." class="recipient-form-grid">
+          <div>
+            <label class="admin-label" for="recipient-event-type">Setor / Agente</label>
+            <select id="recipient-event-type" class="admin-input">
+              <option value="sales_reservation">Vendas &amp; Reservas na Loja</option>
+              <option value="exchange">Setor de Trocas</option>
+              <option value="delivery_manager">Gestor (Agenda de Entregas 2h)</option>
+              <option value="human_handoff">Atendimento Humano</option>
+            </select>
+          </div>
+          <div>
+            <label class="admin-label" for="recipient-name">Nome do Responsável</label>
+            <input type="text" id="recipient-name" class="admin-input" placeholder="Ex.: João Silva" required />
+          </div>
+          <div>
+            <label class="admin-label" for="recipient-phone">WhatsApp (com DDD)</label>
+            <input type="text" id="recipient-phone" class="admin-input" placeholder="Ex.: 5511999998888" required />
+          </div>
+          <div style="display:flex;align-items:flex-end;">
+            <button type="submit" class="admin-btn admin-btn-primary" style="width:100%;">Adicionar</button>
+          </div>
+        </form>
+        <div id="recipient-feedback" style="margin:8px 0 12px;font-size:0.85rem;font-weight:700;"></div>
+
+        <div style="overflow-x:auto;">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Setor / Agente</th>
+                <th>Responsável</th>
+                <th>WhatsApp</th>
+                <th>Status</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody id="recipients-tbody">
+              <tr><td colspan="5" style="color:var(--muted);">Carregando destinatários...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      </div>
+      <div role="tabpanel" id="axv-avisos-entregadores" data-ax-view="avisos:entregadores" aria-labelledby="axt-avisos-entregadores" hidden>
+      <section class="admin-card" id="couriers-section">
+        <div class="panel-card-head">
+          <div>
+            <h2 class="admin-card-title">Entregadores</h2>
+            <p class="admin-card-sub">Até 3 pessoas. Você escolhe em Pedidos quem leva, ao marcar "Em preparação", e só essa pessoa é avisada.</p>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <button type="button" id="couriers-test-btn" data-confirm="Uma mensagem de teste é enviada agora para todos os entregadores." class="admin-btn admin-btn-ghost">Enviar teste</button>
+          </div>
+        </div>
+
+        <form id="courier-add-form" data-confirm="Esta pessoa passa a receber no WhatsApp os avisos de entrega, com os dados do cliente." class="recipient-form-grid is-compact">
+          <div>
+            <label class="admin-label" for="courier-name">Nome do Entregador</label>
+            <input type="text" id="courier-name" class="admin-input" placeholder="Ex.: Carlos Entregador" required />
+          </div>
+          <div>
+            <label class="admin-label" for="courier-phone">WhatsApp (com DDD)</label>
+            <input type="text" id="courier-phone" class="admin-input" placeholder="Ex.: 5511999997777" required />
+          </div>
+          <div style="display:flex;align-items:flex-end;">
+            <button type="submit" id="courier-submit-btn" class="admin-btn admin-btn-primary" style="width:100%;">Adicionar</button>
+          </div>
+        </form>
+        <div id="courier-feedback" style="margin:8px 0 12px;font-size:0.85rem;font-weight:700;"></div>
+
+        <div style="overflow-x:auto;">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Entregador</th>
+                <th>WhatsApp</th>
+                <th>Status</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody id="couriers-tbody">
+              <tr><td colspan="4" style="color:var(--muted);">Nenhum entregador cadastrado ainda (máximo 3).</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      </div>
+      <div role="tabpanel" id="axv-avisos-historico" data-ax-view="avisos:historico" aria-labelledby="axt-avisos-historico" hidden>
+      <section class="admin-card">
+        <div class="panel-card-head">
+          <div>
+            <h2 class="admin-card-title">Últimos avisos enviados</h2>
+            <p class="admin-card-sub">O que saiu para a equipe e os entregadores, e o motivo quando falhou.</p>
+          </div>
+          <button type="button" id="dispatch-retry-btn" data-confirm="Os avisos que não saíram são enviados de novo agora." class="admin-btn admin-btn-ghost">Reenviar pendentes</button>
+        </div>
+        <div id="dispatch-feedback" style="margin:6px 0 10px;font-size:0.85rem;font-weight:700;"></div>
+        <div style="overflow-x:auto;max-height:340px;">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Setor</th>
+                <th>Ref.</th>
+                <th>Destinatário</th>
+                <th>Status</th>
+                <th>Detalhe / Motivo</th>
+              </tr>
+            </thead>
+            <tbody id="dispatch-logs-tbody">
+              <tr><td colspan="5" style="color:var(--muted);">Nenhum disparo registrado ainda.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      </div>
+      </div>
+      </div>
+      <div role="tabpanel" id="axv-integracoes-mercadopago" data-ax-view="integracoes:mercadopago" aria-labelledby="axt-integracoes-mercadopago" hidden>
+      <div class="ax-tiles" role="tablist" aria-label="Pagamentos" data-ax-tabs="mercadopago">
+        <button type="button" role="tab" id="axt-mercadopago-conta" data-ax-tab="conta" aria-controls="axv-mercadopago-conta" aria-selected="true" tabindex="0"><strong>Mercado Pago</strong><small>Conta real ou sandbox</small> <span class="status-pill pickup" id="mp-status-pill">Desconectado</span></button>
+        <button type="button" role="tab" id="axt-mercadopago-simulada" data-ax-tab="simulada" aria-controls="axv-mercadopago-simulada" aria-selected="false" tabindex="-1"><strong>Conta simulada</strong><small>Testar sem cobrar</small> <span class="status-pill pickup" id="mp-sim-pill">Desligada</span></button>
+      </div>
+      <div role="tabpanel" id="axv-mercadopago-conta" data-ax-view="mercadopago:conta" aria-labelledby="axt-mercadopago-conta">
+        <section class="admin-card" id="mercadopago-integration-card" data-lock-card>
+          <div class="integration-head">
+            <div>
+              <h2 class="admin-card-title">Conta recebedora</h2>
+              <p class="admin-card-sub">Conta do Mercado Pago que recebe as vendas por Pix e cartão. Pode ser a conta real ou a de testes (sandbox).</p>
+            </div>
+            {{ lock_status("mp") }}
+          </div>
+
+          {# Fora do bloqueio 2FA: cancelar uma troca suspeita precisa ser rapido #}
+          <div id="mp-pending-change" role="alert" style="margin:0 0 14px;padding:14px;border:1px solid #f59e0b;border-radius:12px;background:#fffbeb;color:#78350f;font-size:0.88rem;" hidden>
+            <strong>Troca da conta recebedora em andamento</strong>
+            <p id="mp-pending-change-text" style="margin:6px 0 10px;"></p>
+            <button type="button" id="mp-cancel-change-btn" data-confirm="A troca é cancelada e a loja continua recebendo na conta de hoje." class="admin-btn admin-btn-danger">Cancelar a troca</button>
+          </div>
+          <p id="mp-security-note" style="margin:0 0 14px;font-size:0.84rem;font-weight:700;color:#92400e;" hidden></p>
+
+          <div id="mp-2fa-stage" data-lock="stage" class="ax-mp-2fa-stage is-locked">
+            <div id="mp-2fa-blur-content" class="ax-dev-blur-content" inert data-lock="content">
+              <div class="integration-meta-row">
+                <span>Conta recebedora vinculada:</span>
+                <strong id="mp-collector-label">Nenhuma conta conectada</strong>
+              </div>
+              <div class="integration-meta-row">
+                <span>Modo ativo:</span>
+                <strong id="mp-mode-label">Não conectado</strong>
+              </div>
+              <div class="integration-meta-row">
+                <span>Public Key:</span>
+                <strong id="mp-public-key-label">Não informada</strong>
+              </div>
+              <div class="integration-meta-row">
+                <span>Credenciais de segurança:</span>
+                <strong id="mp-secrets-meta-label">Token: — · Webhook Secret: —</strong>
+              </div>
+              <div class="integration-meta-row">
+                <span>Webhook URL (eventos payment):</span>
+                <strong id="mp-webhook-url-label">/api/v1/webhooks/mercadopago</strong>
+              </div>
+
+              <div class="integration-actions-row" style="margin:14px 0;">
+                <button type="button" id="mp-oauth-connect-btn" data-confirm="Você vai para o site do Mercado Pago escolher a conta que recebe as vendas." class="admin-btn admin-btn-primary">Entrar com Mercado Pago</button>
+              </div>
+
+              {# Conexao antiga por token colado: some sozinha depois que a loja conecta pelo OAuth #}
+              <details class="ax-details ax-row" id="mp-manual-token-box">
+                <summary>Conectar colando as credenciais</summary>
+                <p style="margin:0 0 12px;font-size:0.8rem;color:var(--muted);">
+                  Cole suas <strong>Credenciais de produção</strong> (<code>APP_USR-...</code>) do painel Mercado Pago Developers para cobrar de verdade via PIX e Cartão, sem simulação.
+                </p>
+                <form id="mp-token-form" data-confirm="A loja passa a receber as vendas na conta destas credenciais." class="integration-form">
+                  <div class="form-row-2">
+                    <div class="form-group">
+                      <label class="admin-label" for="mp-token-env-select">Ambiente das credenciais</label>
+                      <select id="mp-token-env-select" class="admin-input">
+                        <option value="production" selected>Conta real: cobra de verdade</option>
+                        <option value="sandbox">Sandbox: conta de testes do Mercado Pago</option>
+                      </select>
+                    </div>
+                    <div class="form-group">
+                      <label class="admin-label" for="mp-public-key-input">Public Key</label>
+                      <input type="text" id="mp-public-key-input" class="admin-input" placeholder="APP_USR-..." autocomplete="off" />
+                    </div>
+                  </div>
+                  <div class="form-row-2">
+                    <div class="form-group">
+                      <label class="admin-label" for="mp-token-input">Access Token (Obrigatório)</label>
+                      <input type="password" id="mp-token-input" class="admin-input" placeholder="APP_USR-..." autocomplete="off" required />
+                    </div>
+                    <div class="form-group">
+                      <label class="admin-label" for="mp-webhook-secret-input">Webhook Secret (x-signature)</label>
+                      <input type="password" id="mp-webhook-secret-input" class="admin-input" placeholder="Assinatura secreta do webhook Mercado Pago" autocomplete="off" />
+                    </div>
+                  </div>
+                  <div class="form-group">
+                    <label class="admin-label" for="mp-token-code">Código do autenticador (2FA)</label>
+                    <input type="text" id="mp-token-code" class="admin-input" minlength="6" maxlength="32" inputmode="numeric" autocomplete="one-time-code" aria-describedby="mp-token-code-help" required />
+                    <p class="admin-card-sub" id="mp-token-code-help" style="margin:6px 0 0;">Use um código diferente do que liberou esta tela.</p>
+                  </div>
+                  <div class="integration-actions-row">
+                    <button type="submit" id="mp-token-submit-btn" class="admin-btn admin-btn-primary">Salvar credenciais</button>
+                  </div>
+                </form>
+              </details>
+
+              <div id="mp-feedback" style="margin-top:10px;font-size:0.86rem;font-weight:700;"></div>
+
+              <div id="mp-settings-box" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);" hidden>
+                <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;font-weight:700;cursor:pointer;margin-bottom:8px;">
+                  <input type="checkbox" id="mp-checkout-toggle" checked />
+                  Liberar pagamento online Mercado Pago no /checkout e /reservas da loja
+                </label>
+                <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;font-weight:700;cursor:pointer;margin-bottom:10px;">
+                  <input type="checkbox" id="mp-sandbox-toggle" />
+                  Modo Sandbox (ambiente de testes sem cobrança real)
+                </label>
+                <div class="form-row-2" style="margin-bottom:10px;">
+                  <div class="form-group">
+                    <label class="admin-label" for="mp-settings-public-key-input">Atualizar Public Key (opcional)</label>
+                    <input type="text" id="mp-settings-public-key-input" class="admin-input" placeholder="Manter atual ou colar nova APP_USR-..." autocomplete="off" />
+                  </div>
+                  <div class="form-group">
+                    <label class="admin-label" for="mp-settings-webhook-secret-input">Atualizar Webhook Secret (opcional)</label>
+                    <input type="password" id="mp-settings-webhook-secret-input" class="admin-input" placeholder="Manter atual ou colar nova assinatura" autocomplete="off" />
+                  </div>
+                </div>
+                <div class="form-group" id="mp-settings-code-wrap" style="margin-bottom:10px;" hidden>
+                  <label class="admin-label" for="mp-settings-code">Código do autenticador (2FA)</label>
+                  <input type="text" id="mp-settings-code" class="admin-input" minlength="6" maxlength="32" inputmode="numeric" autocomplete="one-time-code" />
+                </div>
+                <div class="integration-actions-row">
+                  <button type="button" id="mp-save-settings-btn" data-confirm="As opções de pagamento da loja mudam para todos os clientes." class="admin-btn admin-btn-ghost">Salvar Opções do Checkout</button>
+                  <button type="button" id="mp-disconnect-btn" data-confirm="A conta é desligada e a loja para de receber pagamentos online." class="admin-btn admin-btn-danger" hidden>Desconectar Conta</button>
+                </div>
+              </div>
+
+            </div>
+
+            {% call lock_window("mp") %}Valide a autenticação de 2 fatores para configurar o <strong>Access Token</strong>, a <strong>Public Key</strong> e as opções de cobrança real do Mercado Pago. Use um código diferente do que você digitou para entrar.{% endcall %}
+          </div>
+        </section>
+
+      </div>
+      <div role="tabpanel" id="axv-mercadopago-simulada" data-ax-view="mercadopago:simulada" aria-labelledby="axt-mercadopago-simulada" hidden>
+        <section class="admin-card" data-lock-card>
+          <div class="integration-head">
+            <div>
+              <h2 class="admin-card-title">Conta simulada</h2>
+              <p class="admin-card-sub">Um pagamento de mentira, em uma tela da própria loja. Serve para testar a compra do começo ao fim, sem cobrar ninguém.</p>
+            </div>
+            {{ lock_status("mp-sim") }}
+          </div>
+          <p id="mp-sim-unavailable" class="ax-empty" hidden>Não funciona na loja publicada, para um cliente nunca concluir uma compra sem pagar.</p>
+
+          <div id="mp-sim-2fa-stage" data-lock="stage" class="ax-mp-2fa-stage is-locked">
+            <div data-lock="content" class="ax-dev-blur-content" inert>
+              <div class="integration-meta-row">
+                <span>Situação:</span>
+                <strong id="mp-sim-state">Desligada</strong>
+              </div>
+              <div class="integration-meta-row">
+                <span>Conta real:</span>
+                <strong id="mp-sim-real">—</strong>
+              </div>
+              <div class="integration-meta-row">
+                <span>Resultado do pagamento:</span>
+                <strong>Você escolhe na hora: aprovado ou recusado</strong>
+              </div>
+              <div class="integration-meta-row">
+                <span>Valor cobrado:</span>
+                <strong>Nenhum</strong>
+              </div>
+              <form id="mp-sim-form" class="integration-actions-row" style="margin:14px 0;">
+                <button type="submit" id="mp-local-sandbox-btn" data-confirm="A loja passa a usar pagamentos de mentira. Ninguém é cobrado." class="admin-btn admin-btn-primary" data-action="start">Testar sem cobrar</button>
+                <button type="submit" id="mp-sim-stop-btn" data-confirm="O teste termina e o pagamento online fica desligado na loja." class="admin-btn admin-btn-danger" data-action="stop" hidden>Parar o teste</button>
+              </form>
+              <div id="mp-sim-feedback" class="ax-feedback"></div>
+            </div>
+
+            {% call lock_window("mp-sim") %}Valide a autenticação de 2 fatores para <strong>começar</strong> ou <strong>parar</strong> os pagamentos simulados da loja. Use um código diferente do que você digitou para entrar.{% endcall %}
+          </div>
+        </section>
+      </div>
+      </div>
+    </div>

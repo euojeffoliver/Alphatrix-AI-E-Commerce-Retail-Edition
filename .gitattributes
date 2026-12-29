@@ -1,0 +1,12 @@
+# Final de linha igual em todo computador: um .sh com final de linha do Windows nao roda no Docker
+* text=auto eol=lf
+
+*.png binary
+*.gif binary
+*.jpg binary
+*.webp binary
+*.ico binary
+
+# Arquivo gerado: aparece recolhido na revisao
+requirements.txt linguist-generated=true
+requirements-ci.txt linguist-generated=true

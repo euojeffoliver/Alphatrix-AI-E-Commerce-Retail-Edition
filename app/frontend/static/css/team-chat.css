@@ -1,0 +1,13 @@
+/* Conversa entre a equipe e o cliente: a mesma na tela do colaborador e no painel */
+.team-chat { display: flex; flex-direction: column; gap: 10px; max-height: 58vh; margin: 14px 0; padding: 14px; overflow-y: auto; border: 1px solid #e2e6ec; border-radius: 14px; background: #f7f8fa; }
+.team-line { align-self: flex-start; max-width: 82%; padding: 10px 14px; border: 1px solid #e2e6ec; border-radius: 14px; background: #ffffff; color: #0f172a; }
+.team-line p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; }
+.team-line small { display: block; margin-top: 4px; color: #566274; font-size: 0.78rem; }
+.team-line.is-team { align-self: flex-end; border-color: #bfd8c8; background: #e8f5ec; }
+.team-chat-form { display: grid; gap: 8px; }
+.team-chat-form label { font-weight: 600; }
+.team-chat-form textarea { width: 100%; box-sizing: border-box; padding: 12px 14px; border: 1px solid #c9d0da; border-radius: 12px; background: #ffffff; color: #0f172a; font: inherit; resize: vertical; }
+.team-chat-about summary { min-height: 28px; cursor: pointer; font-weight: 600; }
+.team-chat-summary { margin: 0 0 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.team-chat-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.team-chat-head h2 { margin: 0; }

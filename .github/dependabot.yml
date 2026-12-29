@@ -1,0 +1,28 @@
+# Propoe atualizacoes em pull request. Nada entra sozinho: passa pelo CI e pela revisao.
+# A espera de 7 dias da tempo de descobrirem uma versao adulterada. Correcao de seguranca nao espera.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule: { interval: "weekly" }
+    cooldown: { default-days: 7 }
+    groups:
+      actions: { patterns: ["*"] }
+
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule: { interval: "weekly" }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 5
+    groups:
+      python: { patterns: ["*"], update-types: ["minor", "patch"] }
+
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule: { interval: "weekly" }
+    cooldown: { default-days: 7 }
+
+  - package-ecosystem: "docker-compose"
+    directories: ["/", "/deploy"]
+    schedule: { interval: "weekly" }
+    cooldown: { default-days: 7 }

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "store/_stage.html" import gate_word %}
+
+{% block title %}{{ notice_title }} — {{ store_cfg.get('store_name', 'ALPHATRIX') }}{% endblock %}
+
+{% block content %}
+<section class="ax-gate ax-gate-store">
+  {{ gate_word(store_cfg.get('store_name', 'ALPHATRIX')) }}
+  <div class="ax-gate-card" style="text-align:center;">
+    <h1 class="ax-page-title">{{ notice_title }}</h1>
+    <p class="ax-page-lead" style="margin:0 auto 24px;">{{ notice_message }}</p>
+    <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;">
+      <a href="/" class="btn btn-primary">Voltar para a loja</a>
+      {% if show_login %}
+      <a href="/login" class="btn btn-outline">Entrar na conta</a>
+      {% endif %}
+    </div>
+  </div>
+</section>
+{% endblock %}
