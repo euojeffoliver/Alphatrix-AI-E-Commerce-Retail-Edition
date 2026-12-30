@@ -12,7 +12,7 @@
 #
 #   Mac com chip Apple: o faiss-cpu pede macOS 14 ou mais novo.
 #   Mac Intel: a cryptography nao tem mais versao pronta desde a 49 e e compilada na instalacao
-#   (brew install rust openssl@3). Nao volte para a 48: ela tem falhas de seguranca conhecidas.
+#   (Rust e OpenSSL). Nao volte para a 48: ela tem falhas de seguranca conhecidas.
 # ==============================================================================
 
 # --- Backend & Web ---

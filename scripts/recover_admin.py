@@ -35,6 +35,12 @@ from app.services.rbac_service import is_panel_role  # noqa: E402
 from app.services.totp_service import generate_totp_secret  # noqa: E402
 from scripts import local_postgres  # noqa: E402
 
+STORE_FILE = BASE_DIR / "data" / "alphatrix.db"
+LOST_KEY = """[ALPHATRIX] Já existe um banco, mas o .env está sem a SECRET_KEY que o protege.
+Isso acontece quando o .env.example é copiado de novo por cima do .env.
+- Para manter os dados: coloque de volta o .env anterior.
+- Para começar do zero: mova o arquivo data/alphatrix.db para outra pasta e ligue de novo."""
+
 _PLACEHOLDER_PREFIXES = ("change-me", "replace", "sua_chave", "your-", "<")
 
 
@@ -43,6 +49,16 @@ def _is_placeholder_secret(value: str) -> bool:
     if len(cleaned) < 16:
         return True
     return any(cleaned.startswith(prefix) for prefix in _PLACEHOLDER_PREFIXES)
+
+
+def would_lock_the_store() -> bool:
+    """Ja existe banco e o .env esta sem SECRET_KEY: uma chave nova deixaria os dados ilegiveis."""
+    if not STORE_FILE.exists() or not _is_placeholder_secret(os.environ.get("SECRET_KEY", "")):
+        return False
+    target = BASE_DIR / ".env"
+    lines = target.read_text(encoding="utf-8").splitlines() if target.exists() else []
+    values = [line.split("=", 1)[1] for line in lines if line.split("=", 1)[0].strip() == "SECRET_KEY" and "=" in line]
+    return all(_is_placeholder_secret(value) for value in values)
 
 
 def ensure_persistent_secret_key(env_path: Path | None = None) -> bool:
@@ -79,6 +95,9 @@ def ensure_persistent_secret_key(env_path: Path | None = None) -> bool:
         os.chmod(target, 0o600)
     except OSError:
         pass
+    # O .env ja foi lido com a chave de exemplo; sem isto a loja usaria ela agora e a nova so na proxima vez
+    if env_path is None and _is_placeholder_secret(os.environ.get("SECRET_KEY", "")):
+        os.environ["SECRET_KEY"] = new_secret
     return True
 
 
@@ -242,6 +261,9 @@ def main(argv: list[str] | None = None) -> int:
         parser.print_help()
         return 1
 
+    if would_lock_the_store():
+        print(LOST_KEY, file=sys.stderr)
+        return 3
     created_secret = ensure_persistent_secret_key()
     get_settings.cache_clear()
     settings = get_settings()

@@ -72,7 +72,7 @@ def render_no_cache(
 
 
 def _build_hero_slides(all_products: list, active_category: str | None) -> tuple[list, int]:
-    """Seleciona ate 4 destaques com variedade de categorias para o Hero."""
+    """Ate 4 produtos no topo: os marcados na Vitrine, depois os disponiveis e, se sobrar lugar, os esgotados."""
     if not all_products:
         return [], 0
 
@@ -90,11 +90,9 @@ def _build_hero_slides(all_products: list, active_category: str | None) -> tuple
         if prod.category_slug not in seen_cats and prod.inventory.is_in_stock:
             chosen.append(prod)
             seen_cats.add(prod.category_slug)
-    for prod in all_products:
-        if len(chosen) >= 4:
-            break
-        if prod.id not in {c.id for c in chosen} and prod.inventory.is_in_stock:
-            chosen.append(prod)
+    left = [prod for prod in all_products if prod.id not in {c.id for c in chosen}]
+    left.sort(key=lambda prod: (not prod.is_featured, not prod.inventory.is_in_stock))
+    chosen += left[: 4 - len(chosen)]
 
     initial_idx = 0
     if active_category:

@@ -173,6 +173,22 @@ Funciona com a loja ligada ou desligada. No PostgreSQL deste computador, o scrip
 ### Telefones cifrados: antes de atualizar
 A conversão roda sozinha ao iniciar a loja (SQLite) ou em `alembic upgrade head` (PostgreSQL). Faça um backup antes e guarde a chave (`SECRET_KEY` ou `DATA_ENCRYPTION_KEYS_FILE`) em outro lugar: sem ela, os telefones não voltam.
 
+### Docker neste computador
+```bash
+# Criar o .env com senhas próprias (não sobrescreve um existente)
+python3 scripts/create_docker_env.py
+
+# Ligar a loja, o PostgreSQL e o WhatsApp
+docker compose --profile whatsapp up -d --build
+
+# Ver o que está acontecendo
+docker compose logs -f alphatrix-app
+
+# Desligar sem perder os dados
+docker compose --profile whatsapp down
+```
+`docker compose down -v` apaga o banco, as fotos e a conexão do WhatsApp. Só use para recomeçar do zero.
+
 ### PostgreSQL no Mac
 Com o Postgres.app (versão 16) na pasta Aplicativos e a loja desligada:
 ```bash

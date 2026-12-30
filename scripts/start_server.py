@@ -30,7 +30,6 @@ from scripts.run_wuzapi import (
     wait_for_port,
 )
 
-
 def _stop_procs(procs: list[subprocess.Popen[bytes]], *, stop_docker: bool = False) -> None:
     for p in reversed(procs):
         if p.poll() is None:
@@ -84,9 +83,13 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         try:
-            from scripts.recover_admin import ensure_persistent_secret_key
+            from scripts.recover_admin import LOST_KEY, ensure_persistent_secret_key, would_lock_the_store
         except ImportError:
-            from recover_admin import ensure_persistent_secret_key
+            from recover_admin import LOST_KEY, ensure_persistent_secret_key, would_lock_the_store
+
+        if would_lock_the_store():
+            print(LOST_KEY)
+            return 1
 
         if ensure_persistent_secret_key():
             print("[ALPHATRIX] SECRET_KEY persistente salva no .env para manter 2FA e tokens válidos.")

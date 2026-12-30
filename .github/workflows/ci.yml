@@ -200,7 +200,7 @@ jobs:
       - name: Install Python dependencies on Intel Mac
         if: matrix.os == 'macos-15-intel'
         run: |
-          brew install rust openssl@3
+          rustc --version
           OPENSSL_DIR="$(brew --prefix openssl@3)" pip install --require-hashes --only-binary :all: --no-binary cryptography -r requirements.txt
 
       # As maquinas do GitHub ja tem Go; aqui ele e escondido para provar o download do script
@@ -258,3 +258,18 @@ jobs:
           POSTGRES_CONTAINER=pg POSTGRES_DB=loja POSTGRES_USER=loja ./scripts/restore_postgres.sh backup.dump
           test "$(app_sql "select count(*) from pg_tables where schemaname = 'public' and tableowner <> 'loja_app'")" = "0"
           docker exec app alembic upgrade head
+
+      # O caminho do README: liga, conversa, desliga e liga de novo com os mesmos dados
+      - name: The README Docker commands work twice in a row
+        run: |
+          docker rm -f app pg
+          python3 scripts/create_docker_env.py
+          store() { docker compose --profile whatsapp exec -T alphatrix-app "$@"; }
+          for turn in 1 2; do
+            docker compose --profile whatsapp up -d --build --wait --wait-timeout 180 || { docker compose logs; exit 1; }
+            curl -fsS http://127.0.0.1:8000/health
+            # Sem chave de IA, a loja pede para conectar uma e guarda a conversa cifrada
+            curl -sS -H 'Content-Type: application/json' -d '{"message": "Oi"}' http://127.0.0.1:8000/api/v1/chat/message | grep CONFIGURATION_ERROR
+            store curl -sS -o /dev/null http://127.0.0.1:8080/
+            docker compose --profile whatsapp down
+          done

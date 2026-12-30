@@ -183,7 +183,7 @@ class GeminiNanoBananaImageProvider:
         raw_key = self.settings.google_api_key.get_secret_value() if self.settings.google_api_key else ""
         if not raw_key:
             raise ConfigurationError(
-                "Erro de API KEY: configure GOOGLE_API_KEY no arquivo .env para usar o gerador de imagens Nano Banana.",
+                "Erro de API KEY: Conecte a chave do Google em Configurações > IA > Chaves para gerar imagens.",
                 details={"missing_env": "GOOGLE_API_KEY", "model": self.preferred_model or self.settings.gemini_image_model},
             )
         return genai.Client(api_key=raw_key)

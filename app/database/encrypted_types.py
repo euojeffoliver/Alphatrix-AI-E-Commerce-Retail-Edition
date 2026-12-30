@@ -185,7 +185,9 @@ def rewrite_encrypted_columns(
                 plain = cipher.decrypt(stored)
                 if plain is None:
                     raise RuntimeError(
-                        f"Nada foi alterado: nenhuma chave configurada le {table_name}.{column_name}."
+                        f"Nada foi alterado: nenhuma chave configurada le {table_name}.{column_name}. "
+                        "A SECRET_KEY do .env nao e a que criou este banco. Volte o .env anterior ou, "
+                        "para comecar do zero, mova o banco para outra pasta."
                     )
             else:
                 plain = json.dumps(stored, ensure_ascii=False) if is_json else stored

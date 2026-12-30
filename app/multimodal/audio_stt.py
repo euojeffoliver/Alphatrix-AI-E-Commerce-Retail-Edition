@@ -73,7 +73,7 @@ class GeminiSpeechToTextProvider:
 
         if not self.settings.is_gemini_configured or self.settings.google_api_key is None:
             raise ConfigurationError(
-                "Erro de API KEY: GOOGLE_API_KEY is required for live Gemini audio transcription.",
+                "Erro de API KEY: Conecte a chave do Google em Configurações > IA > Chaves para transcrever áudios.",
                 details={"env_var": "GOOGLE_API_KEY"},
             )
 

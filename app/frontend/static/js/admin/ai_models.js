@@ -60,12 +60,12 @@
     if (!byId("ai-dialog").open) byId("ai-dialog").showModal();
   }
 
-  async function finish(btn, action, message) {
+  async function finish(btn, action, message, feedback = "ai-models-feedback") {
     const next = await run(btn, "ai-dialog-feedback", action);
     if (!next) return;
     byId("ai-dialog").close();
     render(next);
-    say("ai-models-feedback", message);
+    say(feedback, message);
   }
 
   /** O aviso padrao do painel, com o codigo do autenticador junto quando a mudanca pede. */
@@ -81,7 +81,8 @@
     byId("ai-dialog").classList.add("ax-confirm");
   }
 
-  const confirmWithCode = (text, action, message) => openConfirm(text, (btn) => finish(btn, action, message));
+  // Chave: o aviso sai no topo, que aparece em todas as abas
+  const confirmWithCode = (text, action, message, feedback) => openConfirm(text, (btn) => finish(btn, action, message, feedback));
 
   // Empresas com limite gratuito, usadas na avaliacao e na melhoria
   const PAID = { groq: "meu plano do Groq é pago", openrouter: "já comprei 10 créditos ou mais no OpenRouter" };
@@ -114,7 +115,7 @@
     form.addEventListener("submit", (e) => {
       e.preventDefault();
       finish(e.submitter, () => send(`${API}/keys/${p.id}`, "PUT", { api_key: byId("ai-dialog-key").value.trim(), code: code() }),
-        `Chave ${of(p)} conferida e salva.`);
+        `Chave ${of(p)} conferida e salva. Já está valendo, sem reiniciar a loja.`, "ai-usage-feedback");
     });
     open(`Chave ${of(p)}`, form);
   }
@@ -162,6 +163,7 @@
     const testBox = el("div", {});
     const confirmBox = el("div", { class: "ax-form" });
     const modelField = el("label", { for: "ai-dialog-model" }, "Modelo", which);
+    const keyButton = button("Conectar chave", () => openKey(provider(who.value)), "primary");
     const testButton = button("Testar modelo", test);
     const submit = button("Colocar em uso", () => save(), "primary", "Esta função da IA muda agora, para todos os clientes.");
     const lock = (on) => { submit.disabled = on; submit.title = on ? "Teste o modelo antes" : ""; };
@@ -197,8 +199,9 @@
       photoNote.textContent = keepsPhotos ? `Este modelo não lê fotos. As fotos dos clientes continuam com ${describe(current)}.` : "";
       priceNote.textContent = p && !off() ? priceText(which.value, listOf(p)) : "";
       testButton.hidden = off() || !p.key.configured;
+      keyButton.hidden = off() || p.key.configured;
       if (off()) askCode();
-      else if (!p.key.configured) say("ai-dialog-feedback", `Conecte a chave ${of(p)} antes, na aba Chaves.`, false);
+      else if (!p.key.configured) say("ai-dialog-feedback", `Falta a chave ${of(p)}. Conecte-a para testar o modelo.`, false);
     }
 
     /** Ultimo passo: aviso de privacidade, quando a empresa e nova, e o codigo. */
@@ -255,7 +258,7 @@
       el("label", { for: "ai-dialog-provider" }, "Empresa", who), modelField, other, priceNote, photoNote, limitField,
       others.length ? el("p", { class: "admin-card-sub" }, `Não fazem esta função aqui: ${others.join(", ")}.`) : null,
       el("p", { class: "admin-card-sub" }, "Para trocar: escolha o modelo, teste e coloque em uso com o código do autenticador."),
-      el("div", {}, testButton), testBox, confirmBox, el("div", { class: "ax-actions" }, closeButton(), submit)));
+      el("div", {}, testButton, keyButton), testBox, confirmBox, el("div", { class: "ax-actions" }, closeButton(), submit)));
     who.value = preset?.provider ?? current?.provider ?? "";
     fillModels();
     if (preset) {
@@ -279,8 +282,14 @@
       () => send(`${API}/models/${slot}/previous`, "POST", { code: code() }), "Pronto, o modelo anterior voltou.");
   }
 
+  /** Sem a chave da empresa escolhida, a linha ja oferece conectar. */
+  function connectButton(slot) {
+    const p = slot in FUNCTIONS && provider(choiceOf(slot).provider);
+    return p && !p.key.configured ? button("Conectar chave", () => openKey(p), "primary") : null;
+  }
+
   const changeButtons = (slot, name) =>
-    el("div", { class: "ax-actions" }, button(slot in FUNCTIONS && slot !== "chat" ? "Configurar" : "Trocar modelo", () => openSwitch(slot, name)),
+    el("div", { class: "ax-actions" }, connectButton(slot), button(slot in FUNCTIONS && slot !== "chat" ? "Configurar" : "Trocar modelo", () => openSwitch(slot, name)),
       slot === "chat" || A.aiLive?.TALKS.includes(slot) ? button("Testar conversa", () => A.aiLive.open(slot)) : null,
       slot in data.previous && slot !== "search" && slot !== "documents" ? button("Voltar ao anterior", () => goBack(slot, name)) : null);
 
@@ -324,13 +333,18 @@
     data = next;
     watchDocuments();
     A.ui.showImageAi(data.image.enabled);
+    const google = provider("google");
+    fill("ai-start", google.key.configured ? null : el("section", { class: "admin-card" },
+      el("h2", { class: "admin-card-title" }, "Conecte a chave do Google para ligar a IA"),
+      el("p", { class: "admin-card-sub" }, "O Gemini já vem escolhido, mas só funciona com a sua chave. A loja confere a chave, guarda cifrada e começa a usar na hora."),
+      button("Conectar chave do Google", () => openKey(google), "primary")));
     fill("ai-providers", table(["Empresa", "Chave", ""], data.providers.map((p) => [
       el("strong", {}, p.label),
       p.key.configured ? `${p.key.masked} (${p.key.source === "panel" ? "salva no painel" : "do arquivo .env"})` : "Não conectada",
       el("div", { class: "ax-actions" }, button(p.key.configured ? "Trocar chave" : "Conectar", () => openKey(p)),
         p.id !== "google" && p.key.source === "panel"
           ? button("Remover", () => confirmWithCode(`A chave ${of(p)} é apagada daqui. Apague também no site da empresa.`,
-              () => send(`${API}/keys/${p.id}/remove`, "POST", { code: code() }), "Chave removida."), "danger")
+              () => send(`${API}/keys/${p.id}/remove`, "POST", { code: code() }), "Chave removida.", "ai-usage-feedback"), "danger")
           : null),
     ]), ""));
     fill("ai-models",

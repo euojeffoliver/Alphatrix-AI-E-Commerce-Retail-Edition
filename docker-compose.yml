@@ -22,8 +22,8 @@ services:
       postgres:
         condition: service_healthy
     volumes:
-      # Persiste PDFs enviados e indice vetorial FAISS entre reinicios
-      - ./data:/app/data
+      # PDFs, fotos, backups e indice da busca. Volume do Docker: no Linux, uma pasta do projeto daria falta de permissao
+      - alphatrix_data:/app/data
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
@@ -71,11 +71,15 @@ services:
     environment:
       WUZAPI_ADMIN_TOKEN: "${WUZAPI_ADMIN_TOKEN:-}"
       WUZAPI_GLOBAL_ENCRYPTION_KEY: "${WUZAPI_GLOBAL_ENCRYPTION_KEY:-}"
-    ports:
-      - "127.0.0.1:8080:8080"
+    # Divide a rede com a loja: um chama o outro por 127.0.0.1, igual a instalacao sem Docker
+    network_mode: "service:alphatrix-app"
+    depends_on:
+      - alphatrix-app
     volumes:
-      - ./data/wuzapi:/app/dbdata
+      - alphatrix_wuzapidata:/app/dbdata
     restart: unless-stopped
 
 volumes:
+  alphatrix_data:
+  alphatrix_wuzapidata:
   alphatrix_pgdata:

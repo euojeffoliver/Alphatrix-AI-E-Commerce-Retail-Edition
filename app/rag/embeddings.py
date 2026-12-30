@@ -128,7 +128,7 @@ def get_embedding_model(
     resolved = settings or get_settings()
     if not resolved.is_gemini_configured or resolved.google_api_key is None:
         raise ConfigurationError(
-            "Erro de API KEY: GOOGLE_API_KEY is not configured. Set GOOGLE_API_KEY in your .env file to generate embeddings.",
+            "Erro de API KEY: Conecte a chave do Google em Configurações > IA > Chaves para ler os PDFs.",
             details={"env_var": "GOOGLE_API_KEY"},
         )
 

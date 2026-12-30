@@ -468,7 +468,7 @@ Uma loja, quatro acessos: cliente, gestor, equipe e entregador, cada um com a su
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env    # preencha GOOGLE_API_KEY
+cp -n .env.example .env
 python scripts/start_server.py
 ```
 
@@ -477,13 +477,26 @@ python scripts/start_server.py
 ```powershell
 py -3.12 -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
-copy .env.example .env    # preencha GOOGLE_API_KEY
+if (!(Test-Path .env)) { copy .env.example .env }
 .venv\Scripts\python scripts/start_server.py
 ```
 
 **Primeira vez.** Não precisa instalar o Go. Se ele faltar, o script baixa a versão oficial para o seu sistema, confere o **SHA-256**, monta o serviço do WhatsApp e apaga o Go. Leva alguns minutos e só acontece uma vez.
 
-**No Mac,** com chip Apple, use o macOS 14 ou mais novo. No Mac Intel, a biblioteca de criptografia é compilada na instalação e pede Rust e OpenSSL (`brew install rust openssl@3`).
+**Guarde o `.env`.** A `SECRET_KEY` dele protege os dados do banco. Se o arquivo for trocado, a loja não abre o banco antigo. Das próximas vezes, rode só o último comando.
+
+**Chave da IA.** No painel, em **Configurações > IA**, use o botão **Conectar chave do Google**. Também dá para preencher `GOOGLE_API_KEY` no `.env` antes de ligar.
+
+**Com Docker** (Windows, Linux e macOS)
+
+```bash
+python3 scripts/create_docker_env.py                # cria o .env com senhas próprias
+docker compose --profile whatsapp up -d --build     # loja, PostgreSQL e WhatsApp
+```
+
+A loja abre em `http://127.0.0.1:8000`. Para desligar sem perder os dados: `docker compose --profile whatsapp down`.
+
+**No Mac,** com chip Apple, use o macOS 14 ou mais novo. No Mac Intel, a biblioteca de criptografia é compilada na instalação e pede Rust e OpenSSL ([rustup.rs](https://rustup.rs) e `brew install openssl@3`).
 
 O script gera a `SECRET_KEY`, prepara o serviço do WhatsApp e sobe a aplicação com **Uvicorn** na porta 8000. Localmente, o banco padrão é o **SQLite**. Em produção, o **Docker Compose** sobe PostgreSQL, Redis, worker e HTTPS ([guia de instalação](deploy/docs/INSTALL_VPS.md)).
 

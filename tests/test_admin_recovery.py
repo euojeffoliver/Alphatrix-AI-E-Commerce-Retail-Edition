@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import os
 import secrets
 from pathlib import Path
 
@@ -193,3 +194,42 @@ def test_recovery_turns_the_database_on_and_leaves_it_as_it_was(
     monkeypatch.setattr(script.local_postgres, "stop", lambda: calls.append("stop"))
     assert script.main(["--list"]) == 0
     assert calls == ["start"] + ["stop"] * stopped
+
+
+EXAMPLE_KEY = "change-me-in-production-use-a-long-random-secret"
+
+
+def _cloned_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """O .env recem-copiado do exemplo, ja lido pelo app.config como acontece ao ligar."""
+    from scripts import recover_admin
+
+    env = tmp_path / ".env"
+    env.write_text(f'SECRET_KEY="{EXAMPLE_KEY}"\n', encoding="utf-8")
+    monkeypatch.setenv("SECRET_KEY", EXAMPLE_KEY)
+    monkeypatch.setattr(recover_admin, "BASE_DIR", tmp_path)
+    monkeypatch.setattr(recover_admin, "STORE_FILE", tmp_path / "alphatrix.db")
+    return env
+
+
+def test_first_start_already_uses_the_key_saved_in_the_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    env = _cloned_project(tmp_path, monkeypatch)
+    assert ensure_persistent_secret_key() is True
+    assert os.environ["SECRET_KEY"] != EXAMPLE_KEY
+    assert env.read_text(encoding="utf-8") == f"SECRET_KEY={os.environ['SECRET_KEY']}\n"
+
+
+def test_copying_the_example_again_does_not_lock_the_existing_database(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from scripts import recover_admin, start_server
+
+    env = _cloned_project(tmp_path, monkeypatch)
+    before = env.read_text(encoding="utf-8")
+    (tmp_path / "alphatrix.db").write_bytes(b"banco com dados")
+    monkeypatch.setattr(start_server, "is_port_open", lambda *_args: False)
+
+    assert start_server.main([]) == 1
+    assert recover_admin.main(["--list"]) == 3
+    printed = capsys.readouterr()
+    assert "Já existe um banco" in printed.out and "Já existe um banco" in printed.err
+    assert env.read_text(encoding="utf-8") == before

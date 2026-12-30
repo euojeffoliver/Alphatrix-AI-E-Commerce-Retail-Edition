@@ -61,6 +61,7 @@
       <div class="ax-info">
         <h2 class="ax-info-name">{{ s.name }}</h2>
         <p class="ax-info-price">R$ {{ "%.2f"|format(s.price)|replace(".", ",") }}</p>
+        {% if not s.inventory.is_in_stock and not s.available_on_request %}<p class="ax-info-status">Esgotado</p>{% endif %}
         <div class="ax-info-row">
           {% if slides|length > 1 %}<span class="ax-count" aria-hidden="true">{{ "%02d"|format(loop.index) }} / {{ "%02d"|format(slides|length) }}</span>{% endif %}
           {% if s.inventory.is_in_stock %}
