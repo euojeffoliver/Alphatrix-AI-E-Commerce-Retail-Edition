@@ -463,12 +463,27 @@ Uma loja, quatro acessos: cliente, gestor, equipe e entregador, cada um com a su
 
 **Requisitos:** Python 3.12 e uma chave do [Google AI Studio](https://aistudio.google.com/).
 
+**Linux e macOS**
+
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env    # preencha GOOGLE_API_KEY
 python scripts/start_server.py
 ```
+
+**Windows (PowerShell)**
+
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+copy .env.example .env    # preencha GOOGLE_API_KEY
+.venv\Scripts\python scripts/start_server.py
+```
+
+**Primeira vez.** Não precisa instalar o Go. Se ele faltar, o script baixa a versão oficial para o seu sistema, confere o **SHA-256**, monta o serviço do WhatsApp e apaga o Go. Leva alguns minutos e só acontece uma vez.
+
+**No Mac,** com chip Apple, use o macOS 14 ou mais novo. No Mac Intel, a biblioteca de criptografia é compilada na instalação e pede Rust e OpenSSL (`brew install rust openssl@3`).
 
 O script gera a `SECRET_KEY`, prepara o serviço do WhatsApp e sobe a aplicação com **Uvicorn** na porta 8000. Localmente, o banco padrão é o **SQLite**. Em produção, o **Docker Compose** sobe PostgreSQL, Redis, worker e HTTPS ([guia de instalação](deploy/docs/INSTALL_VPS.md)).
 

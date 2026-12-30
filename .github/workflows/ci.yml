@@ -166,6 +166,51 @@ jobs:
             grep -E '^(FAILED|ERROR) |^E  ' "$RUNNER_TEMP/testes.txt" | tail -n 9 | sed 's/^/::error::/'
           fi
 
+  # Clone limpo em cada sistema: instala, monta o WhatsApp com o Go baixado pelo script e liga a loja
+  clean-start:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    timeout-minutes: 45
+    needs: [security-static-checks]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies
+        if: matrix.os != 'macos-15-intel'
+        run: |
+          pip install --require-hashes --only-binary :all: -r requirements.txt
+
+      # A cryptography nao publica mais versao pronta para Mac Intel; so ela e compilada
+      - name: Install Python dependencies on Intel Mac
+        if: matrix.os == 'macos-15-intel'
+        run: |
+          brew install rust openssl@3
+          OPENSSL_DIR="$(brew --prefix openssl@3)" pip install --require-hashes --only-binary :all: --no-binary cryptography -r requirements.txt
+
+      # As maquinas do GitHub ja tem Go; aqui ele e escondido para provar o download do script
+      - name: Build Wuzapi with the Go downloaded by the script
+        run: |
+          python -c "from scripts import run_wuzapi as w; w._find_system_binary = lambda name: None; raise SystemExit(w.ensure_wuzapi_binary() is None)"
+
+      - name: Start everything with the README command
+        run: python scripts/check_clean_start.py
+
   docker-image:
     runs-on: ubuntu-24.04
     permissions:

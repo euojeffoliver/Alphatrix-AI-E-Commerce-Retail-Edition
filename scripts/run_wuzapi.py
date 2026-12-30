@@ -26,7 +26,9 @@ WUZAPI_BIN = WUZAPI_DIR / ("wuzapi.exe" if os.name == "nt" else "wuzapi")
 WUZAPI_DB_DIR = WUZAPI_DIR / "dbdata"
 ENV_PATH = BASE_DIR / ".env"
 ENV_EXAMPLE_PATH = BASE_DIR / ".env.example"
-WUZAPI_ARCHIVE_URL = "https://github.com/asternic/wuzapi/archive/refs/heads/main.zip"
+# A mesma versao 1.1.2 dos docker-compose, presa pelo commit: codigo novo so entra depois de testado
+WUZAPI_ARCHIVE_URL = "https://github.com/asternic/wuzapi/archive/edd722a4fb7e7e2a90a21052d99a41b7f5cca77c.zip"
+WUZAPI_IMAGE = "asternic/wuzapi:1.1.2@sha256:d63441968c1588ba2e40d3ef16d544b267ed454a5de1e20754a2d12fd0202b7d"
 GO_DL_JSON_URL = "https://go.dev/dl/?mode=json"
 WUZAPI_DOCKER_CONTAINER = "alphatrix-wuzapi"
 
@@ -154,7 +156,7 @@ def _download_file(client: httpx.Client, url: str, dest: Path) -> None:
 def _install_portable_go(tmp_dir: Path) -> str | None:
     """Baixa o Go do go.dev, confere o SHA-256 e usa em uma pasta temporaria."""
     go_os, go_arch, ext = _detect_go_platform()
-    print(f"[Wuzapi] Go nao encontrado no sistema; baixando toolchain portatil ({go_os}/{go_arch})...")
+    print(f"[Wuzapi] Baixando o Go para {go_os}/{go_arch} (uns 75 MB). Ele so monta o Wuzapi e e apagado no fim.")
 
     try:
         with httpx.Client(timeout=180.0, follow_redirects=True) as client:
@@ -183,13 +185,12 @@ def _install_portable_go(tmp_dir: Path) -> str | None:
             archive_path = tmp_dir / filename
             _download_file(client, f"https://go.dev/dl/{filename}", archive_path)
 
-            if expected_sha256:
-                h = hashlib.sha256()
-                with open(archive_path, "rb") as fp:
-                    for chunk in iter(lambda: fp.read(1024 * 256), b""):
-                        h.update(chunk)
-                if h.hexdigest().lower() != expected_sha256:
-                    raise RuntimeError(f"Checksum SHA-256 divergente ao baixar {filename}.")
+            h = hashlib.sha256()
+            with open(archive_path, "rb") as fp:
+                for chunk in iter(lambda: fp.read(1024 * 256), b""):
+                    h.update(chunk)
+            if h.hexdigest().lower() != expected_sha256:
+                raise RuntimeError(f"Checksum SHA-256 divergente ao baixar {filename}.")
 
             toolchain_dir = tmp_dir / "toolchain"
             toolchain_dir.mkdir(parents=True, exist_ok=True)
@@ -238,10 +239,10 @@ def ensure_wuzapi_binary(*, auto_install: bool = True) -> Path | None:
     if not auto_install:
         return None
 
-    print("[Wuzapi] Clone limpo detectado: preparando compilacao local do asternic/wuzapi (1a vez)...")
+    print("[Wuzapi] Primeira vez neste computador: montando o servico do WhatsApp. Leva alguns minutos e so acontece uma vez.")
     WUZAPI_DIR.mkdir(parents=True, exist_ok=True)
     try:
-        with tempfile.TemporaryDirectory(prefix="wuzapi_build_") as tmp_str:
+        with tempfile.TemporaryDirectory(prefix="wuzapi_build_", ignore_cleanup_errors=True) as tmp_str:
             tmp_dir = Path(tmp_str)
             go_bin = _find_system_binary("go.exe" if os.name == "nt" else "go") or _install_portable_go(tmp_dir)
             if not go_bin:
@@ -261,11 +262,11 @@ def ensure_wuzapi_binary(*, auto_install: bool = True) -> Path | None:
             build_env["GOCACHE"] = str(tmp_dir / "gocache")
 
             subprocess.run(
-                [go_bin, "build", "-o", str(WUZAPI_BIN), "."],
+                [go_bin, "build", "-modcacherw", "-o", str(WUZAPI_BIN), "."],
                 cwd=str(src_dir),
                 env=build_env,
                 check=True,
-                timeout=300,
+                timeout=1200,
             )
             static_src = src_dir / "static"
             static_dst = WUZAPI_DIR / "static"
@@ -322,7 +323,7 @@ def start_wuzapi_docker_fallback(admin_token: str, encryption_key: str, *, port:
                 f"WUZAPI_GLOBAL_ENCRYPTION_KEY={encryption_key}",
                 "-v",
                 f"{WUZAPI_DB_DIR.resolve()}:/app/dbdata",
-                "asternic/wuzapi:latest",
+                WUZAPI_IMAGE,
             ],
             check=True,
             timeout=120,
